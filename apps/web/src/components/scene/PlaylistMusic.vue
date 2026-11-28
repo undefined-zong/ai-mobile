@@ -6,7 +6,7 @@ import HScroll from '@/components/common/HScroll.vue';
 import { songs as demoSongs } from '@/mock/music';
 import { services, type SongInfo, type SongList } from '@/services';
 import { extractId } from '@/services/music';
-import { musicLibrary, saveList } from '@/services/musicLibrary';
+import { isDisliked, isLiked, musicLibrary, saveList, setDisliked, toggleLike } from '@/services/musicLibrary';
 import type { MusicPlayer, PlayMode, QueueSource } from '@/services/musicPlayer';
 import type { PlaylistSearches } from '@/services/playlistSearches';
 import { useServicesStore } from '@/stores/services';
@@ -17,7 +17,8 @@ import { clock } from '@/utils/time';
  * - 这件事自带的几个（searches，services/playlistSearches.ts）：哄睡是"助眠 钢琴曲"这类，做家务是轻快的，健身是有节奏的；
  *   只是起点，能自己改：在"搜一个"里把搜的词钉成这里的歌单、去掉不要的、恢复成自带的（各存各的，在本机）；
  * - 我们的歌单：一起听歌时点 ♡ 的歌、存下来的网易云歌单 / 专辑（services/musicLibrary.ts，和一起听歌共用）；
- * - 更多：自己搜一个词、贴网易云歌单 / 专辑的链接（能存进我们的歌单）。
+ * - 更多：自己搜一个词、贴网易云歌单 / 专辑的链接（能存进我们的歌单）；不想听的歌在这里恢复。
+ * - 音量条右边：♡ 喜欢这首（存进"一起喜欢的歌"），👎 不想听（马上换下一首，以后各个歌单自动放到它都跳过；你点名要放的照放）。
  * 再点正在放的歌单是接着放。她说话时音乐压低一点（场景管），哄睡定时到点慢慢变小。
  * 没填网易云 Worker 时只有示例歌单（虚构的歌、不出声）。
  */
@@ -62,10 +63,10 @@ const loadingKey = ref('');
 const pickError = ref('');
 let pickRun = 0;
 
-/** 换成这个列表放（随机播放时从随机的一首开始） */
+/** 换成这个列表放（随机播放时从随机的一首开始）；start 是点的那一首，不想听的也照放 */
 function playSongs(songs: SongInfo[], source: QueueSource, start?: number) {
   const i = start ?? (player.mode === 'shuffle' ? Math.floor(Math.random() * songs.length) : 0);
-  void music.playList(songs, i, source);
+  void music.playList(songs, i, source, start !== undefined);
 }
 
 async function choose(p: Pick) {
@@ -109,6 +110,31 @@ function onNext() {
   music.prime();
   void music.next();
 }
+// —— 喜欢 / 不想听这首 ——
+const STORAGE_FULL = '存不下了（浏览器存储满了或者被禁用了）';
+const liked = computed(() => !!song.value && isLiked(song.value.id));
+const disliked = computed(() => !!song.value && isDisliked(song.value.id));
+function onLike() {
+  const s = song.value;
+  if (!s) return;
+  const on = !liked.value;
+  showToast(!toggleLike(s) ? STORAGE_FULL : on ? '存进"一起喜欢的歌"了' : '从"一起喜欢的歌"里拿掉了');
+}
+/** 不想听：马上换下一首；再点（点名放的不想听的歌）是恢复 */
+function onDislike() {
+  const s = song.value;
+  if (!s) return;
+  const on = !disliked.value;
+  showToast(!setDisliked(s, on) ? STORAGE_FULL : on ? `以后跳过《${s.title}》` : `不跳过《${s.title}》了`);
+  if (on) {
+    music.prime();
+    void music.next();
+  }
+}
+function undislike(s: SongInfo) {
+  if (!setDisliked(s, false)) showToast(STORAGE_FULL);
+}
+
 const MODES: Record<PlayMode, { icon: string; label: string }> = {
   list: { icon: 'i-lucide-repeat', label: '顺序播放' },
   shuffle: { icon: 'i-lucide-shuffle', label: '随机播放' },
@@ -131,7 +157,7 @@ const subtitle = computed(() => {
 
 // —— 更多：自己搜一个、贴歌单 / 专辑链接 ——
 const moreOpen = ref(false);
-const moreTab = ref<'search' | 'import'>('search');
+const moreTab = ref<'search' | 'import' | 'disliked'>('search');
 const keyword = ref('');
 const results = ref<SongInfo[]>([]);
 const searched = ref('');
@@ -158,7 +184,7 @@ async function search() {
 function pinSearch() {
   const k = searched.value;
   if (!k) return;
-  showToast(props.searches.add(k) ? `钉在歌单里了：${k}` : '存不下了（浏览器存储满了或者被禁用了）');
+  showToast(props.searches.add(k) ? `钉在歌单里了：${k}` : STORAGE_FULL);
 }
 function playResults(start?: number) {
   if (!results.value.length) return;
@@ -203,7 +229,7 @@ function playImported() {
 }
 function saveImported() {
   const l = imported.value;
-  if (l) showToast(saveList(l) ? `存进我们的歌单了：${l.name}` : '存不下了（浏览器存储满了或者被禁用了）');
+  if (l) showToast(saveList(l) ? `存进我们的歌单了：${l.name}` : STORAGE_FULL);
 }
 </script>
 
@@ -254,10 +280,18 @@ function saveImported() {
       <button class="chip-opt" data-testid="music-more" @click="moreOpen = true"><span class="i-lucide-plus" />搜一个 / 导入</button>
     </HScroll>
 
-    <div class="flex items-center gap-3 mt-3">
+    <div class="flex items-center gap-2.5 mt-3">
       <button class="mode-btn" :aria-label="MODES[player.mode].label" @click="cycleMode"><span :class="MODES[player.mode].icon" />{{ MODES[player.mode].label }}</button>
       <span class="i-lucide-volume-1 text-ink-3 shrink-0" />
-      <van-slider v-model="volume" class="flex-1" bar-height="4px" button-size="16px" aria-label="音乐音量" />
+      <van-slider v-model="volume" class="flex-1 min-w-[64px] max-w-[150px]" bar-height="4px" button-size="16px" aria-label="音乐音量" />
+      <div class="flex items-center gap-0.5 shrink-0 ml-auto">
+        <button class="ctl sm" :class="{ on: liked }" :aria-label="liked ? '取消喜欢' : '喜欢这首'" :aria-pressed="liked" :disabled="!song" data-testid="music-like" @click="onLike">
+          <span class="i-lucide-heart" />
+        </button>
+        <button class="ctl sm" :class="{ on: disliked }" :aria-label="disliked ? '不再跳过这首' : '不想听这首'" :aria-pressed="disliked" :disabled="!song" data-testid="music-dislike" @click="onDislike">
+          <span class="i-lucide-thumbs-down" />
+        </button>
+      </div>
     </div>
 
     <!-- 更多：搜一个 / 导入歌单。挂到 .app-frame 上：场景面板有毛玻璃（backdrop-filter），弹层放在里面会被面板框住；也还在点缀色的范围里 -->
@@ -266,7 +300,10 @@ function saveImported() {
         <div class="flex items-center gap-2 mb-2">
           <div class="seg">
             <button :class="{ on: moreTab === 'search' }" @click="moreTab = 'search'">搜一个</button>
-            <button :class="{ on: moreTab === 'import' }" @click="moreTab = 'import'">导入歌单 / 专辑</button>
+            <button :class="{ on: moreTab === 'import' }" @click="moreTab = 'import'">导入</button>
+            <button :class="{ on: moreTab === 'disliked' }" data-testid="music-disliked-tab" @click="moreTab = 'disliked'">
+              不想听<span v-if="musicLibrary.disliked.length" class="num opacity-70 ml-0.5">{{ musicLibrary.disliked.length }}</span>
+            </button>
           </div>
           <span class="flex-1" />
           <RouterLink to="/me/services" class="gear" aria-label="网易云设置"><span class="i-lucide-settings-2" /></RouterLink>
@@ -298,11 +335,12 @@ function saveImported() {
                 <span class="block truncate text-[14.5px]">{{ s.title }}</span>
                 <span class="block truncate text-[12px] text-ink-3">{{ s.artist }}{{ s.album ? ` · ${s.album}` : '' }}</span>
               </span>
+              <span v-if="isDisliked(s.id)" class="i-lucide-thumbs-down text-ink-3 text-[13px] shrink-0" title="不想听的歌：自动放到时跳过" />
               <span class="num text-[12px] text-ink-3 shrink-0">{{ s.durationMs ? clock(s.durationMs / 1000) : '' }}</span>
             </button>
           </div>
         </template>
-        <template v-else>
+        <template v-else-if="moreTab === 'import'">
           <div class="flex gap-2">
             <select v-model="importType" class="field !flex-none !w-[84px]" aria-label="类型">
               <option value="playlist">歌单</option>
@@ -327,10 +365,26 @@ function saveImported() {
                   <span class="block truncate text-[14.5px]">{{ s.title }}</span>
                   <span class="block truncate text-[12px] text-ink-3">{{ s.artist }}</span>
                 </span>
+                <span v-if="isDisliked(s.id)" class="i-lucide-thumbs-down text-ink-3 text-[13px] shrink-0" title="不想听的歌：自动放到时跳过" />
               </div>
             </div>
           </template>
           <p class="text-[12px] text-ink-3 mt-3">存进我们的歌单以后，这里和"一起听歌"都能一点就放；删掉在"一起听歌 → 我们的歌单"里。</p>
+        </template>
+        <template v-else>
+          <p class="text-[12px] text-ink-3 mb-1">这些歌在各个歌单里自动放到时都会跳过（你点名要放的照放）。恢复以后就不跳了。</p>
+          <p v-if="!musicLibrary.disliked.length" class="text-[13px] text-ink-3 text-center mt-8">还没有不想听的歌</p>
+          <div class="results" data-testid="music-disliked">
+            <div v-for="s in musicLibrary.disliked" :key="s.id" class="song-row">
+              <img v-if="s.cover" :src="`${s.cover}?param=100y100`" class="cover" alt="" referrerpolicy="no-referrer" loading="lazy" />
+              <span v-else class="cover" :style="{ '--hue': s.hue }" />
+              <span class="flex-1 min-w-0">
+                <span class="block truncate text-[14.5px]">{{ s.title }}</span>
+                <span class="block truncate text-[12px] text-ink-3">{{ s.artist }}</span>
+              </span>
+              <van-button size="mini" round @click="undislike(s)">恢复</van-button>
+            </div>
+          </div>
         </template>
       </div>
     </van-popup>
@@ -378,6 +432,15 @@ function saveImported() {
 }
 .ctl:disabled {
   opacity: 0.4;
+}
+.ctl.sm {
+  width: 32px;
+  height: 32px;
+  font-size: 17px;
+  color: var(--ink-2);
+}
+.ctl.on {
+  color: var(--accent);
 }
 .play {
   width: 46px;

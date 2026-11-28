@@ -303,7 +303,7 @@ function openSearch() {
 function pick(s: SongInfo) {
   prime();
   const i = results.value.findIndex((x) => x.id === s.id);
-  void (i >= 0 ? playList(results.value, i) : playSong(s));
+  void (i >= 0 ? playList(results.value, i, null, true) : playSong(s));
   searchOpen.value = false;
 }
 function addOne(s: SongInfo) {
@@ -382,10 +382,11 @@ function saveImported() {
 function removeList(key: string) {
   if (!dropList(key)) showToast(STORAGE_FULL);
 }
-function playAll(songs: SongInfo[], start = 0) {
+/** start：点的那一首（不想听的也照放）；不给就从头放，跳过不想听的 */
+function playAll(songs: SongInfo[], start?: number) {
   if (!songs.length) return;
   prime();
-  void playList(songs, start);
+  void playList(songs, start ?? 0, null, start !== undefined);
   searchOpen.value = false;
   listOpen.value = false;
 }

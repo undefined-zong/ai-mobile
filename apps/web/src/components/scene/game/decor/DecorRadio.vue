@@ -51,11 +51,12 @@ function chooseSaved(saved: SavedList) {
   link.value = saved.key.slice(saved.type.length + 1);
   void loadPlaylist(link.value, saved.type);
 }
-function play(index = 0) {
+/** index：点的那一首（不想听的也照放）；不给就从头放，跳过不想听的 */
+function play(index?: number) {
   const current = list.value;
   if (!current?.songs.length) return;
   music.prime();
-  void music.playList(current.songs, index, { key: current.key, name: current.name });
+  void music.playList(current.songs, index ?? 0, { key: current.key, name: current.name }, index !== undefined);
 }
 function playQueue(index: number) { music.prime(); void music.playAt(index); }
 function toggle() { music.prime(); void music.toggle(); }
