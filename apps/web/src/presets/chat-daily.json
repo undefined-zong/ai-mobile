@@ -288,6 +288,136 @@
         "ai_output"
       ],
       "enabled": true
+    },
+    {
+      "id": "card-music",
+      "name": "主对话不出卡片 · 一起听歌",
+      "find": "/\\n?[ \\t]*[\\[【](?:分享)?(?:歌曲|音乐)[:：][^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-call",
+      "name": "主对话不出卡片 · 打电话",
+      "find": "/\\n?[ \\t]*[\\[【](?:[^\\]】\\n]{0,6}(?:语音|视频)通话|未接来电|来电)[^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-study",
+      "name": "主对话不出卡片 · 约一起学习",
+      "find": "/\\n?[ \\t]*[\\[【]邀请你?一起(?:学习|自习|专注)[^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-watch",
+      "name": "主对话不出卡片 · 约一起看片",
+      "find": "/\\n?[ \\t]*[\\[【]邀请你?一起(?:看(?!平行时空)|观影)[^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-game",
+      "name": "主对话不出卡片 · 约游戏",
+      "find": "/\\n?[ \\t]*[\\[【]邀请你?一起玩[^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-sleep",
+      "name": "主对话不出卡片 · 哄睡",
+      "find": "/\\n?[ \\t]*[\\[【]邀请你?(?:哄睡|一起睡)[^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-exercise",
+      "name": "主对话不出卡片 · 一起运动",
+      "find": "/\\n?[ \\t]*[\\[【]邀请你?一起(?:运动|健身|锻炼)[^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-parallel",
+      "name": "主对话不出卡片 · 平行时空",
+      "find": "/\\n?[ \\t]*[\\[【]邀请你?(?:一起)?看?平行时空[^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-rest",
+      "name": "主对话不出卡片 · 一起休息",
+      "find": "/\\n?[ \\t]*[\\[【]邀请你?一起(?:休息|歇会儿?|午睡|散步|泡澡|静坐|听音乐)[^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-home",
+      "name": "主对话不出卡片 · 共同的家",
+      "find": "/\\n?[ \\t]*[\\[【]邀请你?(?:一起)?[去回]?共同的家[^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-heart",
+      "name": "主对话不出卡片 · 心跳",
+      "find": "/\\n?[ \\t]*[\\[【]邀请你?(?:一起)?去?心跳[^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-device",
+      "name": "主对话不出卡片 · 玩具指令（成人）",
+      "find": "/\\n?[ \\t]*[\\[【]玩具[:：][^\\]】\\n]*[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
+    },
+    {
+      "id": "card-cg",
+      "name": "主对话不出卡片 · 配图（cg）",
+      "find": "/\\n?[ \\t]*[\\[【](?:图片|照片|配图|自拍)(?:[:：（(][^\\]】\\n]*)?[\\]】]/g",
+      "replace": "",
+      "placement": [
+        "ai_output"
+      ],
+      "enabled": false
     }
   ],
   "formats": {
