@@ -150,6 +150,14 @@ const BOOK_UPGRADES: { id: string; file: string; replaced: Record<string, string
     added: ['17'],
     description: "聊天主动卡片的写法参考：一起听歌、打电话、约学习、约看片、约游戏、哄睡、一起运动、一起休息、平行时空、玩具指令。全部模块和游戏默认可用；世界书条目开关只控制提示词是否发送。",
   },
+  {
+    // 她在聊天里能邀你去心跳：[heart]（只属于你们两个人的时间）
+    id: 'chat-modules:heart',
+    file: 'chat-modules.json',
+    replaced: { '0': ["你可以像真人一样主动发起一些事：分享歌、打电话、约{{user}}一起学习、看片、玩游戏、运动，陪{{user}}入睡、一起歇会儿，叫{{user}}回家一起把家务做了，或者一起看看平行时空里的安排。做法是在你那句话后面夹带一个隐藏标签，程序会把它变成卡片，{{user}}点一下就能和你一起做。\n- 只在聊到相关的事、气氛合适时用；一次回复最多发一张卡，不要每条都发，也不要连着几条都约。\n- 先用你自己的话自然地说出来（例如\"要不要一起听这首？\"），标签跟在这句话后面。\n- 按下面各块的格式写标签；所有主动卡片模块和游戏都可用。\n- {{user}}说下次、没空时别追着约，换个话题。"] },
+    added: ['18'],
+    description: "聊天主动卡片的写法参考：一起听歌、打电话、约学习、约看片、约游戏、哄睡、一起运动、一起休息、共同的家、平行时空、玩具指令。全部模块和游戏默认可用；世界书条目开关只控制提示词是否发送。",
+  },
 ];
 
 function upgradeBooks(list: Lorebook[], done: Set<string>): Lorebook[] {
@@ -208,7 +216,9 @@ function upgradeBooks(list: Lorebook[], done: Set<string>): Lorebook[] {
  *   也只做一次，之后你再改、再删都不会被覆盖。
  * - patched：强制改句子。列出的块里出现这些原句就换成新句，不管这块别的地方你改没改过（只动这几句，整块别的内容不动）；
  *   块的 identifier 写 "*" 是所有块。也只做一次。
- * - categories：不按文件、按分类：这几类里复制、导入的预设（没有 seedFile；自带的按文件升级）做 patched（只认原句，原句不在就不动）。
+ * - regexAdded：文件里新加的正则（写正则的 id）。本机那份没有一样的（查找、替换、作用范围都相同）就接在正则列表最后，开关照文件；
+ * - categories：不按文件、按分类：这几类里复制、导入的预设（没有 seedFile；自带的按文件升级）做 patched（只认原句，原句不在就不动），
+ *   加 regexAdded 的正则（照第一个文件里的，已经有一样的跳过）。
  * 除了 categories，复制出来的、导入的预设不动；想整份回到文件的样子用"恢复成预设文件"。
  */
 interface SeedUpgrade {
@@ -218,6 +228,7 @@ interface SeedUpgrade {
   files?: string[];
   replaced?: Record<string, string[]>;
   added?: string[];
+  regexAdded?: string[];
   /** 改名：预设的名字、块的名字还是旧的默认名时换成新的 */
   renamed?: { preset?: [string, string]; description?: [string, string]; blocks?: Record<string, [string, string]> };
   /** 回复长度：还是旧的默认值时换成新的 [旧, 新] */
@@ -228,6 +239,19 @@ interface SeedUpgrade {
   patched?: Record<string, [string, string][]>;
   categories?: PresetCategory[];
 }
+
+/** 把预设文件 seed 里这几条正则（按 id）加进 p，那边已经有一样的跳过；返回加了没有 */
+function addSeedRegex(p: Preset, seed: Preset, ids: readonly string[]): boolean {
+  const scripts = ids.map((id) => seed.regex.find((r) => r.id === id)).filter((r): r is RegexScript => !!r);
+  return copyRegex(p, scripts, uid).length > 0;
+}
+
+/**
+ * 对话预设里可选的正则"主对话不出卡片 · …"（预设文件里的 id），每种主动卡片一条、配图一条，默认关着：
+ * 去掉主对话照聊天记录里卡片的样子写成文字的 [分享歌曲：…]、[图片：…]、[邀请…]（services/prompt.ts 的 partToText），
+ * 副对话写的真卡片标签（[music:…]、[cg:…]……）不动
+ */
+const CARD_REGEX_IDS = ['card-music', 'card-call', 'card-study', 'card-watch', 'card-game', 'card-sleep', 'card-exercise', 'card-parallel', 'card-rest', 'card-home', 'card-heart', 'card-device', 'card-cg'];
 
 /** 强制改句子（SeedUpgrade.patched）：块里出现原句就换，返回改了没有 */
 function patchBlocks(p: Preset, patched: Record<string, [string, string][]>): boolean {
@@ -719,6 +743,20 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     added: ['cardHome'],
   },
   {
+    // 副对话的主动卡片多了"心跳"：[heart]
+    id: 'secondary:card-heart',
+    file: 'feature-secondary.json',
+    replaced: { cardRules: ["你可以像真人一样主动发起一些事：分享歌、打电话、约{{user}}一起学习、看片、玩游戏、运动，陪{{user}}入睡、一起歇会儿，叫{{user}}回家一起把家务做了，或者一起看看平行时空里的安排。做法是在你那句话后面夹带一个隐藏标签，程序会把它变成卡片，{{user}}点一下就能和你一起做。\n- 只在聊到相关的事、气氛合适时用；一次回复最多发一张卡，不要每条都发，也不要连着几条都约。\n- 先用你自己的话自然地说出来（例如\"要不要一起听这首？\"），标签跟在这句话后面。\n- 按下面各块的格式写标签；所有主动卡片模块和游戏都可用。\n- {{user}}说下次、没空时别追着约，换个话题。"] },
+    added: ['cardHeart'],
+  },
+  {
+    // 对话预设多了可选的正则"主对话不出卡片 · …"（默认关，想去掉哪种就开哪条）：自带的三个按文件加，复制、导入的对话预设也加
+    id: 'chat:card-regex',
+    files: ['chat-daily.json', 'chat-stage.json', 'chat-call.json'],
+    regexAdded: CARD_REGEX_IDS,
+    categories: ['chat'],
+  },
+  {
     // 建世界时地点也能写"休息"（散步的公园、泡温泉的地方……）
     id: 'rhythm:build-world-rest',
     file: 'rhythm.json',
@@ -803,6 +841,8 @@ function upgradeSeeded(list: Preset[], done: Set<string>): Preset[] {
     for (const file of u.files ?? (u.file ? [u.file] : [])) upgradeFile(list, u, file, changed);
     // 自带的已经按文件升级过（原句换过一遍），这里只管复制、导入的（没有 seedFile）
     if (u.categories && u.patched) for (const p of list) if (!p.seedFile && u.categories.includes(p.category) && patchBlocks(p, u.patched)) changed.add(p);
+    const regexSeed = u.categories && u.regexAdded ? SEEDS.find((s) => s.file === (u.files?.[0] ?? u.file))?.preset : undefined;
+    if (regexSeed) for (const p of list) if (!p.seedFile && u.categories!.includes(p.category) && addSeedRegex(p, regexSeed, u.regexAdded!)) changed.add(p);
   }
   // 已保存的自带、导入和复制预设也调整位置，保留内容、开关和预设正文。
   const contextUpgrade = 'app-context:before-history';
@@ -886,6 +926,7 @@ function upgradeFile(list: Preset[], u: SeedUpgrade, file: string, changed: Set<
       p.description = seed.description;
       changed.add(p);
     }
+    if (u.regexAdded && addSeedRegex(p, seed, u.regexAdded)) changed.add(p);
     if (u.patched && patchBlocks(p, u.patched)) changed.add(p);
   }
 }
@@ -1249,6 +1290,8 @@ export const useLibraryStore = defineStore('library', () => {
         name: label,
         blocks: blocks.length ? blocks : Object.entries(categoryMarkers(category)).map(([id, name]) => markerBlock(id, name)),
         ...(ref ? { sampler: ref.sampler, formats: ref.formats, worldInfoEnabled: ref.worldInfoEnabled } : {}),
+        // 对话预设：带上可选的"主对话不出卡片"正则（默认关）
+        ...(category === 'chat' ? { regex: (SEEDS.find((s) => s.file === 'chat-daily.json')?.preset.regex ?? []).filter((r) => CARD_REGEX_IDS.includes(r.id)).map(clone) } : {}),
       });
       data = { ...blank, description: '' };
     }

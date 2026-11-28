@@ -184,6 +184,10 @@ const invite = computed(() => {
     const home = getScene('home');
     return { head: '共同的家邀请', title: p.chore || '今天的家务', sub: p.chore ? '回家一起做，做的时候能聊天、放歌' : '照今天的清单一件件来，做的时候能聊天、放歌', icon: home.icon, tone: home.tint, yes: '这就去' };
   }
+  if (p.kind === 'heart') {
+    const heart = getScene('heart');
+    return { head: '心跳邀请', title: '只属于我们两个人的时间', sub: '打字或连麦，玩具也能连上', icon: heart.icon, tone: heart.tint, yes: '去心跳' };
+  }
   return { head: '一起游戏邀请', title: inviteGameLabel(p.game), sub: '去一起游戏里开一局', icon: 'i-lucide-gamepad-2', tone: '#e7b46a', yes: '来玩' };
 });
 function answerInvite(ok: boolean) {
@@ -204,6 +208,8 @@ function answerInvite(ok: boolean) {
   else if (p.kind === 'rest') void router.push({ path: '/scene/rest', query: p.activity ? { do: p.activity } : {} });
   // 共同的家在你的家（真实世界的家）；她点名了哪件，进去先摆出那一件
   else if (p.kind === 'home') void router.push({ path: '/scene/home', query: { at: 'real:home', ...(p.chore ? { chore: p.chore } : {}) } });
+  // 心跳：同聊天 ＋ → 心跳（默认连线：她在她那边，你在你那边）
+  else if (p.kind === 'heart') void router.push('/scene/heart');
   else void router.push(`/scene/${p.kind}`);
 }
 
