@@ -3,9 +3,9 @@ import { CHORE_KINDS, CHORE_WHEN, effectLine, type ChoreItem, type MealKey, type
 import { showConfirmDialog, showToast } from 'vant';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import Waveform from '@/components/call/Waveform.vue';
 import Segmented from '@/components/common/Segmented.vue';
 import MealCard from '@/components/health/MealCard.vue';
+import MicLinkBar from '@/components/scene/MicLinkBar.vue';
 import PlaylistMusic from '@/components/scene/PlaylistMusic.vue';
 import SceneShell from '@/components/scene/SceneShell.vue';
 import { useMicLink } from '@/composables/useMicLink';
@@ -27,6 +27,7 @@ import { clock, hhmm } from '@/utils/time';
  * 共同的家（设计文档 §9.12）：你和她的家。开了家务系统时，按你人设里的家务排今天要做的：
  * 一次只摆出"下一件"（过了时间的 → 该做了的 → 拖着的 → 还没到时候的），其余收成一排"接下来"，点一下换上来；她先开口说的也是这一件。
  * - 点"开始"开始做：计时，可以放歌（挑歌单）、边做边和她聊（打字，或者连麦说话）；做饭时能看今天计划里的菜谱；
+ *   聊天同其他场景的气泡：她的话只在上面那个气泡里，你刚说的一句浮在面板上沿右边冒一会儿（SceneShell 的 mine），面板里不放对话；
  * - 做完打勾（开始以后点"做完了"，或者直接点卡片右上角的圈）：她具体地夸你（「陪伴 · 快速」按"共同的家"功能预设的"做完了"一块）；
  * - "晚点做"是拖一次：她按这件家务"没做时她会怎样"来反应（嫌弃、不肯出门、有点失落……）；拖几次她都记着；
  * - 做完、拖延都发一张家务卡片进聊天（总结时会记成你的习惯），离开时那一段记"做完了几件家务"。
@@ -158,8 +159,14 @@ const notConnected = ref('');
 const herLine = ref('');
 const stream = computed(() => (chatId.value ? chat.streams[chatId.value] : undefined));
 const streamingText = computed(() => (stream.value ? (chat.list(chatId.value).find((m) => m.id === stream.value!.messageId)?.text ?? '') : ''));
-/** 边做边聊时这一段说过的几句（你的、她的） */
-const talk = ref<{ who: 'her' | 'you'; text: string }[]>([]);
+/** 你刚说的那句：在输入框上面右边冒一会儿（同陪伴学习、心跳） */
+const MINE_MS = 25_000;
+const myLine = ref('');
+const myLineUntil = ref(0);
+function sayMine(t: string) {
+  myLine.value = t;
+  myLineUntil.value = Date.now() + MINE_MS;
+}
 
 function remainingText(): string {
   const left = items.value.filter((it) => it.mark.status !== 'done' && !it.early);
@@ -197,8 +204,6 @@ async function reply(task: string, lines: string[], userText?: string, cue?: str
   }
   notConnected.value = '';
   herLine.value = r.message.text;
-  talk.value.push({ who: 'her', text: r.message.text });
-  if (talk.value.length > 12) talk.value.splice(0, talk.value.length - 12);
   return true;
 }
 
@@ -228,7 +233,7 @@ async function start(it: ChoreItem) {
   picked.value = null;
   home.startChore(persona.value, it.key);
   services.native.vibrate(12);
-  talk.value = [];
+  myLine.value = '';
   tab.value = mealFor(it) || prepOf(it) ? 'recipe' : 'talk';
   const recipe = mealFor(it);
   await reply('chore-start', [
@@ -290,23 +295,28 @@ async function undo(it: ChoreItem) {
   doneHere.value = doneHere.value.filter((x) => x !== it.label);
 }
 
-// —— 边做边聊：打字 ——
+// —— 边做边聊：打字（连着麦时打的字也走麦里那一路，她用声音回） ——
 const text = ref('');
 async function sendText() {
   const t = text.value.trim();
-  if (!t || stream.value) return;
+  if (!t) return;
+  if (link.state.on) {
+    text.value = '';
+    void link.say(t);
+    return;
+  }
+  if (stream.value) return;
   text.value = '';
-  talk.value.push({ who: 'you', text: t });
+  sayMine(t);
   const it = doing.value;
   await reply('chore-chat', [it ? `${userName.value}正在做：${it.label}（做了 ${Math.max(1, Math.round(elapsedSec.value / 60))} 分钟）` : `${userName.value}没在做家务，在家里跟你聊天`, nowLine(), progressLine()], t, it ? it.label : '在家');
 }
 
 // —— 边做边聊：连麦（说话她就听得到，用她的声音回你） ——
-const level = ref(0);
 let speech: SpeechQueue | null = null;
 function newSpeech(o: { onSentence?(text: string, i: number): void } = {}): SpeechQueue {
   speech?.stop();
-  const q = new SpeechQueue({ characterId: her.value.id, onLevel: (l) => (level.value = l), onSentence: o.onSentence });
+  const q = new SpeechQueue({ characterId: her.value.id, onSentence: o.onSentence });
   speech = q;
   choreMusic.duck(true);
   void q.drained().then(() => {
@@ -338,31 +348,21 @@ const link = useMicLink({
       ? `${info.context}你们刚连上麦，${userName.value}一边做家务一边跟你说话。先开口说第一句，1–2 个短句。`
       : `${info.context}连麦中（已经连了 ${info.linked}）。回${userName.value}刚才说的话。`,
 });
-const linkStatus = computed(() => {
-  const s = link.state;
-  const p = her.value.pronoun;
-  if (s.her === 'speaking') return `${p}在说……`;
-  if (s.her === 'thinking') return `${p}在想……`;
-  if (s.you === 'recognizing') return '在听清你说的话……';
-  if (s.you === 'speaking') return '在听你说……';
-  if (s.input === 'type') return `打字和${p}说`;
-  if (s.muted) return '你闭麦了';
-  return `说话${p}就听得到`;
-});
-const linkIssue = computed(() => link.state.micIssue || link.state.sttIssue || link.state.llmIssue);
-const typed = ref('');
-function sendTyped() {
-  const t = typed.value.trim();
-  if (!t) return;
-  typed.value = '';
-  void link.say(t);
+/** 连麦的按钮：没连时连上，连着时挂断 */
+function toggleLink() {
+  if (link.state.on) void link.hangUp();
+  else void link.connect();
 }
 
-// —— 她的那句话：连麦时是她最近说的那句，平时是最近一次回复 ——
+// —— 她的那句话（上面的气泡）：连麦时是她最近说的那句，平时是最近一次回复；在回你时只留三个点 ——
 const lastCaption = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
+const lastYou = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'you')?.text ?? '');
+/** 你那边的气泡：连麦时是你最近说的那句，平时是刚打的那句（冒一会儿） */
+const shownMine = computed(() => (link.state.on ? lastYou.value : myLine.value && elapsedNow.value < myLineUntil.value ? myLine.value : ''));
 const shownLine = computed(() => {
   if (link.state.on && lastCaption.value) return lastCaption.value;
   if (streamingText.value) return streamingText.value;
+  if (stream.value) return '';
   if (herLine.value) return herLine.value;
   if (!enabled.value) return '';
   if (allDone.value) return '今天的家务都做完啦，过来让我抱一下～';
@@ -398,7 +398,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SceneShell scene-id="home" backdrop="living" :line="shownLine" :typing="!!stream && !streamingText" :layout="figureLayout">
+  <SceneShell scene-id="home" backdrop="living" :line="shownLine" :mine="enabled && doing ? shownMine : ''" :typing="!!stream && !streamingText" :layout="figureLayout">
     <template #actions>
       <RouterLink :to="settingsLink" class="pill-btn" aria-label="家务设置"><span class="i-lucide-settings-2" /></RouterLink>
     </template>
@@ -442,50 +442,24 @@ onBeforeUnmount(() => {
 
       <div class="mt-3"><Segmented v-model="tab" :options="doingTabs" /></div>
 
-      <!-- 聊天 / 连麦 -->
+      <!-- 聊天 / 连麦：她的话、你刚说的都是浮在场景上的气泡，面板里只有输入框（同出逃、一起吃饭） -->
       <div v-if="tab === 'talk'" class="mt-2.5" data-testid="chore-talk">
-        <template v-if="!link.state.on">
-          <div class="talk">
-            <p v-for="(l, i) in talk.slice(-4)" :key="i" :class="l.who"><b>{{ l.who === 'her' ? her.name : '我' }}：</b>{{ l.text }}</p>
-            <p v-if="stream && !streamingText" class="her"><b>{{ her.name }}：</b><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></p>
-            <p v-if="!talk.length && !stream" class="text-ink-3">一边做一边跟{{ her.pronoun }}说点什么</p>
-          </div>
-          <form class="flex gap-2 mt-2" @submit.prevent="sendText">
-            <input v-model="text" class="field" :placeholder="`和${her.pronoun}说点什么`" aria-label="边做边聊" enterkeyhint="send" />
-            <button type="submit" class="round-btn" :disabled="!text.trim() || !!stream" aria-label="发送"><span class="i-lucide-send" /></button>
-            <button type="button" class="round-btn accent" aria-label="连麦" data-testid="chore-mic" @click="link.connect()"><span class="i-lucide-headphones" /></button>
-          </form>
-          <p class="text-[11.5px] text-ink-3 mt-1.5 mb-0">点耳机和{{ her.pronoun }}连麦：手上忙着也能说话，{{ her.pronoun }}用自己的声音回你</p>
-        </template>
-        <template v-else>
-          <div class="flex items-center gap-2">
-            <span class="live-dot" />
-            <span class="flex-1 min-w-0 truncate text-[13px] text-accent-ink">{{ linkStatus }}</span>
-            <span class="num text-[12px] text-ink-3">{{ clock(link.state.seconds) }}</span>
-          </div>
-          <Waveform :level="link.state.her === 'speaking' ? level : link.state.muted ? 0 : link.state.youLevel" :tone="link.state.her === 'speaking' ? 'var(--accent)' : 'var(--ink-2)'" :bars="25" />
-          <div class="talk">
-            <p v-for="c in link.state.captions.slice(-3)" :key="c.id" :class="c.who"><b>{{ c.who === 'her' ? her.name : '我' }}：</b>{{ c.text }}</p>
-            <p v-if="!link.state.captions.length" class="text-ink-3">{{ her.pronoun }}在听……</p>
-          </div>
-          <p v-if="linkIssue" class="text-[12.5px] text-bad mt-1.5 mb-0">{{ linkIssue }}</p>
-          <button v-if="link.state.needTap && link.state.input !== 'type'" class="notice tap" @click="link.tapToListen()"><span class="i-lucide-mic" />浏览器要先点一下才能听你说话：点这里</button>
-          <form v-if="link.state.input === 'type'" class="flex gap-2 mt-2" @submit.prevent="sendTyped">
-            <input v-model="typed" class="field" :placeholder="`跟${her.pronoun}说……`" :aria-label="`跟${her.name}说`" enterkeyhint="send" />
-            <van-button size="small" round native-type="submit" :disabled="!typed.trim()">说</van-button>
-          </form>
-          <div class="link-ctrls">
-            <button class="lc" :class="{ on: link.state.muted }" :disabled="link.state.input === 'type'" @click="link.setMuted(!link.state.muted)">
-              <span class="circle"><span :class="link.state.muted ? 'i-lucide-mic-off' : 'i-lucide-mic'" /></span>{{ link.state.muted ? '已闭麦' : '闭麦' }}
-            </button>
-            <button class="lc" @click="link.setInput(link.state.input === 'type' ? 'auto' : 'type')">
-              <span class="circle"><span :class="link.state.input === 'type' ? 'i-lucide-audio-lines' : 'i-lucide-keyboard'" /></span>{{ link.state.input === 'type' ? '改成说话' : '打字' }}
-            </button>
-            <button class="lc hang" data-testid="chore-hangup" @click="link.hangUp()">
-              <span class="circle"><span class="i-lucide-phone-off" /></span>挂断
-            </button>
-          </div>
-        </template>
+        <MicLinkBar v-if="link.state.on" class="mt-2" :link="link" :pronoun="her.pronoun" data-testid="chore-link" />
+        <form class="talk-row" @submit.prevent="sendText">
+          <button
+            type="button"
+            class="mic-pill"
+            :class="{ live: link.state.on }"
+            :aria-label="link.state.on ? `挂断连麦（已经连了 ${clock(link.state.seconds)}）` : `和${her.name}连麦：手上忙着也能说话，${her.pronoun}用自己的声音回你`"
+            :data-testid="link.state.on ? 'chore-hangup' : 'chore-mic'"
+            @click="toggleLink"
+          >
+            <template v-if="link.state.on"><span class="i-lucide-phone-off shrink-0" /><span class="num">{{ clock(link.state.seconds) }}</span></template>
+            <template v-else><span class="i-lucide-headphones shrink-0" />连麦</template>
+          </button>
+          <input v-model="text" class="field" :placeholder="`和${her.pronoun}说点什么`" aria-label="边做边聊" enterkeyhint="send" />
+          <button type="submit" class="round-btn" :disabled="!text.trim() || (!link.state.on && !!stream)" aria-label="发送"><span class="i-lucide-send" /></button>
+        </form>
       </div>
 
       <!-- 音乐 -->
@@ -650,13 +624,6 @@ onBeforeUnmount(() => {
   background: var(--panel);
   font-size: 12.5px;
   color: var(--ink-2);
-}
-.notice.tap {
-  width: 100%;
-  justify-content: center;
-  margin-top: 8px;
-  color: var(--accent-ink);
-  border: 1px solid var(--accent-line);
 }
 .empty {
   display: flex;
@@ -924,21 +891,28 @@ onBeforeUnmount(() => {
   border-radius: 18px;
   background: var(--panel);
 }
-.talk {
+.talk-row {
+  display: flex;
+  gap: 8px;
   margin-top: 8px;
-  max-height: 140px;
-  overflow-y: auto;
-  font-size: 13.5px;
-  line-height: 1.6;
 }
-.talk p {
-  margin: 3px 0;
-}
-.talk p.her b {
+.mic-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-shrink: 0;
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 99px;
+  background: var(--accent-soft);
   color: var(--accent-ink);
+  font-size: 13.5px;
+  white-space: nowrap;
 }
-.talk p.you {
-  color: var(--ink-2);
+.mic-pill.live {
+  background: var(--bad);
+  color: #fff;
 }
 .field {
   flex: 1;
@@ -963,53 +937,7 @@ onBeforeUnmount(() => {
   font-size: 17px;
   flex-shrink: 0;
 }
-.round-btn.accent {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
 .round-btn:disabled {
-  opacity: 0.5;
-}
-.live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--good);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--good) 25%, transparent);
-  flex-shrink: 0;
-}
-.link-ctrls {
-  display: flex;
-  justify-content: space-around;
-  margin-top: 10px;
-}
-.lc {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-.lc .circle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  background: var(--panel);
-  font-size: 19px;
-}
-.lc.on .circle {
-  background: var(--accent-soft);
-  color: var(--accent-ink);
-}
-.lc.hang .circle {
-  background: var(--bad);
-  color: #fff;
-}
-.lc:disabled {
   opacity: 0.5;
 }
 </style>
