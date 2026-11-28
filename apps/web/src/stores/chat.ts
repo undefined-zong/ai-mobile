@@ -397,9 +397,20 @@ export const useChatStore = defineStore('chat', () => {
     for (const m of list(chatId)) if (!m.read) m.read = true;
   }
 
+  /**
+   * 新消息的时间：比这条聊天里上一条至少晚 1 毫秒。你那句和她回复的占位是同一刻写进来的，时间一样时
+   * 本机库按时间读、同一时间的按随机 id 排，重开 App 后两条可能颠倒。
+   * 上一条比现在晚很多（别的设备时钟快）时不跟着它，照实记现在
+   */
+  function nextCreatedAt(chatId: string): number {
+    const now = Date.now();
+    const prev = list(chatId).at(-1)?.createdAt;
+    return prev !== undefined && prev >= now && prev - now < 1000 ? prev + 1 : now;
+  }
+
   /** 追加一条消息，返回响应式版本（之后要改它，必须改这个返回值或按 id 重新取） */
   function push(chatId: string, role: MessageRole, parts: MessagePart[], extra: Partial<Message> = {}): Message {
-    const now = Date.now();
+    const now = nextCreatedAt(chatId);
     const text = parts.map((p) => (p.type === 'text' ? p.text : '')).join('');
     const msg: Message = {
       id: uid('m'),
@@ -445,7 +456,12 @@ export const useChatStore = defineStore('chat', () => {
     const agent = opts.agent ?? 'main';
 
     const id = target ?? push(chatId, 'assistant', [{ type: 'text', text: '' }], opts.task || opts.cue ? { meta: { scene: chat.currentScene ?? undefined, cue: opts.cue } } : {}).id;
-    const history = list(chatId).filter((m) => m.id !== id && (!target || m.createdAt < (find(chatId, id)?.createdAt ?? Infinity)));
+    // 重新生成：发屏幕上排在这条前面的。以前存的消息里你那句和她回复的占位时间一样（同一毫秒），
+    // 不能按"比它早"挑，会漏掉你那句；重开 App 后你那句还可能排到了它后面，同一毫秒的也算在它前面
+    const all = list(chatId);
+    const at = target ? all.findIndex((m) => m.id === target) : -1;
+    const targetAt = all[at]?.createdAt;
+    const history = at < 0 ? all.filter((m) => m.id !== id) : all.filter((m, i) => i < at || (i > at && m.createdAt === targetAt));
     const abort = new AbortController();
     streams[chatId] = { messageId: id, thinking: true, reasoning: '', abort };
     const scene = getScene(chat.currentScene ?? 'free');
