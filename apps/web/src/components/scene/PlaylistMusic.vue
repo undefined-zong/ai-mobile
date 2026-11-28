@@ -101,6 +101,10 @@ function onToggle() {
   // 渐弱时点播放：不再变小，接着放
   void music.toggle(player.fading ? true : undefined);
 }
+function onPrev() {
+  music.prime();
+  void music.prev();
+}
 function onNext() {
   music.prime();
   void music.next();
@@ -213,11 +217,12 @@ function saveImported() {
         <div class="text-[14.5px] font-600 truncate">{{ song?.title ?? '音乐' }}</div>
         <div class="text-[12px] text-ink-3 truncate">{{ subtitle }}</div>
       </div>
-      <button class="ctl" aria-label="下一首" :disabled="!player.queue.length" @click="onNext"><span class="i-lucide-skip-forward" /></button>
+      <button class="ctl" aria-label="上一首" :disabled="!player.queue.length" @click="onPrev"><span class="i-lucide-skip-back" /></button>
       <button class="play" :aria-label="player.playing && !player.fading ? '暂停音乐' : '播放音乐'" data-testid="music-play" @click="onToggle">
         <span v-if="player.loading || (loadingKey && !player.playing)" class="i-lucide-loader-circle spin-icon" />
         <span v-else :class="player.playing && !player.fading ? 'i-lucide-pause' : 'i-lucide-play'" />
       </button>
+      <button class="ctl" aria-label="下一首" :disabled="!player.queue.length" @click="onNext"><span class="i-lucide-skip-forward" /></button>
     </div>
 
     <div v-if="!real" class="notice">
