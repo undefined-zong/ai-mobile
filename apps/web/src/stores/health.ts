@@ -47,7 +47,6 @@ import { defineStore } from 'pinia';
 import { reactive, ref } from 'vue';
 import { autoSave, getOne } from '@/db/idb';
 import { services } from '@/services';
-import { moneyRules } from '@/services/money';
 import { loadFitnessSession, sessionSpan } from '@/services/fitnessSession';
 import { countryAt } from '@/utils/shopping';
 import { useAiStore } from './ai';
@@ -386,11 +385,10 @@ export const useHealthStore = defineStore('health', () => {
   function base(persona: Persona): Partial<Record<HealthFill, string>> | null {
     const h = persona.health;
     if (!h?.enabled) return null;
-    // 钱和预算（开着时）：饭钱照它来；这个月往共同存钱罐里存了多少也写上；怎么照预算排写在"钱"预设的"健康计划：照预算排饭"里
+    // 用户的经济（经济系统开着时）：饭钱照它来；这个月往共同存钱罐里存了多少也写上。只填进预设里的"用户的经济"程序填充块
     const b = persona.budget;
-    const rules = b?.enabled ? moneyRules('money-health', useCharacterStore().byId(useAppStore().activeCharacterId), persona.name) : '';
-    const budget = b?.enabled ? budgetText(persona.name, b, today(), usePiggyStore().savedThisMonth(b.currency), rules) : '';
-    return { healthProfile: profileText(persona.name, h), healthTime: timeText(h), healthKitchen: kitchenText(h), ...(budget ? { healthBudget: budget } : {}) };
+    const economy = b?.enabled ? budgetText(persona.name, b, today(), usePiggyStore().savedThisMonth(b.currency)) : '';
+    return { healthProfile: profileText(persona.name, h), healthTime: timeText(h), healthKitchen: kitchenText(h), ...(economy ? { healthEconomy: economy } : {}) };
   }
 
   /** 排这周（force：排过了也重新排） */
@@ -492,7 +490,7 @@ export const useHealthStore = defineStore('health', () => {
       timezone: useEnvironmentStore().settings.timezone,
       runAt: h.runAt,
       preset,
-      base: { healthProfile: fills.healthProfile ?? '', healthTime: fills.healthTime ?? '', healthKitchen: fills.healthKitchen ?? '', ...(fills.healthBudget ? { healthBudget: fills.healthBudget } : {}) },
+      base: { healthProfile: fills.healthProfile ?? '', healthTime: fills.healthTime ?? '', healthKitchen: fills.healthKitchen ?? '', ...(fills.healthEconomy ? { healthEconomy: fills.healthEconomy } : {}) },
       weekMinutes: [...h.weekMinutes],
       home: homeFor(persona),
       days: [date, shiftDate(date, 1)].map((d) => {

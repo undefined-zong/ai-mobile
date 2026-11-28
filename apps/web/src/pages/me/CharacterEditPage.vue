@@ -87,7 +87,7 @@ const spriteLine = computed(() => {
   return `${set.portraits.length} 张 · ${availableExpressions(set).length} 种表情${set.portraits.some((p) => p.gen) ? ' · 有 AI 画的' : ''}`;
 });
 const imageLive = computed(() => ai.status('image').live);
-/** "基本"里钱那一行 */
+/** "基本"里经济那一行 */
 const moneyLine = computed(() => {
   const m = character.value.money;
   if (!m?.enabled) return '没设';
@@ -253,7 +253,7 @@ const PERSONALITY = { clingy: '粘人', balanced: '适中', independent: '独立
             <button type="button" class="link-row press w-full text-left" data-testid="to-money" @click="tab = 'money'">
               <span class="i-lucide-coins text-accent-ink" />
               <span class="flex-1 min-w-0">
-                <span class="block text-[14px]">钱：{{ moneyLine }}</span>
+                <span class="block text-[14px]">经济：{{ moneyLine }}</span>
                 <span class="block text-[12px] text-ink-3 truncate">{{ character.pronoun }}的生活水平：用什么钱、手头宽不宽裕、每月进账多少（AI 可以用 token 当钱）</span>
               </span>
               <span class="i-lucide-chevron-right text-ink-3" />
@@ -376,7 +376,7 @@ const PERSONALITY = { clingy: '粘人', balanced: '适中', independent: '独立
             <van-cell title="看日记" is-link :to="`/memories?char=${encodeURIComponent(character.id)}&tab=diary`" />
           </van-cell-group>
         </van-tab>
-        <van-tab title="钱" name="money">
+        <van-tab title="经济" name="money">
           <CharacterMoneySettings v-if="tab === 'money'" :key="character.id" :character="character" />
         </van-tab>
         <van-tab title="生图" name="look">

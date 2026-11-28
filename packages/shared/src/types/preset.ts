@@ -129,7 +129,7 @@ export interface RegexScript {
  * - image 生图：把画面写成 NovelAI tags；
  * - rhythm 节律：建她的世界、排她每天的作息、三餐和穿着；
  * - health 健康：按你人设里的健康设置排这周和今天的健身计划、饮食计划；
- * - money 钱：按角色卡和世界书写Ta的钱（用什么钱、生活水平、每月进账、每个月的钱花在哪）；
+ * - economy 经济：按角色卡和世界书写Ta的经济（用什么钱、生活水平、每月进账、每个月的钱花在哪）；
  * - planner 计划：日程系统里按邮件、日程、家务和健康排你这周和今天的计划；
  * - parallel 平行时空：她看着你们俩今天的安排给你留言、回你的留言，你请她改日程时决定答不答应、怎么改；
  * - device 控制指令：心跳里按她说的话给连着的玩具写指令（Intiface Central）；
@@ -140,7 +140,7 @@ export interface RegexScript {
  * 前三类默认使用角色扮演的程序填充块，和 SillyTavern 的对话预设一样（角色卡、世界书、聊天记录……）；
  * 后几类是一次性的任务，程序填充块是这件任务的输入（要整理的聊天、要画的画面、她的世界……）。
  */
-export type PresetCategory = 'chat' | 'feature' | 'proactive' | 'theater' | 'summary' | 'image' | 'rhythm' | 'health' | 'money' | 'planner' | 'parallel' | 'device' | 'novel' | 'sprite' | 'social' | 'diary' | 'assistant';
+export type PresetCategory = 'chat' | 'feature' | 'proactive' | 'theater' | 'summary' | 'image' | 'rhythm' | 'health' | 'economy' | 'planner' | 'parallel' | 'device' | 'novel' | 'sprite' | 'social' | 'diary' | 'assistant';
 
 export const PRESET_CATEGORIES: Record<PresetCategory, { label: string; desc: string; icon: string }> = {
   chat: { label: '对话', desc: '主对话：聊天气泡和剧场模式。每个角色选一个（角色设定 → 预设）', icon: 'i-lucide-message-circle-heart' },
@@ -151,7 +151,7 @@ export const PRESET_CATEGORIES: Record<PresetCategory, { label: string; desc: st
   image: { label: '生图', desc: '生图提示词：把要画的画面写成 NovelAI tags。聊天配图一个，一起做事的每件事也各选一个（可以跟随配图）', icon: 'i-lucide-wand-sparkles' },
   rhythm: { label: '节律', desc: 'Ta每天的作息、三餐和穿着：导入角色后"建世界"一次，之后每天"排今天"（每个角色在"我的 → 节律"里选固定还是每天变化）', icon: 'i-lucide-calendar-clock' },
   health: { label: '健康', desc: '你的健身计划和饮食计划：按人设里的身高体重、目标、能练的方式和时间、食材、做饭时间和厨具，排这周和今天的（"我的 → 健康计划"）', icon: 'i-lucide-heart-pulse' },
-  money: { label: '钱', desc: 'Ta的钱：按角色卡和世界书写Ta用什么钱、生活水平、每月进账、钱从哪来，和每个月的钱花在哪（"角色 → 钱 → 让 AI 按角色卡写"）', icon: 'i-lucide-coins' },
+  economy: { label: '经济', desc: 'Ta的经济：按角色卡和世界书写Ta用什么钱、生活水平、每月进账、钱从哪来，和每个月的钱花在哪（"角色 → 经济 → 让 AI 按角色卡写"）', icon: 'i-lucide-coins' },
   planner: {
     label: '计划',
     desc: '你的日程计划（人设的日程系统）：每天到点看一遍新邮件、日程软件里这周的安排、家务和健康计划，排这周和今天的。AI 先决定调哪些 MCP 工具查什么，再写计划；查什么、怎么排、输出格式都在这里改（"我的 → 日程计划"）',
@@ -194,7 +194,7 @@ export const PRESET_CATEGORIES: Record<PresetCategory, { label: string; desc: st
   },
 };
 
-export const PRESET_CATEGORY_ORDER: PresetCategory[] = ['chat', 'feature', 'proactive', 'social', 'diary', 'theater', 'summary', 'image', 'rhythm', 'health', 'money', 'planner', 'parallel', 'device', 'novel', 'sprite', 'assistant'];
+export const PRESET_CATEGORY_ORDER: PresetCategory[] = ['chat', 'feature', 'proactive', 'social', 'diary', 'theater', 'summary', 'image', 'rhythm', 'health', 'economy', 'planner', 'parallel', 'device', 'novel', 'sprite', 'assistant'];
 
 /** 默认提供角色扮演编辑选项的分类（所有分类都可以互相复制）。 */
 export const ROLEPLAY_CATEGORIES: PresetCategory[] = ['chat', 'feature', 'proactive'];
@@ -240,23 +240,26 @@ export const PROMPT_MARKERS = {
   proactive: '主动消息：这一次要Ta做的事',
   sceneTask: '场景任务：这一次的输入',
   home: '家务和健康：你今天的情况',
+  userEconomy: '用户的经济',
+  charEconomy: '角色的经济',
+  piggyBank: '共同存钱罐',
 } as const;
 
 /** App 自己的程序填充块：ST 预设里没有，导入时补进去 */
-export const APP_MARKERS = ['summary', 'memory', 'environment', 'home', 'sceneRules'] as const;
+export const APP_MARKERS = ['summary', 'memory', 'environment', 'home', 'userEconomy', 'charEconomy', 'piggyBank', 'sceneRules'] as const;
 
 /**
- * 你人设里开着的系统（家务 housework、健康 health、日程 planner、钱 money）：角色扮演预设里触发条件写了它们的块，只在开着时发送
+ * 你人设里开着的系统（家务 housework、健康 health、日程 planner、经济 economy）：角色扮演预设里触发条件写了它们的块，只在开着时发送
  * （例如"家务：你怎么反应"那一块，没开家务系统时不发）。
  */
-export const LIFE_FLAGS = { housework: '开了家务系统', health: '开了健康系统', planner: '开了日程系统', money: '提到了钱（Ta的钱、你的预算、共同存钱罐）' } as const;
+export const LIFE_FLAGS = { housework: '开了家务系统', health: '开了健康系统', planner: '开了日程系统', economy: '有经济（用户的经济、角色的经济、共同存钱罐有一样）' } as const;
 export type LifeFlag = keyof typeof LIFE_FLAGS;
 
 /**
  * 任务类预设（小剧场、总结、生图）的程序填充块：只放这件任务每次的输入（要整理的聊天、要画的画面……）。
  * 说明、规则、输出格式都是预设里的普通块，可以改。
  */
-export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | 'health' | 'money' | 'planner' | 'parallel' | 'device' | 'novel' | 'sprite' | 'social' | 'diary' | 'assistant', Record<string, string>> = {
+export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | 'health' | 'economy' | 'planner' | 'parallel' | 'device' | 'novel' | 'sprite' | 'social' | 'diary' | 'assistant', Record<string, string>> = {
   theater: {
     storyCharacter: '角色',
     storyWorld: 'Ta的世界（作息、手头的事、身边的人）',
@@ -275,6 +278,7 @@ export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | '
   image: {},
   rhythm: {
     rhythmCharacter: '角色（名字、描述、性格、场景）',
+    rhythmEconomy: '角色的经济（开了Ta的经济时）',
     rhythmSource: '建世界的材料（角色卡的世界观、世界书）',
     rhythmWorld: 'Ta的世界（地点、身边的人）',
     rhythmTemplate: '作息模板（固定的事不能挪）和三餐习惯',
@@ -288,18 +292,17 @@ export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | '
     healthProfile: '你的身体、目标和身体情况',
     healthTime: '能练的方式和时间',
     healthKitchen: '食材、忌口、做饭时间和厨具',
-    // 开了钱和预算时程序发这一块；自带的健康预设里没放，程序把它接在最后（想挪位置就在预设里加这个程序填充块）
-    healthBudget: '钱和预算（开了钱和预算时）',
+    healthEconomy: '用户的经济（开了经济系统时）',
     healthNearby: '附近能吃的和能买的（接了 Google 地图时）',
     healthToday: '今天（日期、星期、天气）',
     healthWeek: '这周的计划（排今天时）',
     healthRecent: '最近练了什么、家务里做了什么饭',
     healthAsk: '这次要排的',
-  },  money: {
-    moneyCharacter: '角色（名字、描述、性格、场景）',
-    moneySource: '角色卡的作者备注和世界书',
-    moneyWorld: 'Ta的世界（地点、身边的人；建过世界时）',
-    moneyAsk: '这次要写的（Ta现在的钱当参考）',
+  },  economy: {
+    economyCharacter: '角色（名字、描述、性格、场景）',
+    economySource: '角色卡的作者备注和世界书',
+    economyWorld: 'Ta的世界（地点、身边的人；建过世界时）',
+    economyAsk: '这次要写的（Ta现在的经济当参考）',
   },
 
   planner: {
@@ -439,21 +442,6 @@ export const RHYTHM_TASKS = {
 
 export type RhythmTask = keyof typeof RHYTHM_TASKS;
 
-/**
- * "钱"预设里的几件事（块的触发条件写这几个名字）：
- * - build-money 写Ta的钱：角色 → 钱 → 让 AI 按角色卡写；
- * - money-chat 聊天里Ta怎么反应：接在聊天、一起做事、主动消息里"钱"那几行后面；
- * - money-health 健康计划照预算排饭：接在健康计划的"钱和预算"后面；
- * - money-rhythm 排Ta今天照Ta的钱过日子：接在节律排今天时Ta的钱后面。
- * 后三件不单独调模型，只是把块的内容接到那件事发出去的内容里（原有的预设不用改）。
- */
-export const MONEY_TASKS = {
-  'build-money': '写Ta的钱',
-  'money-chat': '聊天里Ta怎么反应',
-  'money-health': '健康计划照预算排饭',
-  'money-rhythm': '排Ta今天照Ta的钱过日子',
-} as const;
-export type MoneyTask = keyof typeof MONEY_TASKS;
 
 /** 生图预设里按"画什么"发送的块：块的触发条件写这几个值 */
 export const IMAGE_MODES = { scene: '画一个场景', portrait: '全身像', face: '脸部特写', background: '只画背景' } as const;

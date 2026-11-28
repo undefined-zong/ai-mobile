@@ -6,10 +6,10 @@ import MoneyWriter from './MoneyWriter.vue';
 import SpendingList from './SpendingList.vue';
 
 /**
- * 角色设置 → 钱（设计文档 §9.18）：Ta用什么钱、手头宽不宽裕、每月进账多少、钱从哪来。
+ * 角色设置 → 经济（设计文档 §9.18）：Ta用什么钱、手头宽不宽裕、每月进账多少、钱从哪来。
  * 体现不同角色的生活水平：普通家庭的女大学生多去食堂和平价的店；家里有钱的去好的餐厅；以 AI 为设定的角色用 token 当钱
  * （只是Ta世界里的设定，和真实的 API 用量无关）。
- * 开着时写进聊天的"家务和健康"那一块（按对话预设"钱：你怎么反应"来）、排Ta今天的三餐（节律）时也带上；共同存钱罐里Ta存的用这个钱算。
+ * 开着时填进预设里的"角色的经济"程序填充块（聊天、一起做事、主动消息、节律排今天）；共同存钱罐里Ta存的用这个钱算。
  * 可以自己填、点常见的设定，也可以让 AI 按角色卡和世界书写（MoneyWriter，同"建世界"）；每个月的开销计划（钱都花在哪）能逐项改。
  */
 const props = defineProps<{ character: Character }>();
@@ -64,12 +64,12 @@ const jars = computed(() => piggy.jarsOf(props.character.id).filter((j) => !j.do
     <div class="box flex items-center gap-3">
       <span class="big-icon"><span class="i-lucide-coins" /></span>
       <div class="flex-1 min-w-0">
-        <div class="text-[15px] font-600">{{ character.name }}的钱</div>
+        <div class="text-[15px] font-600">{{ character.name }}的经济</div>
         <div class="text-[12px] text-ink-3 leading-relaxed">
-          打开后{{ pron }}按自己的生活水平过日子：吃什么、去哪、买东西犹不犹豫；聊天里知道自己手头怎么样，排{{ pron }}每天的三餐时也照着来
+          打开后填进预设里的"角色的经济"：{{ pron }}按自己的生活水平过日子，吃什么、去哪、买东西犹不犹豫；排{{ pron }}每天的作息时也照着来
         </div>
       </div>
-      <van-switch :model-value="m.enabled" size="22px" aria-label="打开钱" data-testid="money-switch" @update:model-value="set('enabled', $event)" />
+      <van-switch :model-value="m.enabled" size="22px" aria-label="打开经济" data-testid="money-switch" @update:model-value="set('enabled', $event)" />
     </div>
 
     <MoneyWriter :character="character" />

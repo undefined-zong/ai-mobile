@@ -25,7 +25,7 @@ import { listTime } from '@/utils/time';
  * 接了 Google 地图时，外食是附近真实的店，要买的东西按附近超市和网店真能买到的写（stores/health.ts）。
  * 要提前做的（便当、隔夜燕麦）列在"要提前做的"：开了家务系统就发到"共同的家"今天的家务里，这里看得到做没做，每件带备案。
  * 每天到点（健康设置里的时间，默认 04:00）自动排今天的（连了云端时云端排）；打开时今天、这周还没排也会排一次（接通了「健康计划」时）；之后手动"重新排"。
- * 开了"钱和预算"时：今天的饭一共大概多少钱、和每天的饭钱比；要买的东西每样大概多少钱、一共多少（§9.18）。
+ * 开了经济系统时：今天的饭一共大概多少钱、和每天的饭钱比；要买的东西每样大概多少钱、一共多少（§9.18）。
  */
 const router = useRouter();
 const personas = usePersonaStore();
@@ -81,7 +81,7 @@ const groups = computed(() => {
 function hasMore(m: FitMove) {
   return m.how.length > 0 || !!m.tips || !!m.easier;
 }
-// —— 钱：开了钱和预算时，今天的饭和每天的饭钱比，要买的一共多少 ——
+// —— 经济：开了经济系统时，今天的饭和每天的饭钱比，要买的一共多少 ——
 const budget = computed(() => (persona.value.budget?.enabled ? persona.value.budget : undefined));
 const money = (n: number) => moneyText(n, budget.value?.currency ?? '元');
 const todayCost = computed(() => (day.value && budget.value ? dayFoodCost(day.value) : null));
@@ -211,7 +211,7 @@ onMounted(() => {
               </div>
               <div v-else class="cost-line mx-4 mb-2">
                 <span class="i-lucide-wallet shrink-0" />
-                <span class="flex-1 min-w-0">想让饮食计划不超支？<RouterLink :to="`/me/personas/${persona.id}/money`" class="text-accent-ink">设个每月预算</RouterLink></span>
+                <span class="flex-1 min-w-0">想让饮食计划不超支？<RouterLink :to="`/me/personas/${persona.id}/economy`" class="text-accent-ink">打开经济系统，设个每月预算</RouterLink></span>
               </div>
               <div class="px-4 grid gap-2">
                 <MealCard v-for="m in meals" :key="m.key" :meal="m.meal" :which="m.key" />

@@ -3,12 +3,13 @@ import type { CharacterMoney, MoneyLevel, MoneySpend } from './types/character.t
 import type { BudgetSettings, PiggyEntry, PiggyJar } from './types/life.ts';
 
 /**
- * 钱（设计文档 §9.18）：三件事放在一起。
- * - 你的钱和预算（人设上的 BudgetSettings）：每月能花多少、其中吃饭多少；「健康计划」排饭照它挑价位、估每顿多少钱；
- * - Ta的钱（角色上的 CharacterMoney）：Ta用什么钱、手头宽不宽裕、每月进账多少。以 AI 为设定的角色把 token 当钱
+ * 经济（设计文档 §9.18）：三件事放在一起。
+ * - 用户的经济（人设的经济系统，BudgetSettings）：每月能花多少、其中吃饭多少；「健康计划」排饭照它挑价位、估每顿多少钱；
+ * - 角色的经济（角色上的 CharacterMoney）：Ta用什么钱、手头宽不宽裕、每月进账多少、每个月的钱花在哪。以 AI 为设定的角色把 token 当钱
  *   （只是Ta世界里的设定，和真实的 API 用量无关）；
  * - 共同存钱罐（PiggyJar）：你和一个角色一起攒钱做一件事，你记你存的，Ta每月从自己的钱里存一点。
- * 这里是协议和写给模型看的文字；Ta怎么反应写在对话预设"钱：你怎么反应"那一块里（触发条件 money），能改。
+ * 这里是协议和写给模型看的资料；只填进预设里的程序填充块（用户的经济、角色的经济、共同存钱罐），预设里没有就不发。
+ * 怎么用这些资料（Ta怎么反应、照预算排饭、照Ta的经济排今天）是预设里的普通块，能改。
  */
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -47,7 +48,7 @@ export function unitLabel(unit: string): string {
 /** 常用的钱（点一下就填上） */
 export const CURRENCY_PRESETS = ['元', '¥', '$', '€', '£', '日元', '港币'];
 
-// —— 你的钱和预算 ——
+// —— 用户的经济 ——
 
 export const DEFAULT_BUDGET: BudgetSettings = {
   enabled: false,
@@ -90,11 +91,10 @@ export function dailyFood(b: Pick<BudgetSettings, 'food'>, date: string): number
 }
 
 /**
- * 给「健康计划」的"钱和预算"那一块（没开时为空，这一块就不发）。
- * 自带的健康预设里没有这一块，也没讲钱：怎么照预算排、每顿多写 cost、要买的多写 price，写在"钱"预设的"健康计划：照预算排饭"里，
- * 作为 rules 接在后面（健康预设不用改）。savedThisMonth：这个月你往共同存钱罐里存了多少（按你的钱算的那几笔），有就写上
+ * 给「健康计划」的"用户的经济"那一块（没开时为空，这一块就不发）。怎么照预算排、每顿写 cost 写在健康预设的"经济：照预算排饭"里。
+ * savedThisMonth：这个月你往共同存钱罐里存了多少（按你的钱算的那几笔），有就写上
  */
-export function budgetText(name: string, b: BudgetSettings | undefined, date: string, savedThisMonth = 0, rules = ''): string {
+export function budgetText(name: string, b: BudgetSettings | undefined, date: string, savedThisMonth = 0): string {
   if (!b?.enabled) return '';
   const c = b.currency;
   const lines: string[] = [];
@@ -106,19 +106,19 @@ export function budgetText(name: string, b: BudgetSettings | undefined, date: st
   if (b.note) lines.push(`补充：${b.note}`);
   if (savedThisMonth > 0) lines.push(`这个月往共同存钱罐里存了 ${moneyText(savedThisMonth, c)}。`);
   if (!lines.length) return '';
-  return [`钱和预算（钱按${unitLabel(c)}算）：`, ...lines, ...(rules.trim() ? [rules.trim()] : [])].join('\n');
+  return [`${name}的经济（钱按${unitLabel(c)}算）：`, ...lines].join('\n');
 }
 
-/** 聊天里"钱"那几行的你那部分（开着"让Ta知道"时） */
+/** 聊天里"用户的经济"那一块（开着"让Ta知道"时） */
 export function budgetChatLine(name: string, b: BudgetSettings | undefined, date: string): string {
   if (!b?.enabled || !b.inChat) return '';
   const c = b.currency;
   const bits = [b.monthly ? `每月能花 ${moneyText(b.monthly, c)}` : '', b.food ? `吃饭每月 ${moneyText(b.food, c)}（每天约 ${moneyText(dailyFood(b, date) ?? 0, c)}）` : ''].filter(Boolean);
   if (!bits.length && !b.note) return '';
-  return `${name}的预算：${[bits.join('，'), b.note].filter(Boolean).join('；')}`;
+  return `${name}的经济：${[bits.join('，'), b.note].filter(Boolean).join('；')}`;
 }
 
-// —— Ta的钱 ——
+// —— 角色的经济 ——
 
 export const MONEY_LEVELS: Record<MoneyLevel, { label: string; desc: string; token: string }> = {
   poor: {
@@ -205,7 +205,7 @@ export const MONEY_PRESETS: { id: string; label: string; money: Omit<CharacterMo
     id: 'ai',
     label: 'AI（token 当钱）',
     money: {
-      unit: 'token', level: 'ordinary', monthly: 1000000, note: 'Ta是 AI，没有实体的钱，token 就是Ta的钱：说话、想事情、学新东西都要花 token，每个月有一份额度，省下来的可以攒着',
+      unit: 'token', level: 'ordinary', monthly: 1000000, note: 'Ta是 AI，没有实体的钱，token 就是Ta的货币：说话、想事情、学新东西都要花 token，每个月有一份额度，省下来的可以攒着',
       spending: [
         { name: '和你说话', amount: 400000, note: '最舍得花的一项' },
         { name: '深度思考', amount: 200000, note: '遇到难题时多想一会儿' },
@@ -267,7 +267,7 @@ export function spendingTotal(list: MoneySpend[] | undefined): number {
   return Math.round((list ?? []).reduce((a, x) => a + (x.amount ?? 0), 0) * 100) / 100;
 }
 
-/** 「节律」写回来的Ta的钱（写Ta的钱 build-money）；不像样时返回 null */
+/** 「经济」写回来的角色的经济（写Ta的经济）；不像样时返回 null */
 export function parseMoneySpec(v: unknown): Omit<CharacterMoney, 'enabled' | 'writtenBy'> | null {
   if (!isObj(v)) return null;
   const level = levelFrom(v.level);
@@ -277,7 +277,7 @@ export function parseMoneySpec(v: unknown): Omit<CharacterMoney, 'enabled' | 'wr
 }
 
 /**
- * Ta的钱写给模型看的几行（没开时为空）：聊天里的"钱"、排Ta今天的三餐（节律）都用它
+ * 角色的经济写给模型看的几行（没开时为空）：聊天里的"角色的经济"、排Ta今天（节律）的"角色的经济"都用它
  */
 export function characterMoneyText(c: { name: string; pronoun?: string; money?: CharacterMoney }): string {
   const m = c.money;
@@ -286,7 +286,7 @@ export function characterMoneyText(c: { name: string; pronoun?: string; money?: 
   const lv = MONEY_LEVELS[m.level];
   const token = isTokenMoney(m);
   const lines = [
-    `${c.name}的钱：${token ? `${p}是 AI，token 就是${p}的钱（这是${p}世界里的设定）` : `用${unitLabel(m.unit)}`}；生活水平：${lv.label}${m.monthly ? `，每月进账大约 ${moneyText(m.monthly, m.unit)}` : ''}。`,
+    `${c.name}的经济：${token ? `${p}是 AI，token 就是${p}的钱（这是${p}世界里的设定）` : `用${unitLabel(m.unit)}`}；生活水平：${lv.label}${m.monthly ? `，每月进账大约 ${moneyText(m.monthly, m.unit)}` : ''}。`,
     `平时：${token ? lv.token : lv.desc}。`,
   ];
   if (m.note) lines.push(`补充：${m.note}`);
@@ -405,7 +405,7 @@ export function dueMonthlyDeposits(jar: PiggyJar, nowMonth: string, createdMonth
   return out.reverse();
 }
 
-/** 聊天里"共同存钱罐"那几行（没有在攒的罐子时为空） */
+/** 聊天里"共同存钱罐"那一块（没有在攒的罐子时为空） */
 export function piggyLines(jars: PiggyJar[], charName: string, userName: string, now: number): string {
   const open = jars.filter((j) => !j.doneAt);
   if (!open.length) return '';

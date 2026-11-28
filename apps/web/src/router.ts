@@ -88,14 +88,14 @@ export const routes: RouteRecordRaw[] = [
   { path: '/scene/:sceneId', component: ScenePage, meta: { title: '场景' } },
   // 平行时空：她今天的节律和你今天的安排一左一右（地图上她的世界"一起做点什么"里紧挨着心跳）
   { path: '/parallel/:charId', component: ParallelPage, meta: { title: '平行时空' } },
-  // 共同存钱罐：你和她一起攒钱（地图上她的世界"一起做点什么"里、"我的 → 我的人设 → 钱和预算"里）
+  // 共同存钱罐：你和她一起攒钱（地图上她的世界"一起做点什么"里、"我的 → 我的人设 → 经济系统"里）
   { path: '/piggy/:charId?', component: PiggyPage, meta: { title: '共同存钱罐' } },
   { path: '/me/characters', component: CharactersPage, meta: { title: '角色卡' } },
   { path: '/me/characters/:id', component: CharacterEditPage, meta: { title: '编辑角色' } },
   { path: '/me/personas', component: PersonasPage, meta: { title: '我的人设' } },
   { path: '/me/personas/:id/housework', component: PersonaHouseworkPage, meta: { title: '家务系统' } },
   { path: '/me/personas/:id/health', component: PersonaHealthPage, meta: { title: '健康系统' } },
-  { path: '/me/personas/:id/money', component: PersonaMoneyPage, meta: { title: '钱和预算' } },
+  { path: '/me/personas/:id/economy', component: PersonaMoneyPage, meta: { title: '经济系统' } },
   { path: '/me/health', component: HealthPlanPage, meta: { title: '健康计划' } },
   { path: '/me/workout-data', component: WorkoutDataPage, meta: { title: '手表数据' } },
   { path: '/me/personas/:id/planner', component: PersonaPlannerPage, meta: { title: '日程系统' } },

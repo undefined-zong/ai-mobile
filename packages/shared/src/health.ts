@@ -239,8 +239,8 @@ export interface HealthPlanContext {
   timezone: string;
   runAt: HHMM;
   preset: Preset | null;
-  /** 健康设置拼好的：你的身体和目标、能练的方式和时间、厨房；开了钱和预算时还有预算 */
-  base: { healthProfile: string; healthTime: string; healthKitchen: string; healthBudget?: string };
+  /** 健康设置拼好的：你的身体和目标、能练的方式和时间、厨房；开了经济系统时还有用户的经济（预设里有那个程序填充块才发） */
+  base: { healthProfile: string; healthTime: string; healthKitchen: string; healthEconomy?: string };
   weekMinutes: number[];
   /** 今天、明天的材料：那天的"今天"、最近的运动和饭、附近的店（手机上次查的，没接地图时为空） */
   days: { date: ISODate; today: string; recent: string; nearby: string; near: string }[];
@@ -346,7 +346,7 @@ export interface PlanMeal {
   /** 现做的：做多久；提前做的：做的时候花多久；外食是 0 */
   minutes: number;
   kcal: number | null;
-  /** 这顿大概多少钱（按"钱和预算"里的钱；自己做的按用掉的食材算；没写时没有） */
+  /** 这顿大概多少钱（按经济系统里的货币；自己做的按用掉的食材算；没写时没有） */
   cost?: number;
   ingredients: string[];
   steps: string[];
@@ -394,7 +394,7 @@ export interface ShoppingItem {
   /** 在网店里搜什么（店里用的语言，美国的店写英文） */
   search: string;
   note: string;
-  /** 大概多少钱（按"钱和预算"里的钱；没写时没有） */
+  /** 大概多少钱（按经济系统里的货币；没写时没有） */
   price?: number;
 }
 

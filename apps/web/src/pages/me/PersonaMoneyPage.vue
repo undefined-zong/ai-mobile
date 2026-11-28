@@ -8,9 +8,9 @@ import { useHealthStore } from '@/stores/health';
 import { usePersonaStore } from '@/stores/personas';
 
 /**
- * 人设 → 钱和预算（设计文档 §9.18）：每个月能花多少、其中吃饭多少、补一句。
+ * 人设 → 经济系统（设计文档 §9.18）：每个月能花多少、其中吃饭多少、补一句。
  * - 「健康计划」排饭时照它挑价位：一天的饭钱不超过每天的预算，外食挑价位合适的店，每顿写大概多少钱；
- * - 开着"让Ta知道"时，聊天、一起做事、主动消息里Ta也知道你这个月的预算（"家务和健康"那一块），按对话预设"钱：你怎么反应"来；
+ * - 开着"让Ta知道"时，填进对话、功能、主动消息预设里的"用户的经济"程序填充块；
  * - 共同存钱罐（和Ta一起攒钱）入口也在这里。
  * 存在本机（人设上），同步时跟着人设走。
  */
@@ -53,19 +53,19 @@ function setField<K extends keyof BudgetSettings>(k: K, v: BudgetSettings[K]) {
 
 <template>
   <div class="page" data-page="persona-money">
-    <PageHeader title="钱和预算" :subtitle="`${persona.name} · 健康计划排饭照它挑价位`" fallback="/me/personas" />
+    <PageHeader title="经济系统" :subtitle="`${persona.name} · 健康计划排饭照它挑价位`" fallback="/me/personas" />
     <div class="page-scroll pb-8">
       <div class="mx-4 mt-3 card-box flex items-center gap-3">
         <span class="big-icon"><span class="i-lucide-wallet" /></span>
         <div class="flex-1 min-w-0">
-          <div class="text-[15px] font-600">打开钱和预算</div>
+          <div class="text-[15px] font-600">打开经济系统</div>
           <div class="text-[12px] text-ink-3 leading-relaxed">「健康计划」排饭照着预算来：外食挑价位合适的店，每顿写大概多少钱，一天的饭钱不超支</div>
         </div>
         <van-switch v-model="b.enabled" size="22px" data-testid="budget-switch" @change="touch" />
       </div>
 
       <template v-if="b.enabled">
-        <div class="group-title">用什么钱</div>
+        <div class="group-title">用什么货币</div>
         <div class="mx-4 card-box">
           <div class="flex flex-wrap gap-1.5">
             <button v-for="c in CURRENCY_PRESETS" :key="c" type="button" class="opt" :class="{ on: b.currency === c }" @click="setCurrency(c)">{{ c }}</button>
@@ -95,7 +95,7 @@ function setField<K extends keyof BudgetSettings>(k: K, v: BudgetSettings[K]) {
         <div class="mx-4 mt-3 card-box flex items-center gap-3">
           <div class="flex-1 min-w-0">
             <div class="text-[14px]">让Ta知道</div>
-            <div class="text-[12px] text-ink-3 leading-relaxed">聊天、一起做事、主动消息里Ta知道你这个月的预算：约会挑店会顾着你的钱包，看你乱花会说你两句</div>
+            <div class="text-[12px] text-ink-3 leading-relaxed">填进对话、功能、主动消息预设里的"用户的经济"：Ta知道你这个月的预算，约会挑店会顾着你的钱包</div>
           </div>
           <van-switch :model-value="b.inChat" size="20px" data-testid="budget-in-chat" @update:model-value="setField('inChat', $event)" />
         </div>
@@ -112,7 +112,7 @@ function setField<K extends keyof BudgetSettings>(k: K, v: BudgetSettings[K]) {
         </span>
         <span class="i-lucide-chevron-right text-ink-3 shrink-0" />
       </RouterLink>
-      <p class="note">这些只存在这台设备上（同步时跟着人设走）；排健康计划时发给「健康计划」用的模型，开着"让Ta知道"时聊天里也发。</p>
+      <p class="note">这些只存在这台设备上（同步时跟着人设走）；填进预设里的"用户的经济"程序填充块才会发给模型，在预设里能挪位置、能关。</p>
     </div>
   </div>
 </template>

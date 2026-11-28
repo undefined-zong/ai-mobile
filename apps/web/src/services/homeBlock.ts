@@ -3,7 +3,6 @@ import { useEnvironmentStore } from '@/stores/environment';
 import { useHealthStore, workoutLine } from '@/stores/health';
 import { useHomeStore } from '@/stores/home';
 import { usePiggyStore } from '@/stores/piggy';
-import { moneyRules } from './money';
 import { usePlannerStore } from '@/stores/planner';
 import { parallelLines } from './parallel';
 
@@ -13,35 +12,35 @@ import { parallelLines } from './parallel';
  * 触发条件写着 housework / health / planner，没开的系统那一块不发）。都没开时这一块是空的，不发送。
  * 日程：开了日程系统、"写进聊天"开着、今天已经排了计划时，写今天的计划（勾掉的标"做完了"）。
  * 平行时空：你在那里自己记的今天的事、从今天拿掉的事（平行时空的"写进聊天"开着时）；不靠开关，有就写。
- * 钱（§9.18）：Ta的钱（角色设置里开了"钱"）、你的预算（钱和预算里开着"让Ta知道"）、你们在攒的共同存钱罐；有一样就写，
- * 触发条件 money 的"钱：你怎么反应"那一块跟着发。
+ * 经济（§9.18）不在这一块里：用户的经济、角色的经济、共同存钱罐各是一个程序填充块（economyFills），预设里有才发。
  */
 
 /**
  * 你人设里开着的系统：预设里触发条件写了它们的块只在开着时发送（家务：有重复的家务，或者今天有健康计划发来的要提前做的饭）。
- * 钱：给了角色时，Ta的钱、你给Ta看的预算、你们在攒的存钱罐有一样就算
+ * 经济：给了角色时，用户的经济、角色的经济、共同存钱罐有一样就算
  */
 export function lifeFlags(persona: Persona | undefined, character?: Character): LifeFlag[] {
   const out: LifeFlag[] = [];
   if (persona?.housework?.enabled && (persona.housework.chores.length || useHomeStore().extrasOf(persona.id).length)) out.push('housework');
   if (persona?.health?.enabled) out.push('health');
   if (persona?.planner?.enabled && persona.planner.inChat && todayPlan(persona)) out.push('planner');
-  if (persona && character && moneyLines(persona, character)) out.push('money');
+  if (persona && character && Object.keys(economyFills(persona, character)).length) out.push('economy');
   return out;
 }
 
 /**
- * 钱这几行：Ta的钱、你的预算（开着"让Ta知道"时）、你们在攒的共同存钱罐；都没有时为空。
- * 后面接"钱"预设里"聊天里：Ta怎么反应"那一块（对话预设不用改，关掉那一块就不接）
+ * 经济的三个程序填充块（§9.18）：用户的经济（经济系统开着、"让Ta知道"开着）、角色的经济（角色开了经济）、共同存钱罐（有在攒的）。
+ * 没有的那块不给；预设里没有这几个程序填充块就不发（不接到别处）。
  */
-export function moneyLines(persona: Persona, character: Character): string {
-  const her = characterMoneyText(character);
+export function economyFills(persona: Persona, character: Character): Partial<Record<'userEconomy' | 'charEconomy' | 'piggyBank', AppBlockFill>> {
+  const out: Partial<Record<'userEconomy' | 'charEconomy' | 'piggyBank', AppBlockFill>> = {};
   const mine = budgetChatLine(persona.name, persona.budget, useHealthStore().today());
+  if (mine) out.userEconomy = { content: mine, source: `${persona.name}的经济系统` };
+  const her = characterMoneyText(character);
+  if (her) out.charEconomy = { content: her, source: `${character.name}的经济（角色设置 → 经济）` };
   const jars = piggyLines(usePiggyStore().jarsOf(character.id), character.name, persona.name, Date.now());
-  const parts = [her, mine, jars].filter(Boolean);
-  if (!parts.length) return '';
-  const rules = moneyRules('money-chat', character, persona.name);
-  return [`【钱】\n${parts.join('\n')}`, rules].filter(Boolean).join('\n');
+  if (jars) out.piggyBank = { content: jars, source: '共同存钱罐' };
+  return out;
 }
 
 /** 今天排好的日程计划（还没排时为空） */
@@ -57,7 +56,7 @@ export function plannerLines(persona: Persona): string {
   return `【今天的计划】${persona.name}今天的安排（日程系统按邮件和日程排的）：\n${plannerDayText(plan, usePlannerStore().doneOf(persona.id, plan.date))}`;
 }
 
-const FLAG_NAMES: Record<LifeFlag, string> = { housework: '家务', health: '健康', planner: '日程', money: '钱' };
+const FLAG_NAMES: Record<LifeFlag, string> = { housework: '家务', health: '健康', planner: '日程', economy: '经济' };
 
 /** 现在几点；stepMin 给了就往前取整（上传云端的那份用半小时，免得每分钟都算"变了"） */
 function clockNow(timeZone: string, stepMin = 0): string {
@@ -105,7 +104,7 @@ export function healthLines(persona: Persona): string {
 /**
  * 这一块的内容；两套都没开时为 null（不发送）。
  * 只填实际数据；角色怎么反应由当前选中的预设决定。
- * opts.stepMin：时间往前取整（上传云端时用 30）；opts.character：和谁聊（给了才写钱那几行）。
+ * opts.stepMin：时间往前取整（上传云端时用 30）；opts.character：和谁聊（给了才算"经济"这个开关；经济的内容在 economyFills，不在这一块里）。
  */
 export function homeBlock(persona: Persona | undefined, opts: { stepMin?: number; character?: Character } = {}): AppBlockFill | null {
   const flags = lifeFlags(persona, opts.character);
@@ -119,10 +118,9 @@ export function homeBlock(persona: Persona | undefined, opts: { stepMin?: number
   }
   if (flags.includes('health')) parts.push(healthLines(persona));
   if (flags.includes('planner')) parts.push(plannerLines(persona));
-  if (flags.includes('money') && opts.character) parts.push(moneyLines(persona, opts.character));
   if (parallel) parts.push(parallel);
   const content = parts.filter(Boolean).join('\n');
   if (!content) return null;
-  const names = [...flags.map((f) => FLAG_NAMES[f]), ...(parallel ? ['平行时空'] : [])];
-  return { content, source: `${persona.name}的${names.join('、')}（"共同的家"里勾的、健康计划、运动记录、日程计划、平行时空里记的、钱和存钱罐）` };
+  const names = [...flags.filter((f) => f !== 'economy').map((f) => FLAG_NAMES[f]), ...(parallel ? ['平行时空'] : [])];
+  return { content, source: `${persona.name}的${names.join('、')}（"共同的家"里勾的、健康计划、运动记录、日程计划、平行时空里记的）` };
 }

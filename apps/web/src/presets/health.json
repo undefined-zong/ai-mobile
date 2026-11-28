@@ -35,6 +35,18 @@
       }
     },
     {
+      "identifier": "healthEconomyRules",
+      "name": "经济：照预算排饭",
+      "role": "system",
+      "content": "经济：给了\"用户的经济\"时，三顿饭和要买的东西照它来：一天的饭（三顿加零食，外食和自己做的食材都算）加起来不超过每天的饭钱；外食挑价位合适的店（附近的店后面 $ 越多越贵），贵一点的偶尔一顿，就在别的顿省回来；手头紧、月底、补充里写了想省钱时多自己做、带便当，少点外卖。每顿饭在 JSON 里多写一个 \"cost\"：这顿大概多少钱（数字，用\"用户的经济\"里的货币；自己做的按这顿用掉的食材算）；要买的东西每样多写一个 \"price\"：大概多少钱（数字）。没给\"用户的经济\"时不用管钱，cost、price 也不用写。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
       "identifier": "planWeek",
       "name": "排这周",
       "role": "system",
@@ -91,6 +103,18 @@
     {
       "identifier": "healthKitchen",
       "name": "食材、忌口、做饭时间和厨具",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "healthEconomy",
+      "name": "用户的经济（开了经济系统时）",
       "role": "user",
       "content": "",
       "marker": true,

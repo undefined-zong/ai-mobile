@@ -95,7 +95,7 @@ export const usePersonaStore = defineStore('personas', () => {
     return p.planner;
   }
 
-  /** 钱和预算（还没有时按默认值建一份关着的） */
+  /** 经济系统（还没有时按默认值建一份关着的） */
   function budget(p: Persona): BudgetSettings {
     if (!p.budget) p.budget = clone(DEFAULT_BUDGET);
     return p.budget;

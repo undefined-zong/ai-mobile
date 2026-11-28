@@ -146,7 +146,7 @@ export type AgentRole =
   | 'image'
   | 'rhythm'
   | 'health'
-  | 'money'
+  | 'economy'
   | 'planner'
   | 'parallel'
   | 'device'
@@ -320,9 +320,9 @@ export const AGENT_META: Record<
     runsOn: 'client',
     icon: 'i-lucide-heart-pulse',
   },
-  money: {
-    label: '钱',
-    desc: '按角色卡和世界书写Ta的钱：用什么钱、生活水平、每月进账、钱从哪来，每个月的钱花在哪（"角色 → 钱 → 让 AI 按角色卡写"）',
+  economy: {
+    label: '经济',
+    desc: '按角色卡和世界书写Ta的经济：用什么钱、生活水平、每月进账、钱从哪来，每个月的钱花在哪（"角色 → 经济 → 让 AI 按角色卡写"）',
     capability: 'chat',
     runsOn: 'client',
     icon: 'i-lucide-coins',

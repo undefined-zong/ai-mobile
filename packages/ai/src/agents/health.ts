@@ -9,7 +9,7 @@ import type { TaskPreset } from './taskPreset.ts';
  */
 
 /** 健康预设的程序填充块（TASK_MARKERS.health） */
-export type HealthFill = 'healthProfile' | 'healthTime' | 'healthKitchen' | 'healthBudget' | 'healthNearby' | 'healthToday' | 'healthWeek' | 'healthRecent' | 'healthAsk';
+export type HealthFill = 'healthProfile' | 'healthTime' | 'healthKitchen' | 'healthEconomy' | 'healthNearby' | 'healthToday' | 'healthWeek' | 'healthRecent' | 'healthAsk';
 
 export interface HealthPromptInput {
   task: HealthTask;
@@ -24,5 +24,7 @@ export interface HealthPromptInput {
 export function buildHealthMessages(input: HealthPromptInput, preset: TaskPreset): ChatMessage[] {
   const fills: Record<string, string> = {};
   for (const [k, v] of Object.entries(input.fills)) if (v) fills[k] = v;
+  // 用户的经济只填进预设里的那个程序填充块：预设里没有、或者关着，就不发（不接在最后）
+  if (!preset.blocks.some((b) => b.marker && b.enabled && b.identifier === 'healthEconomy')) delete fills.healthEconomy;
   return assembleTaskPrompt({ preset, fills, macros: { pronoun: input.pronoun, char: input.characterName ?? '', user: input.userName }, type: input.task }).messages;
 }

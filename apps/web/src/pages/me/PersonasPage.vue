@@ -14,7 +14,7 @@ import { usePersonaStore } from '@/stores/personas';
  * - 家务：每天、每周要做的家务（"共同的家"按它列今天的清单，做没做会影响她怎么跟你说话）；
  * - 健康：身高体重、目标、能练的方式和时间、食材、做饭时间、厨具（「健康计划」按它排健身和饮食计划）；
  * - 日程：接上邮箱（Gmail MCP）和日程软件（日历 MCP，可以不接），每天到点云端排这周和今天的计划（「日程计划」）；
- * - 钱和预算：每月能花多少、其中吃饭多少（「健康计划」排饭照它挑价位；共同存钱罐的入口也在里面）。
+ * - 经济：每月能花多少、其中吃饭多少（「健康计划」排饭照它挑价位；共同存钱罐的入口也在里面）。
  * 还有"生图"：你入画时的长相（外观 tags、AI 画的立绘和它的 Vibe）。
  */
 const store = usePersonaStore();
@@ -67,7 +67,7 @@ function addPersona() {
   selected.value = p.id;
 }
 async function removePersona(p: Persona) {
-  const ok = await showConfirmDialog({ title: `删掉"${p.name}"？`, message: '这个身份的家务、健康、日程、钱和预算、生图设置一起删掉；聊天记录不动。', confirmButtonText: '删掉', confirmButtonColor: 'var(--bad)' }).then(
+  const ok = await showConfirmDialog({ title: `删掉"${p.name}"？`, message: '这个身份的家务、健康、日程、经济、生图设置一起删掉；聊天记录不动。', confirmButtonText: '删掉', confirmButtonColor: 'var(--bad)' }).then(
     () => true,
     () => false,
   );
@@ -79,7 +79,7 @@ async function removePersona(p: Persona) {
 
 <template>
   <div class="page" data-page="personas">
-    <PageHeader title="我的人设" subtitle="Ta眼中的你；家务、健康、日程、钱几套系统可以分别打开" fallback="/me" />
+    <PageHeader title="我的人设" subtitle="Ta眼中的你；家务、健康、日程、经济几套系统可以分别打开" fallback="/me" />
     <div class="page-scroll px-4 py-3 grid gap-3 content-start">
       <div v-for="p in store.list" :key="p.id" class="persona" :class="{ on: selected === p.id }" :data-persona="p.id" @click="selected = p.id">
         <div class="flex items-center gap-3">
@@ -144,10 +144,10 @@ async function removePersona(p: Persona) {
               <span class="sys-val" :class="{ on: p.planner?.enabled }">{{ plannerValue(p) }}</span>
               <span class="i-lucide-chevron-right text-ink-3 shrink-0" />
             </RouterLink>
-            <RouterLink :to="`/me/personas/${p.id}/money`" class="sys-row press" data-system="money" @click.stop>
+            <RouterLink :to="`/me/personas/${p.id}/economy`" class="sys-row press" data-system="economy" @click.stop>
               <span class="sys-icon"><span class="i-lucide-wallet" /></span>
               <span class="flex-1 min-w-0">
-                <span class="block text-[14.5px] font-600">钱和预算</span>
+                <span class="block text-[14.5px] font-600">经济系统</span>
                 <span class="block text-[12px] text-ink-3 truncate">每月能花多少、吃饭多少；饮食计划照它挑价位不超支，还有和Ta一起的存钱罐</span>
               </span>
               <span class="sys-val" :class="{ on: p.budget?.enabled }">{{ moneyValue(p) }}</span>

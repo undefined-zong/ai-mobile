@@ -3,7 +3,6 @@ import {
   CARD_FLAGS,
   DEVICE_INLINE_FLAG,
   HEALTH_TASKS,
-  MONEY_TASKS,
   PLANNER_TASKS,
   PARALLEL_TASKS,
   SOCIAL_TASKS,
@@ -254,7 +253,7 @@ function triggerLabel(t: string): string {
   if (t.startsWith(SPRITE_EXPR)) return `表情"${t.slice(SPRITE_EXPR.length)}"`;
   if (t.startsWith(SPRITE_POSE)) return `动作"${t.slice(SPRITE_POSE.length)}"`;
   if (SPRITE_TRIGGERS[t]) return SPRITE_TRIGGERS[t];
-  return IMAGE_MODES[t as keyof typeof IMAGE_MODES] ?? momentLabel(t) ?? RHYTHM_TASKS[t as keyof typeof RHYTHM_TASKS] ?? HEALTH_TASKS[t as keyof typeof HEALTH_TASKS] ?? MONEY_TASKS[t as keyof typeof MONEY_TASKS] ?? PLANNER_TASKS[t as keyof typeof PLANNER_TASKS] ?? PARALLEL_TASKS[t as keyof typeof PARALLEL_TASKS] ?? SOCIAL_TASKS[t as keyof typeof SOCIAL_TASKS] ?? COMMUNITY_TASKS[t as keyof typeof COMMUNITY_TASKS]
+  return IMAGE_MODES[t as keyof typeof IMAGE_MODES] ?? momentLabel(t) ?? RHYTHM_TASKS[t as keyof typeof RHYTHM_TASKS] ?? HEALTH_TASKS[t as keyof typeof HEALTH_TASKS] ?? PLANNER_TASKS[t as keyof typeof PLANNER_TASKS] ?? PARALLEL_TASKS[t as keyof typeof PARALLEL_TASKS] ?? SOCIAL_TASKS[t as keyof typeof SOCIAL_TASKS] ?? COMMUNITY_TASKS[t as keyof typeof COMMUNITY_TASKS]
     ?? COMMUNITY_IMAGE_MOMENTS[t as keyof typeof COMMUNITY_IMAGE_MOMENTS] ?? ROLEPLAY_FLAGS[t] ?? CARD_FLAGS[t] ?? t;
 }
 /** 尺度：真心话大冒险、海龟汤、戳戳乐的预设里，块上能填"…的尺度"（名字写进触发条件 前缀名字） */
@@ -372,8 +371,8 @@ const HINT: Record<PresetCategory, string> = {
     '"建世界""排今天"两件任务、穿着的两种做法按触发条件只发这次要做的那几块（在块里设"只在做这些事时发送"）；"程序填充"的块是这一次的输入（角色、世界书、Ta的世界、模板、衣柜、今天、最近几天）。输出格式里的字段名别改，程序按它读，读完还会检查作息有没有盖满一天、地点在不在Ta的世界里。',
   health:
     '"排这周""排今天"两件任务按触发条件只发这次要做的那几块（在块里设"只在做这些事时发送"）；"程序填充"的块是这一次的输入（你人设里的身体和目标、能练的方式和时间、食材和厨具、今天、这周的计划、最近练了什么）。动作怎么讲（大白话、少用肌肉名称）写在规则里，可以改；输出格式里的字段名别改，程序按它读。',
-  money:
-    '钱这件事用到的说法都在这里，原有的预设不用改。四件事按触发条件分开（在块里设"只在做这些事时发送"）："写Ta的钱"（角色 → 钱 → 让 AI 按角色卡写，"程序填充"的块是这一次的输入：角色、作者备注和世界书、建过世界时Ta的世界和身边的人、Ta现在的钱；输出格式里的字段名别改，程序按它读）；"聊天里Ta怎么反应"接在聊天、一起做事、主动消息里"钱"那几行后面；"健康计划照预算排饭"接在健康计划的"钱和预算"后面；"排Ta今天照Ta的钱过日子"接在节律排今天时Ta的钱后面。后三件不单独调模型；关掉哪一块，那件事就不带这段要求。',
+  economy:
+    '"角色 → 经济 → 让 AI 按角色卡写"用。"程序填充"的块是这一次的输入（角色、作者备注和世界书、建过世界时Ta的世界和身边的人、这次要写的和Ta现在的经济）；生活水平怎么定、开销怎么分写在规则里，可以改；输出格式里的字段名别改，程序按它读。',
   planner:
     '日程系统用。"查邮件和日程""排这周""排今天"三件任务按触发条件只发这次要做的那一块（在块里设"只在做这些事时发送"）；"程序填充"的块是这一次的输入（你和你写的情况、今天、家务和健康、能用的 MCP 工具、查到的邮件和日程、这周的计划、最近几天）。哪些邮件算要紧、时间线怎么排写在规则里，可以改；输出格式里的字段名别改，程序按它读。',
   parallel:
@@ -584,12 +583,6 @@ const HINT: Record<PresetCategory, string> = {
           <div class="field-label">只在做这些事时发送（都不选 = 一直发）</div>
           <div class="flex flex-wrap gap-1.5">
             <button v-for="(label, t) in HEALTH_TASKS" :key="t" type="button" class="opt" :class="{ on: editing.triggers?.includes(t) }" @click="toggleTrigger(editing, t)">{{ label }}</button>
-          </div>
-        </template>
-        <template v-else-if="preset.category === 'money'">
-          <div class="field-label">只在做这些事时发送（都不选 = 一直发）</div>
-          <div class="flex flex-wrap gap-1.5">
-            <button v-for="(label, t) in MONEY_TASKS" :key="t" type="button" class="opt" :class="{ on: editing.triggers?.includes(t) }" @click="toggleTrigger(editing, t)">{{ label }}</button>
           </div>
         </template>
         <template v-else-if="preset.category === 'planner'">

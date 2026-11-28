@@ -3,21 +3,21 @@ import { characterPronoun, isTokenMoney, MONEY_LEVEL_KEYS, MONEY_LEVELS, type Ch
 import { showToast } from 'vant';
 import { computed, ref } from 'vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
-import { writeMoney, type MoneyDraft } from '@/services/money';
+import { writeEconomy, type MoneyDraft } from '@/services/economy';
 import { useAiStore } from '@/stores/ai';
 import { useLibraryStore } from '@/stores/library';
 import SpendingList from './SpendingList.vue';
 
 /**
- * 让 AI 写Ta的钱（「钱」的 API 和"钱"预设，services/money.ts；同"建世界"、写外观 tags 的做法）：
+ * 让 AI 写Ta的经济（「经济」的 API 和"经济"预设，services/economy.ts；同"建世界"、写外观 tags 的做法）：
  * 从角色卡、世界书（有小世界时也看）里推出Ta用什么钱、生活水平、每月进账、钱从哪来，和每个月的开销计划（钱都花在哪）。
- * 先给你看、都能改，"就用这个"才存到角色上（顺带打开"钱"）。
+ * 先给你看、都能改，"就用这个"才存到角色上（顺带打开经济）。
  */
 const props = defineProps<{ character: Character }>();
 const ai = useAiStore();
 const pron = computed(() => characterPronoun(props.character));
-const status = computed(() => ai.status('money'));
-const presetName = computed(() => useLibraryStore().presetForUse('money', props.character)?.name ?? '');
+const status = computed(() => ai.status('economy'));
+const presetName = computed(() => useLibraryStore().presetForUse('economy', props.character)?.name ?? '');
 const has = computed(() => !!props.character.money?.spending?.length || !!props.character.money?.writtenBy);
 
 const draft = ref<(MoneyDraft & { model: string }) | null>(null);
@@ -29,7 +29,7 @@ async function ask() {
   busy.value = true;
   error.value = null;
   try {
-    const r = await writeMoney(props.character.id);
+    const r = await writeEconomy(props.character.id);
     if (!r.ok) {
       error.value = { reason: r.reason, detail: r.detail ?? r.reason };
       return;
@@ -56,7 +56,7 @@ function use() {
   props.character.money = { ...money, unit: money.unit.trim() || '元', spending: money.spending.filter((x) => x.name.trim()), enabled: true, writtenBy: { model, at: Date.now() } };
   props.character.updatedAt = Date.now();
   draft.value = null;
-  showToast(`${props.character.name}的钱存好了`);
+  showToast(`${props.character.name}的经济存好了`);
 }
 </script>
 
@@ -69,12 +69,12 @@ function use() {
       <span class="text-[12px] text-ink-3 flex-1 min-w-[10em]">从角色卡、世界书里推出{{ pron }}的家境、钱从哪来、每个月的钱花在哪</span>
     </div>
     <p v-if="!status.live && !draft" class="mw-note">
-      写{{ pron }}的钱用「钱」的 API（{{ status.reason }}）。<RouterLink to="/me/api?feature=money" class="text-accent-ink">去设置</RouterLink>
+      写{{ pron }}的经济用「经济」的 API（{{ status.reason }}）。<RouterLink to="/me/api?feature=economy" class="text-accent-ink">去设置</RouterLink>
     </p>
     <ErrorDetails v-if="error" :title="error.reason" :detail="error.detail" max-height="30vh" class="mt-2" />
 
     <div v-if="draft" class="mw-card" data-testid="money-ai-preview">
-      <div class="text-[14px] font-600">AI 写的{{ character.name }}的钱（都能改）</div>
+      <div class="text-[14px] font-600">AI 写的{{ character.name }}的经济（都能改）</div>
       <div class="grid grid-cols-[1fr_1fr] gap-x-2">
         <div>
           <label class="field-label" for="mw-unit">用什么钱</label>
@@ -94,7 +94,7 @@ function use() {
       <textarea id="mw-note" v-model="draft.note" class="textarea !min-h-[64px]" maxlength="300" />
       <div class="field-label">每个月的钱花在哪</div>
       <SpendingList v-model="draft.spending" :unit="draft.unit" :monthly="draft.monthly" :token="token" />
-      <div class="text-[12px] text-ink-3 mt-2">{{ draft.model }} 写的，按"钱"预设「{{ presetName }}」</div>
+      <div class="text-[12px] text-ink-3 mt-2">{{ draft.model }} 写的，按"经济"预设「{{ presetName }}」</div>
       <div class="flex gap-2 mt-2.5">
         <van-button round block size="small" :loading="busy" @click="ask">再写一次</van-button>
         <van-button round block size="small" type="primary" data-testid="money-ai-use" @click="use">就用这个</van-button>

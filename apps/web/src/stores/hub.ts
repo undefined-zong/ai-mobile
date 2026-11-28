@@ -7,7 +7,7 @@ import { getOne, msgKey, write } from '@/db/idb';
 import { applyMemoryOps, packConsolidation } from '@/services/consolidate';
 import { alwaysOn, memoryBlocks } from '@/services/memoryBlocks';
 import { personaOf } from '@/services/prompt';
-import { homeBlock, lifeFlags } from '@/services/homeBlock';
+import { economyFills, homeBlock, lifeFlags } from '@/services/homeBlock';
 import { settleSyncJobs } from '@/services/hubSync';
 import { communityCloudContext, receiveHubPosts } from '@/services/community';
 import { receiveHubMoments, socialCloudContext } from '@/services/social';
@@ -312,9 +312,15 @@ export const useHubStore = defineStore('hub', () => {
   }
 
   /** 家务和健康：上传实际情况，时间按半小时取整，免得每分钟都要重新上传。 */
-  function homeSnapshot(persona: ReturnType<typeof personaOf>, character: Character): { home?: string } {
+  function homeSnapshot(persona: ReturnType<typeof personaOf>, character: Character): { home?: string; userEconomy?: string; charEconomy?: string; piggyBank?: string } {
     const b = homeBlock(persona, { stepMin: 30, character });
-    return b ? { home: b.content } : {};
+    const e = economyFills(persona, character);
+    return {
+      ...(b ? { home: b.content } : {}),
+      ...(e.userEconomy ? { userEconomy: e.userEconomy.content } : {}),
+      ...(e.charEconomy ? { charEconomy: e.charEconomy.content } : {}),
+      ...(e.piggyBank ? { piggyBank: e.piggyBank.content } : {}),
+    };
   }
 
   function contexts(): ProactiveContext[] {
