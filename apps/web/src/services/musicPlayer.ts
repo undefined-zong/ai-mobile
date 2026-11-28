@@ -3,6 +3,7 @@ import { reactive } from 'vue';
 import { platform } from '@/pwa';
 import { acquireAudioContext, playbackSession, resumeAudioContext, type AudioContextLease } from './audio';
 import { services } from './index';
+import { isDisliked } from './musicLibrary';
 import type { MusicClient, SongInfo } from './types';
 
 /**
@@ -11,6 +12,7 @@ import type { MusicClient, SongInfo } from './types';
  * - 哄睡的音乐（sleepMusic）：离开哄睡这一页时停；不取歌词；她说话时压低（duck），定时到点慢慢变小（fadeOut）；
  * - 歌曲地址播放前现取（约 20 分钟过期），播放出错先重取一次地址接着放，还不行就跳下一首；
  * - 播放列表、播放模式记在本机，下次打开还在（不自动播放）；
+ * - 不想听的歌（musicLibrary.disliked）：上一首、下一首、放完接下一首、换歌单开头时都跳过；你点名要放的那首照放；
  * - 锁屏 / 通知栏的播放控制（Media Session）；iPhone 静音键打开时也有声（audioSession = playback）。
  * - 音量 = 你调的音量 × 压低 × 渐弱，调的是这首歌自己的音量，不碰系统音量。iPhone 不让网页改 <audio>.volume：
  *   在 iPhone 上音量 100% 时照常用 <audio> 放（省电、不受页面卡顿影响），不是 100%（拖了音量、她说话时压低、定时渐弱）
@@ -575,13 +577,15 @@ export function createMusicPlayer(opts: PlayerOptions) {
 
   /**
    * 换一个列表从第 start 首开始放；source：这个列表是哪个歌单。
+   * picked：start 是你点名要放的那首，不想听的也照放；不是的话从 start 往后找第一首不跳过的。
    * 你挑的歌不再渐弱；一首放完自动接下一首时照样接着变小（playAt 不管渐弱）
    */
-  function playList(songs: SongInfo[], start = 0, source: QueueSource | null = null): Promise<void> {
+  function playList(songs: SongInfo[], start = 0, source: QueueSource | null = null, picked = false): Promise<void> {
     cancelFade();
     player.queue = songs.slice();
     player.source = source;
-    return playAt(Math.max(0, Math.min(start, songs.length - 1)));
+    const at = Math.max(0, Math.min(start, songs.length - 1));
+    return picked ? playAt(at) : playFirst(at);
   }
 
   /** 放这首：已经在列表里就跳过去，不在就插到当前这首后面 */
@@ -608,7 +612,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
     const wasCurrent = i === player.index;
     player.queue.splice(i, 1);
     if (wasCurrent) {
-      if (player.queue.length) void playAt(Math.min(i, player.queue.length - 1));
+      if (player.queue.length) void playFirst(Math.min(i, player.queue.length - 1));
       else stop();
     } else if (i < player.index) player.index -= 1;
     persist();
@@ -622,17 +626,54 @@ export function createMusicPlayer(opts: PlayerOptions) {
     persist();
   }
 
+  /** 第 i 首自动放到时要跳过（不想听的歌） */
+  function skipped(i: number): boolean {
+    const s = player.queue[i];
+    return !s || isDisliked(s.id);
+  }
+
+  /** 从第 from 首起（含）往 step 的方向找第一首不跳过的，绕回开头；都跳过时 -1 */
+  function playableFrom(from: number, step: 1 | -1): number {
+    const n = player.queue.length;
+    for (let k = 0; k < n; k++) {
+      const i = (((from + k * step) % n) + n) % n;
+      if (!skipped(i)) return i;
+    }
+    return -1;
+  }
+
+  /** 随机换一首不跳过的（尽量不是这首）；都跳过时 -1 */
   function randomIndex(): number {
-    if (player.queue.length <= 1) return 0;
-    let i = player.index;
-    while (i === player.index) i = Math.floor(Math.random() * player.queue.length);
-    return i;
+    const pool = player.queue.map((_, i) => i).filter((i) => i !== player.index && !skipped(i));
+    if (pool.length) return pool[Math.floor(Math.random() * pool.length)]!;
+    return skipped(player.index) ? -1 : player.index;
+  }
+
+  /** 列表里都是不想听的歌：停在这里，列表留着，说一声 */
+  function nothingToPlay(): Promise<void> {
+    token += 1;
+    clearInterval(demoTimer);
+    audio?.pause();
+    player.playing = false;
+    player.loading = false;
+    player.index = -1;
+    player.posMs = 0;
+    player.error = '这个列表里都是你不想听的歌';
+    persist();
+    return Promise.resolve();
+  }
+
+  /** 放第 i 首或者它后面第一首不跳过的 */
+  function playFirst(i: number): Promise<void> {
+    const at = playableFrom(i, 1);
+    return at >= 0 ? playAt(at) : nothingToPlay();
   }
 
   function next(): Promise<void> {
     if (!player.queue.length) return Promise.resolve();
-    if (player.mode === 'shuffle') return playAt(randomIndex());
-    return playAt((player.index + 1) % player.queue.length);
+    if (player.mode !== 'shuffle') return playFirst(player.index + 1);
+    const i = randomIndex();
+    return i >= 0 ? playAt(i) : nothingToPlay();
   }
 
   function prev(): Promise<void> {
@@ -642,8 +683,8 @@ export function createMusicPlayer(opts: PlayerOptions) {
       seek(0);
       return Promise.resolve();
     }
-    if (player.mode === 'shuffle') return playAt(randomIndex());
-    return playAt((player.index - 1 + player.queue.length) % player.queue.length);
+    const i = player.mode === 'shuffle' ? randomIndex() : playableFrom(player.index - 1, -1);
+    return i >= 0 ? playAt(i) : nothingToPlay();
   }
 
   /** 播放 / 暂停；on 指定要哪个。渐弱时点播放：不再变小，回到原来的音量 */
@@ -653,7 +694,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
     // 锁屏上点播放时 AudioContext 可能被挂起了：接进 Web Audio 的先恢复，不然放了也没声
     if (want && gain) resumeAudioContext();
     if (!current()) {
-      if (want && player.queue.length) await playAt(0);
+      if (want && player.queue.length) await playFirst(0);
       return;
     }
     if (player.demo) {

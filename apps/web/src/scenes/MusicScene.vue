@@ -15,7 +15,15 @@ import { danmaku as demoDanmaku, songs as demoSongs } from '@/mock/music';
 import { services, type SongInfo, type SongList } from '@/services';
 import { ambience, NOISE_KINDS, NOISE_LABEL, type NoiseKind, type NoiseMix } from '@/services/ambience';
 import { extractId } from '@/services/music';
-import { isLiked as likedSong, musicLibrary, removeList as dropList, saveList, toggleLike as flipLike } from '@/services/musicLibrary';
+import {
+  isDisliked as dislikedSong,
+  isLiked as likedSong,
+  musicLibrary,
+  removeList as dropList,
+  saveList,
+  setDisliked,
+  toggleLike as flipLike,
+} from '@/services/musicLibrary';
 import {
   clearQueue,
   current,
@@ -303,7 +311,7 @@ function openSearch() {
 function pick(s: SongInfo) {
   prime();
   const i = results.value.findIndex((x) => x.id === s.id);
-  void (i >= 0 ? playList(results.value, i) : playSong(s));
+  void (i >= 0 ? playList(results.value, i, null, true) : playSong(s));
   searchOpen.value = false;
 }
 function addOne(s: SongInfo) {
@@ -372,7 +380,26 @@ const isLiked = computed(() => !!song.value && likedSong(song.value.id));
 const STORAGE_FULL = '存不下了（浏览器存储满了或者被禁用了）';
 function toggleLike() {
   const s = song.value;
-  if (s && !flipLike(s)) showToast(STORAGE_FULL);
+  if (!s) return;
+  const on = !isLiked.value;
+  showToast(!flipLike(s) ? STORAGE_FULL : on ? '存进"一起喜欢的歌"了' : '从"一起喜欢的歌"里拿掉了');
+}
+// —— 不想听的歌（和各个模块的音乐共用一份）：所有播放器自动放到时跳过，点名放的照放 ——
+const disliked = computed(() => musicLibrary.disliked);
+const isDisliked = computed(() => !!song.value && dislikedSong(song.value.id));
+/** 不想听：马上换下一首；再点（点名放的不想听的歌）是恢复 */
+function toggleDislike() {
+  const s = song.value;
+  if (!s) return;
+  const on = !isDisliked.value;
+  showToast(!setDisliked(s, on) ? STORAGE_FULL : on ? `以后跳过《${s.title}》` : `不跳过《${s.title}》了`);
+  if (on) {
+    prime();
+    void next();
+  }
+}
+function undislike(s: SongInfo) {
+  if (!setDisliked(s, false)) showToast(STORAGE_FULL);
 }
 function saveImported() {
   const l = imported.value;
@@ -382,16 +409,21 @@ function saveImported() {
 function removeList(key: string) {
   if (!dropList(key)) showToast(STORAGE_FULL);
 }
-function playAll(songs: SongInfo[], start = 0) {
+/** start：点的那一首（不想听的也照放）；不给就从头放，跳过不想听的 */
+function playAll(songs: SongInfo[], start?: number) {
   if (!songs.length) return;
   prime();
-  void playList(songs, start);
+  void playList(songs, start ?? 0, null, start !== undefined);
   searchOpen.value = false;
   listOpen.value = false;
 }
 
 const listOpen = ref(false);
-const listTab = ref<'queue' | 'ours'>('queue');
+const listTab = ref<'queue' | 'ours' | 'disliked'>('queue');
+function openQueue() {
+  listTab.value = 'queue';
+  listOpen.value = true;
+}
 
 // —— 播放控制（在点击里先解锁 <audio>，iPhone 才能在取到地址后出声） ——
 function onToggle() {
@@ -697,9 +729,25 @@ const subtitle = computed(() => {
       </div>
     </template>
 
-    <div class="text-center min-w-0">
-      <div class="text-[19px] font-700 truncate">{{ song?.title ?? '还没在放歌' }}</div>
-      <div class="text-[13px] text-ink-3 truncate">{{ subtitle || (real ? '点右上角的放大镜搜一首' : '示例歌曲') }}</div>
+    <div class="title-row">
+      <button class="ctl side" :class="{ on: isLiked }" :aria-label="isLiked ? '取消喜欢' : '喜欢这首'" :aria-pressed="isLiked" :disabled="!song" data-testid="music-like" @click="toggleLike">
+        <span class="i-lucide-heart" />
+      </button>
+      <div class="flex-1 text-center min-w-0">
+        <div class="text-[19px] font-700 truncate">{{ song?.title ?? '还没在放歌' }}</div>
+        <div class="text-[13px] text-ink-3 truncate">{{ subtitle || (real ? '点右上角的放大镜搜一首' : '示例歌曲') }}</div>
+      </div>
+      <button
+        class="ctl side"
+        :class="{ on: isDisliked }"
+        :aria-label="isDisliked ? '不再跳过这首' : '不想听这首'"
+        :aria-pressed="isDisliked"
+        :disabled="!song"
+        data-testid="music-dislike"
+        @click="toggleDislike"
+      >
+        <span class="i-lucide-thumbs-down" />
+      </button>
     </div>
 
     <div v-if="!real" class="notice">
@@ -726,14 +774,14 @@ const subtitle = computed(() => {
       <span>{{ clock(durationMs / 1000) }}</span>
     </div>
     <div class="controls">
-      <button class="ctl" :aria-label="isLiked ? '取消喜欢' : '喜欢'" :disabled="!song" @click="toggleLike"><span :class="isLiked ? 'i-lucide-heart text-accent' : 'i-lucide-heart'" /></button>
+      <button class="ctl" :aria-label="MODE[player.mode].label" :title="MODE[player.mode].label" @click="cycleMode"><span :class="MODE[player.mode].icon" /></button>
       <button class="ctl" aria-label="上一首" :disabled="!player.queue.length" @click="onPrev"><span class="i-lucide-skip-back" /></button>
       <button class="ctl main" :aria-label="player.playing ? '暂停' : '播放'" :disabled="!player.queue.length" @click="onToggle">
         <span v-if="player.loading" class="i-lucide-loader-circle spin-icon" />
         <span v-else :class="player.playing ? 'i-lucide-pause' : 'i-lucide-play'" />
       </button>
       <button class="ctl" aria-label="下一首" :disabled="!player.queue.length" @click="onNext"><span class="i-lucide-skip-forward" /></button>
-      <button class="ctl" :aria-label="MODE[player.mode].label" :title="MODE[player.mode].label" @click="cycleMode"><span :class="MODE[player.mode].icon" /></button>
+      <button class="ctl" aria-label="播放列表" @click="openQueue"><span class="i-lucide-list-music" /></button>
     </div>
 
     <button v-if="suggestion && !solo" class="suggest" @click="playSuggestion">
@@ -778,6 +826,7 @@ const subtitle = computed(() => {
                   <span class="block truncate text-[12px] text-ink-3">{{ s.artist }}{{ s.album ? ` · ${s.album}` : '' }}</span>
                 </span>
               </button>
+              <span v-if="dislikedSong(s.id)" class="i-lucide-thumbs-down text-ink-3 text-[13px] shrink-0" title="不想听的歌：自动放到时跳过" />
               <span class="num text-[12px] text-ink-3 shrink-0">{{ s.durationMs ? clock(s.durationMs / 1000) : '' }}</span>
               <button class="mini" aria-label="加进播放列表" @click="addOne(s)"><span class="i-lucide-list-plus" /></button>
             </div>
@@ -810,6 +859,7 @@ const subtitle = computed(() => {
                     <span class="block truncate text-[12px] text-ink-3">{{ s.artist }}</span>
                   </span>
                 </button>
+                <span v-if="dislikedSong(s.id)" class="i-lucide-thumbs-down text-ink-3 text-[13px] shrink-0" title="不想听的歌：自动放到时跳过" />
                 <button class="mini" aria-label="加进播放列表" @click="addOne(s)"><span class="i-lucide-list-plus" /></button>
               </div>
             </div>
@@ -825,6 +875,7 @@ const subtitle = computed(() => {
           <div class="seg">
             <button :class="{ on: listTab === 'queue' }" @click="listTab = 'queue'">播放列表 {{ player.queue.length || '' }}</button>
             <button :class="{ on: listTab === 'ours' }" @click="listTab = 'ours'">我们的歌单</button>
+            <button :class="{ on: listTab === 'disliked' }" data-testid="music-disliked-tab" @click="listTab = 'disliked'">不想听 {{ disliked.length || '' }}</button>
           </div>
           <span class="flex-1" />
           <button v-if="listTab === 'queue' && player.queue.length" class="text-[12.5px] text-ink-3" @click="clearQueue">清空</button>
@@ -837,11 +888,25 @@ const subtitle = computed(() => {
                 <span v-if="i === player.index" class="i-lucide-audio-lines" /><template v-else>{{ i + 1 }}</template>
               </span>
               <span class="flex-1 min-w-0">
-                <span class="block truncate text-[14.5px]" :class="{ 'text-accent-ink font-600': i === player.index }">{{ s.title }}</span>
+                <span class="block truncate text-[14.5px]" :class="{ 'text-accent-ink font-600': i === player.index, 'text-ink-3': i !== player.index && dislikedSong(s.id) }">{{ s.title }}</span>
                 <span class="block truncate text-[12px] text-ink-3">{{ s.artist }}</span>
               </span>
             </button>
+            <span v-if="dislikedSong(s.id)" class="i-lucide-thumbs-down text-ink-3 text-[13px] shrink-0" title="不想听的歌：自动放到时跳过" />
             <button class="mini" aria-label="从播放列表移除" @click="removeAt(i)"><span class="i-lucide-x" /></button>
+          </div>
+        </div>
+        <div v-else-if="listTab === 'disliked'" class="results" data-testid="music-disliked">
+          <p class="text-[12px] text-ink-3 mb-1">这些歌在各个歌单里自动放到时都会跳过（你点名要放的照放）。恢复以后就不跳了。</p>
+          <p v-if="!disliked.length" class="text-[13px] text-ink-3 py-6 text-center">还没有不想听的歌</p>
+          <div v-for="s in disliked" :key="s.id" class="song-row">
+            <img v-if="s.cover" :src="`${s.cover}?param=100y100`" class="cover" alt="" referrerpolicy="no-referrer" loading="lazy" />
+            <span v-else class="cover" :style="{ '--hue': s.hue }" />
+            <span class="flex-1 min-w-0">
+              <span class="block truncate text-[14.5px]">{{ s.title }}</span>
+              <span class="block truncate text-[12px] text-ink-3">{{ s.artist }}</span>
+            </span>
+            <van-button size="mini" round @click="undislike(s)">恢复</van-button>
           </div>
         </div>
         <div v-else class="results">
@@ -1107,6 +1172,21 @@ const subtitle = computed(() => {
 }
 .ctl:disabled {
   opacity: 0.4;
+}
+.ctl.side {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  font-size: 19px;
+  color: var(--ink-2);
+}
+.ctl.on {
+  color: var(--accent);
+}
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .ctl.main {
   width: 58px;
