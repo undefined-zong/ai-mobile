@@ -8,7 +8,6 @@ import {
   timeOfDay,
   worldOf,
   hasOwnWorld,
-  piggyTotals,
   type Character,
   type LocationActivity,
   type MapLocation,
@@ -208,13 +207,6 @@ function goParallel(characterId: string) {
 
 // —— 共同存钱罐：也一直在，紧挨着平行时空（你和她一起攒钱） ——
 const piggy = usePiggyStore();
-function piggyTileWhere(characterId: string, name: string): string {
-  const open = piggy.jarsOf(characterId).filter((j) => !j.doneAt);
-  const first = open[0];
-  if (!first) return `和${name}一起攒`;
-  const t = piggyTotals(first);
-  return t.percent !== null ? `攒了 ${t.percent}%` : `和${name}在攒`;
-}
 function goPiggy(characterId: string) {
   app.activeCharacterId = characterId;
   void router.push(`/piggy/${encodeURIComponent(characterId)}`);
@@ -396,7 +388,7 @@ watch(
           <button class="act press" style="--tone: #f2b8c6" data-act="piggy" @click="goPiggy(owner.id)">
             <span class="act-icon"><span class="i-lucide-piggy-bank" /></span>
             <span class="act-name">存钱罐</span>
-            <span class="act-where">{{ piggyTileWhere(owner.id, owner.name) }}</span>
+            <span class="act-where">{{ piggy.tileWhere(owner.id, owner.name) }}</span>
           </button>
           <!-- 出逃：一直在，带她去很远的地方 -->
           <button class="act press" :style="{ '--tone': escapeScene.tint }" data-act="escape" @click="goEscape(owner.id)">

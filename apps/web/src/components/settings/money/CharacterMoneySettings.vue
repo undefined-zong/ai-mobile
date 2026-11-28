@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { characterMoneyText, characterPronoun, isTokenMoney, MONEY_LEVEL_KEYS, MONEY_LEVELS, MONEY_PRESETS, moneyText, normalizeCharacterMoney, unitLabel, type Character, type CharacterMoney, type MoneyLevel } from '@app/shared';
+import { characterMoneyText, characterPronoun, isTokenMoney, MONEY_LEVEL_KEYS, MONEY_LEVELS, MONEY_PRESETS, normalizeCharacterMoney, unitLabel, type Character, type CharacterMoney, type MoneyLevel } from '@app/shared';
 import { computed } from 'vue';
-import { usePiggyStore } from '@/stores/piggy';
 import LedgerSection from './LedgerSection.vue';
 import MoneyWriter from './MoneyWriter.vue';
 import SpendingList from './SpendingList.vue';
@@ -10,11 +9,10 @@ import SpendingList from './SpendingList.vue';
  * 角色设置 → 经济（设计文档 §9.18）：Ta用什么钱、手头宽不宽裕、每月进账多少、钱从哪来。
  * 体现不同角色的生活水平：普通家庭的女大学生多去食堂和平价的店；家里有钱的去好的餐厅；以 AI 为设定的角色用 token 当钱
  * （只是Ta世界里的设定，和真实的 API 用量无关）。
- * 开着时填进预设里的"角色的经济"程序填充块（聊天、一起做事、主动消息、节律排今天）；共同存钱罐里Ta存的用这个钱算。
+ * 开着时填进预设里的"角色的经济"程序填充块（聊天、一起做事、主动消息、节律排今天）；共同存钱罐（在"一起做点什么"里）Ta存的用这个钱算。
  * 可以自己填、点常见的设定，也可以让 AI 按角色卡和世界书写（MoneyWriter，同"建世界"）；每个月的开销计划（钱都花在哪）能逐项改。
  */
 const props = defineProps<{ character: Character }>();
-const piggy = usePiggyStore();
 const pron = computed(() => characterPronoun(props.character));
 
 /** 还没有时建一份关着的 */
@@ -57,7 +55,6 @@ const UNITS = ['元', 'token', '¥', '$', '金币'];
 const token = computed(() => isTokenMoney(m.value));
 /** 发给模型的样子 */
 const preview = computed(() => characterMoneyText(props.character));
-const jars = computed(() => piggy.jarsOf(props.character.id).filter((j) => !j.doneAt));
 </script>
 
 <template>
@@ -115,15 +112,6 @@ const jars = computed(() => piggy.jarsOf(props.character.id).filter((j) => !j.do
         <div class="text-[12.5px] text-ink-2 whitespace-pre-wrap leading-relaxed">{{ preview }}</div>
       </div>
     </template>
-
-    <RouterLink :to="`/piggy/${encodeURIComponent(character.id)}`" class="link-row press mt-3">
-      <span class="i-lucide-piggy-bank text-accent-ink" />
-      <span class="flex-1 min-w-0">
-        <span class="block text-[14px]">共同存钱罐</span>
-        <span class="block text-[12px] text-ink-3 truncate">{{ jars.length ? `和你在攒 ${jars.length} 个：${jars.map((j) => j.name).join('、')}` : `和${character.name}一起攒钱，${pron}每月从自己的钱里存一点` }}{{ m.enabled && m.monthly && jars.length ? `（${pron}每月进账 ${moneyText(m.monthly, m.unit)}）` : '' }}</span>
-      </span>
-      <span class="i-lucide-chevron-right text-ink-3" />
-    </RouterLink>
   </div>
 </template>
 
@@ -182,16 +170,6 @@ const jars = computed(() => piggy.jarsOf(props.character.id).filter((j) => !j.do
   min-width: 2em;
   font-size: 13px;
   color: var(--ink-3);
-}
-.link-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: var(--panel);
-  color: inherit;
-  text-decoration: none;
 }
 .preview {
   padding: 10px 12px;

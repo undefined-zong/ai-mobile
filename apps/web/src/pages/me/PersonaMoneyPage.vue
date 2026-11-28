@@ -3,22 +3,19 @@ import { CURRENCY_PRESETS, dailyFood, moneyText, unitLabel, type BudgetSettings 
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import PageHeader from '@/layouts/PageHeader.vue';
-import { useAppStore } from '@/stores/app';
 import { useHealthStore } from '@/stores/health';
 import { usePersonaStore } from '@/stores/personas';
 
 /**
  * 人设 → 经济系统（设计文档 §9.18）：每个月能花多少、其中吃饭多少、补一句。
  * - 「健康计划」排饭时照它挑价位：一天的饭钱不超过每天的预算，外食挑价位合适的店，每顿写大概多少钱；
- * - 开着"让Ta知道"时，填进对话、功能、主动消息预设里的"用户的经济"程序填充块；
- * - 共同存钱罐（和Ta一起攒钱）入口也在这里。
+ * - 开着"让Ta知道"时，填进对话、功能、主动消息预设里的"用户的经济"程序填充块。
  * 存在本机（人设上），同步时跟着人设走。
  */
 const route = useRoute();
 const store = usePersonaStore();
 const persona = computed(() => store.byId(route.params.id as string) ?? store.defaultPersona);
 const b = computed(() => store.budget(persona.value));
-const app = useAppStore();
 function touch() {
   store.touch(persona.value);
 }
@@ -102,16 +99,6 @@ function setField<K extends keyof BudgetSettings>(k: K, v: BudgetSettings[K]) {
         <RouterLink v-if="persona.health?.enabled" to="/me/health" class="go mx-4 mt-3"><span class="i-lucide-arrow-right" />去看健康计划（重新排一次就按预算来）</RouterLink>
         <RouterLink v-else :to="`/me/personas/${persona.id}/health`" class="go mx-4 mt-3"><span class="i-lucide-arrow-right" />健康系统还没开：开了以后饮食计划按预算排</RouterLink>
       </template>
-
-      <div class="group-title">和Ta一起攒钱</div>
-      <RouterLink :to="`/piggy/${encodeURIComponent(app.activeCharacterId)}`" class="mx-4 card-box flex items-center gap-3 press no-underline text-inherit" data-testid="to-piggy">
-        <span class="big-icon"><span class="i-lucide-piggy-bank" /></span>
-        <span class="flex-1 min-w-0">
-          <span class="block text-[14.5px] font-600">共同存钱罐</span>
-          <span class="block text-[12px] text-ink-3 leading-relaxed">攒钱一起去旅行、买点什么：你记你存的，Ta每个月也从自己的钱里存一点</span>
-        </span>
-        <span class="i-lucide-chevron-right text-ink-3 shrink-0" />
-      </RouterLink>
       <p class="note">这些只存在这台设备上（同步时跟着人设走）；填进预设里的"用户的经济"程序填充块才会发给模型，在预设里能挪位置、能关。</p>
     </div>
   </div>
@@ -165,11 +152,5 @@ function setField<K extends keyof BudgetSettings>(k: K, v: BudgetSettings[K]) {
   min-width: 2em;
   font-size: 13px;
   color: var(--ink-3);
-}
-.no-underline {
-  text-decoration: none;
-}
-.text-inherit {
-  color: inherit;
 }
 </style>

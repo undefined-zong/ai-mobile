@@ -1,4 +1,4 @@
-import { dueMonthlyDeposits, normalizePiggyJar, savedInMonth, zonedDateKey, zonedInstant, type PiggyEntry, type PiggyJar } from '@app/shared';
+import { dueMonthlyDeposits, normalizePiggyJar, piggyTotals, savedInMonth, zonedDateKey, zonedInstant, type PiggyEntry, type PiggyJar } from '@app/shared';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 import { autoSave, getOne } from '@/db/idb';
@@ -57,12 +57,15 @@ export const usePiggyStore = defineStore('piggy', () => {
     jar.updatedAt = Date.now();
   }
 
+  /** 没写攒来做什么的罐子叫这个（罐子设置里能改） */
+  const UNNAMED_JAR = '一起攒钱';
+
   function add(input: { characterId: string; name: string; unit: string; target: number | null; charMonthly: number }): PiggyJar {
     const now = Date.now();
     const jar: PiggyJar = {
       id: uid('jar'),
       characterId: input.characterId,
-      name: input.name.trim().slice(0, 30) || '一起攒钱',
+      name: input.name.trim().slice(0, 30) || UNNAMED_JAR,
       target: input.target && input.target > 0 ? input.target : null,
       unit: input.unit.trim() || '元',
       charMonthly: input.charMonthly > 0 ? input.charMonthly : 0,
@@ -73,6 +76,19 @@ export const usePiggyStore = defineStore('piggy', () => {
     jars.value.unshift(jar);
     runMonthly();
     return byId(jar.id)!;
+  }
+
+  /** 和这个角色在攒的第一个罐子；一个都没有时开一个（不用先写攒来做什么、目标，直接能存） */
+  function openJarOf(characterId: string, unit: string): PiggyJar {
+    return jarsOf(characterId).find((j) => !j.doneAt) ?? add({ characterId, name: '', unit, target: null, charMonthly: 0 });
+  }
+
+  /** "一起做点什么"格子上的小字：在攒的第一个罐子攒到哪了 */
+  function tileWhere(characterId: string, name: string): string {
+    const first = jarsOf(characterId).find((j) => !j.doneAt);
+    if (!first) return `和${name}一起攒`;
+    const t = piggyTotals(first);
+    return t.percent !== null ? `攒了 ${t.percent}%` : `和${name}在攒`;
   }
 
   /** 记一笔：amount 正数是存，负数是取出来 */
@@ -134,5 +150,5 @@ export const usePiggyStore = defineStore('piggy', () => {
     return savedInMonth(jars.value, monthNow(), currency, monthOfAt);
   }
 
-  return { jars, hydrate, start, byId, jarsOf, charUnitOf, add, record, removeEntry, setDone, remove, runMonthly, savedThisMonth, monthOfAt, touch };
+  return { jars, unnamedJar: UNNAMED_JAR, hydrate, start, byId, jarsOf, openJarOf, tileWhere, charUnitOf, add, record, removeEntry, setDone, remove, runMonthly, savedThisMonth, monthOfAt, touch };
 });
