@@ -13,7 +13,8 @@ import { usePiggyStore } from '@/stores/piggy';
 
 /**
  * 共同存钱罐（设计文档 §9.18）：你和一个角色一起攒钱做一件事。
- * - 开一个罐子：攒来做什么、目标（可以不填）、用什么钱、Ta每月自动存多少（从Ta自己的钱里出，按Ta的钱算）；
+ * - 不用先开罐子、定目标：一个罐子都没有时直接点存一笔 / 替Ta记一笔，点的时候开好一个（openJarOf）；
+ * - 开一个罐子：攒来做什么、目标、用什么钱、Ta每月自动存多少（从Ta自己的钱里出，按Ta的钱算），都可以不填；
  * - 存一笔 / 取出来 / 替Ta记一笔（Ta在聊天里说要存的时候）；存完可以在聊天里告诉Ta（发一句你的话，Ta照常回）；
  * - 攒够了收起来，明细里每一笔能删。
  * 聊天、一起做事、主动消息里Ta都知道罐子攒到哪了（"家务和健康"那一块，按对话预设"钱：你怎么反应"来）。
@@ -85,12 +86,7 @@ const draftCharUnit = computed(() => herMoney.value?.unit ?? (draft.unit.trim() 
 function createJar() {
   const c = character.value;
   if (!c) return;
-  const name = draft.name.trim();
-  if (!name) {
-    showToast('写一下攒来做什么');
-    return;
-  }
-  piggy.add({ characterId: c.id, name, unit: draft.unit || myUnit.value, target: num(draft.target) || null, charMonthly: num(draft.charMonthly) });
+  piggy.add({ characterId: c.id, name: draft.name, unit: draft.unit || myUnit.value, target: num(draft.target) || null, charMonthly: num(draft.charMonthly) });
   newOpen.value = false;
   showToast(num(draft.charMonthly) ? `开好了，${c.name}这个月先存了一笔` : '开好了');
 }
@@ -100,6 +96,11 @@ type Mode = 'save' | 'take' | 'char';
 const recOpen = ref(false);
 const rec = reactive({ jarId: '', mode: 'save' as Mode, amount: '' as string | number, note: '', tell: true });
 const recJar = computed(() => piggy.byId(rec.jarId));
+/** 还没有罐子时直接存：先开好一个（不用写攒来做什么、目标） */
+function startRecord(mode: Mode) {
+  const c = character.value;
+  if (c) openRecord(piggy.openJarOf(c.id, myUnit.value), mode);
+}
 function openRecord(j: PiggyJar, mode: Mode = 'save') {
   rec.jarId = j.id;
   rec.mode = mode;
@@ -158,7 +159,7 @@ const editJar = computed(() => piggy.byId(edit.jarId));
 function saveEdit() {
   const j = editJar.value;
   if (!j) return;
-  j.name = edit.name.trim().slice(0, 30) || j.name;
+  j.name = edit.name.trim().slice(0, 30) || piggy.unnamedJar;
   j.target = num(edit.target) || null;
   j.charMonthly = num(edit.charMonthly);
   piggy.touch(j);
@@ -197,11 +198,20 @@ function entriesOf(j: PiggyJar) {
           <span class="i-lucide-chevron-right text-ink-3 shrink-0" />
         </RouterLink>
 
-        <div v-if="!openJars.length" class="empty mx-4 mt-3" data-testid="piggy-empty">
-          <span class="i-lucide-piggy-bank text-[40px] text-accent-ink" />
-          <div class="text-[15px] font-600 mt-2">和{{ character.name }}一起攒点钱</div>
-          <p class="text-[12.5px] text-ink-3 leading-relaxed mt-1 mb-3">攒来一起去旅行、看演唱会、买点什么。你存的你来记，{{ character.name }}每个月也从自己的钱里存一点；聊天时{{ pron }}知道攒到哪了。</p>
-          <van-button round type="primary" size="small" data-testid="piggy-new" @click="openNew">开一个罐子</van-button>
+        <div v-if="!openJars.length" class="jar mx-4 mt-3" data-testid="piggy-empty">
+          <div class="flex items-center gap-2">
+            <span class="jar-icon"><span class="i-lucide-piggy-bank" /></span>
+            <div class="flex-1 min-w-0">
+              <div class="text-[16px] font-600 truncate">{{ piggy.unnamedJar }}</div>
+              <div class="text-[12px] text-ink-3">不用先定目标，直接存；攒来做什么、目标、{{ character.name }}每月存多少点右边设置</div>
+            </div>
+            <button type="button" class="gear press" aria-label="设置这个罐子" data-testid="piggy-new" @click="openNew"><span class="i-lucide-settings-2 text-[18px]" /></button>
+          </div>
+          <div class="amount num mt-3">{{ moneyText(0, myUnit) }}</div>
+          <div class="flex gap-2 mt-3">
+            <van-button round type="primary" size="small" class="flex-1" data-testid="piggy-save" @click="startRecord('save')">存一笔</van-button>
+            <van-button round size="small" class="flex-1" @click="startRecord('char')">替{{ pron }}记一笔</van-button>
+          </div>
         </div>
 
         <div v-for="j in openJars" :key="j.id" class="jar mx-4 mt-3" :data-jar="j.id">
@@ -267,7 +277,7 @@ function entriesOf(j: PiggyJar) {
     <van-popup v-model:show="newOpen" position="bottom" round teleport="body">
       <div class="sheet" data-sheet="piggy-new">
         <div class="sheet-title">开一个罐子</div>
-        <label class="field-label" for="pg-name">攒来做什么</label>
+        <label class="field-label" for="pg-name">攒来做什么（可以不填）</label>
         <input id="pg-name" v-model="draft.name" class="input" maxlength="30" placeholder="例如：一起去海边" data-testid="piggy-name" />
         <div class="flex flex-wrap gap-1.5 mt-2">
           <button v-for="i in IDEAS" :key="i" type="button" class="opt" :class="{ on: draft.name === i }" @click="draft.name = i">{{ i }}</button>
@@ -312,7 +322,7 @@ function entriesOf(j: PiggyJar) {
     <van-popup v-model:show="editOpen" position="bottom" round teleport="body">
       <div v-if="editJar" class="sheet" data-sheet="piggy-edit">
         <div class="sheet-title">设置「{{ editJar.name }}」</div>
-        <label class="field-label" for="pe-name">攒来做什么</label>
+        <label class="field-label" for="pe-name">攒来做什么（可以不填）</label>
         <input id="pe-name" v-model="edit.name" class="input" maxlength="30" />
         <label class="field-label" for="pe-target">目标（{{ unitLabel(editJar.unit) }}，可以不填）</label>
         <input id="pe-target" v-model="edit.target" class="input" type="number" inputmode="decimal" />
@@ -338,16 +348,6 @@ function entriesOf(j: PiggyJar) {
   background: var(--panel);
   color: var(--ink-2);
   text-decoration: none;
-}
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 24px 18px;
-  border-radius: 18px;
-  background: var(--surface);
-  border: 1px solid var(--border);
 }
 .jar {
   padding: 14px;

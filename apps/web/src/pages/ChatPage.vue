@@ -287,6 +287,10 @@ function onAction(id: string) {
       // 平行时空：她今天的节律和你今天的安排一左一右，能给她留言、请她改日程
       void router.push(`/parallel/${encodeURIComponent(c.id)}`);
       break;
+    case 'piggy':
+      // 共同存钱罐：和她一起攒钱（不用先定目标，点开就能存）
+      void router.push(`/piggy/${encodeURIComponent(c.id)}`);
+      break;
     case 'cg':
       // 直接调生图：选画什么、写一句画面（可以不写），不经过聊天模型
       drawOpen.value = true;

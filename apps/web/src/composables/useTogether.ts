@@ -18,6 +18,7 @@ import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAppStore } from '@/stores/app';
 import { useParallelStore } from '@/stores/parallel';
+import { usePiggyStore } from '@/stores/piggy';
 import { useRhythmStore } from '@/stores/rhythm';
 
 /** 一起做的一件事（格子里的一格） */
@@ -68,7 +69,7 @@ const TIME_SCENE: Record<TimeOfDay, SceneId> = {
 
 /**
  * 和她一起做点什么（像素小镇的世界页、聚焦主题的"一起"面板共用）：
- * 她的世界里有哪些活动、各在哪做、默认去哪；加上一直在的打电话、共同的家、心跳、平行时空。
+ * 她的世界里有哪些活动、各在哪做、默认去哪；加上一直在的打电话、共同的家、心跳、平行时空、共同存钱罐、出逃。
  * go 是"去这个地方做这件事"（页面决定怎么去：像素小镇先把镜头推过去）。
  */
 export function useTogether(
@@ -79,6 +80,7 @@ export function useTogether(
   const router = useRouter();
   const app = useAppStore();
   const parallel = useParallelStore();
+  const piggy = usePiggyStore();
   const rhythm = useRhythmStore();
   const who = computed(() => toValue(owner) ?? null);
   /** 建好的世界登记在 @app/shared 里（不是响应式的）：读一下节律里的世界，新建好、重建了跟着变 */
@@ -127,11 +129,12 @@ export function useTogether(
   const goHeart = () => withHer('/scene/heart');
   const goEscape = () => withHer('/scene/escape');
   const goParallel = () => who.value && withHer(`/parallel/${encodeURIComponent(who.value.id)}`);
+  const goPiggy = () => who.value && withHer(`/piggy/${encodeURIComponent(who.value.id)}`);
   const goCall = () => who.value && withHer(`/call/${who.value.id}`);
 
   const sceneDef = (id: SceneId) => SCENES.find((s) => s.id === id)!;
   const rank = (id: SceneId) => (COMMON.includes(id) ? COMMON.indexOf(id) : COMMON.length);
-  /** 她世界里能做的活动（常用的排前面）+ 打电话、共同的家、心跳、平行时空、出逃（后五个一直在） */
+  /** 她世界里能做的活动（常用的排前面）+ 打电话、共同的家、心跳、平行时空、共同存钱罐、出逃（后六个一直在） */
   const tiles = computed((): TogetherTile[] => {
     const c = who.value;
     if (!c) return [];
@@ -155,9 +158,10 @@ export function useTogether(
       { key: 'home', name: home.name, icon: home.icon, tint: home.tint, where: '你的家', run: goHome },
       { key: 'heart', name: heart.name, icon: heart.icon, tint: heart.tint, where: `和${c.name}`, run: goHeart },
       { key: 'parallel', name: '平行时空', icon: 'i-lucide-orbit', tint: '#9fb4e8', where: unread ? `${unread} 条新留言` : `和${c.name}`, run: goParallel },
+      { key: 'piggy', name: '存钱罐', icon: 'i-lucide-piggy-bank', tint: '#f2b8c6', where: piggy.tileWhere(c.id, c.name), run: goPiggy },
       { key: 'escape', name: escape.name, icon: escape.icon, tint: escape.tint, where: `带${c.name}去远方`, run: goEscape },
     ];
   });
 
-  return { world, here, placesFor, activityAt, defaultPlace, nowAction, tiles, goHome, goHeart, goParallel, goCall, goEscape };
+  return { world, here, placesFor, activityAt, defaultPlace, nowAction, tiles, goHome, goHeart, goParallel, goPiggy, goCall, goEscape };
 }
