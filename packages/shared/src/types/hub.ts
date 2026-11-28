@@ -13,6 +13,8 @@ import type { RhythmDay, RhythmPerson, RhythmSettings, RhythmTemplate } from './
 export interface RhythmContext {
   /** money：角色的经济（开着时排三餐照Ta的生活水平；以前的上下文没有） */
   character: Pick<Character, 'id' | 'name' | 'pronoun' | 'card'> & Partial<Pick<Character, 'money'>>;
+  /** 最近的经济情况（记账算出来的，手机拼好的；没开自动记账时没有），接在"角色的经济"后面 */
+  economyStatus?: string;
   userName: string;
   timezone: string;
   settings: RhythmSettings;
@@ -103,6 +105,9 @@ export interface HubStatus {
   /** 云端日记的 API 已上传；旧版 Worker 没有这个字段（不会在云端写日记，手机开着时自己写） */
   diaryConfigured?: boolean;
   lastDiaryError?: string | null;
+  /** 「经济」的 API 传上来了没有（记账用）；旧版 Worker 没有这一项 */
+  economyConfigured?: boolean;
+  lastLedgerError?: string | null;
   /** 云端健康计划的 API 已上传；旧版 Worker 没有这个字段（不会在云端排健康计划，手机开着时自己排） */
   healthConfigured?: boolean;
   lastHealthError?: string | null;

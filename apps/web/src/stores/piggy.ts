@@ -76,10 +76,10 @@ export const usePiggyStore = defineStore('piggy', () => {
   }
 
   /** 记一笔：amount 正数是存，负数是取出来 */
-  function record(jarId: string, who: PiggyEntry['who'], amount: number, note = '', unit?: string): PiggyEntry | null {
+  function record(jarId: string, who: PiggyEntry['who'], amount: number, note = '', unit?: string, id?: string): PiggyEntry | null {
     const jar = byId(jarId);
     if (!jar || !Number.isFinite(amount) || amount === 0) return null;
-    const entry: PiggyEntry = { id: uid('pig'), who, amount: Math.round(amount * 100) / 100, unit: unit ?? (who === 'char' ? charUnitOf(jar) : jar.unit), note: note.trim().slice(0, 120), at: Date.now() };
+    const entry: PiggyEntry = { id: id ?? uid('pig'), who, amount: Math.round(amount * 100) / 100, unit: unit ?? (who === 'char' ? charUnitOf(jar) : jar.unit), note: note.trim().slice(0, 120), at: Date.now() };
     jar.entries.push(entry);
     touch(jar);
     return entry;

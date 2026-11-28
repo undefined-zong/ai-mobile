@@ -1,8 +1,9 @@
-import { budgetChatLine, characterMoneyText, formatChoreBlock, MEAL_LABEL, piggyLines, plannerDayText, type AppBlockFill, type Character, type LifeFlag, type Persona } from '@app/shared';
+import { budgetChatLine, formatChoreBlock, MEAL_LABEL, piggyLines, plannerDayText, type AppBlockFill, type Character, type LifeFlag, type Persona } from '@app/shared';
 import { useEnvironmentStore } from '@/stores/environment';
 import { useHealthStore, workoutLine } from '@/stores/health';
 import { useHomeStore } from '@/stores/home';
 import { usePiggyStore } from '@/stores/piggy';
+import { characterEconomyText } from './ledger';
 import { usePlannerStore } from '@/stores/planner';
 import { parallelLines } from './parallel';
 
@@ -36,7 +37,7 @@ export function economyFills(persona: Persona, character: Character): Partial<Re
   const out: Partial<Record<'userEconomy' | 'charEconomy' | 'piggyBank', AppBlockFill>> = {};
   const mine = budgetChatLine(persona.name, persona.budget, useHealthStore().today());
   if (mine) out.userEconomy = { content: mine, source: `${persona.name}的经济系统` };
-  const her = characterMoneyText(character);
+  const her = characterEconomyText(character);
   if (her) out.charEconomy = { content: her, source: `${character.name}的经济（角色设置 → 经济）` };
   const jars = piggyLines(usePiggyStore().jarsOf(character.id), character.name, persona.name, Date.now());
   if (jars) out.piggyBank = { content: jars, source: '共同存钱罐' };

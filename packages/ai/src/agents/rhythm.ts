@@ -85,7 +85,7 @@ export function planDayInput(context: RhythmContext, date: string, recent: Rhyth
       rhythmCharacter: [`名字：${c.name}（界面里称呼"${characterPronoun(c)}"）`, c.card.description ? `描述：${sub(c.card.description)}` : '',
         c.card.personality ? `性格：${sub(c.card.personality)}` : '', c.card.scenario ? `场景：${sub(c.card.scenario)}` : ''].filter(Boolean).join('\n'),
       // 角色的经济（§9.18）：单独一个程序填充块，怎么照着排写在节律预设的"经济：排今天照Ta的经济来"里
-      rhythmEconomy: characterMoneyText(c),
+      rhythmEconomy: [characterMoneyText(c), c.money?.enabled ? context.economyStatus ?? '' : ''].filter(Boolean).join('\n'),
       rhythmWorld: [`${w.name}：${w.blurb}`, '地点（id：名字 · 室内或室外 · 能一起做的事 · 一句话）：',
         ...w.locations.map((l) => `- ${l.id}：${l.name} · ${l.indoor ? '室内' : '室外'} · ${l.activities.map((a) => a.label).join('、') || '—'}${l.blurb ? ` · ${l.blurb}` : ''}`),
         people.length ? `身边的人：\n${people.map((p) => `- ${p.name}（${p.relation}）${p.note ? `：${p.note}` : ''}`).join('\n')}` : ''].filter(Boolean).join('\n'),

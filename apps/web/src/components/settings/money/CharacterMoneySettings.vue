@@ -2,6 +2,7 @@
 import { characterMoneyText, characterPronoun, isTokenMoney, MONEY_LEVEL_KEYS, MONEY_LEVELS, MONEY_PRESETS, moneyText, normalizeCharacterMoney, unitLabel, type Character, type CharacterMoney, type MoneyLevel } from '@app/shared';
 import { computed } from 'vue';
 import { usePiggyStore } from '@/stores/piggy';
+import LedgerSection from './LedgerSection.vue';
 import MoneyWriter from './MoneyWriter.vue';
 import SpendingList from './SpendingList.vue';
 
@@ -106,6 +107,8 @@ const jars = computed(() => piggy.jarsOf(props.character.id).filter((j) => !j.do
       <div class="field-label">每个月的钱花在哪（{{ pron }}的开销计划，可以不填）</div>
       <SpendingList v-model="spending" :unit="m.unit" :monthly="m.monthly" :token="token" @change="touch" />
       <p v-if="m.writtenBy" class="text-[12px] text-ink-3 mt-1.5 mb-0">{{ m.writtenBy.model }} 按角色卡写的，之后你改过的都算数</p>
+
+      <LedgerSection :character="character" />
 
       <div class="preview mt-3">
         <div class="text-[12px] text-ink-3 mb-1">发给模型的样子</div>

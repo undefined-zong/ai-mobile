@@ -1,6 +1,6 @@
 import type { McpCallResult, McpOAuthDiscovery } from '@app/ai';
 import { AGENT_META, apiKeyId, DEFAULT_PROACTIVE_RULES, packProactiveContext, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout, type HubCommunityPosts, type HubHealthResults, type HubParallelNotes, type HubParallelPlans, type HubPlannerResults, type McpOAuthConfig, type McpOAuthToken, type McpServerConfig, type McpToolInfo, type PlannerRunResult, type HubInbox, type HubMemoryResults, type HubMoments, type HubStatus, type HubTouchpoint,
-  type Character, type HubDiaries, type HubRhythms, type Message, type NotificationPreview, type ProactiveContext, type ProactiveCredentials, type VideoHit, type VideoPage, type BiliFavFolder } from '@app/shared';
+  type Character, type HubDiaries, type HubLedgers, type HubRhythms, type Message, type NotificationPreview, type ProactiveContext, type ProactiveCredentials, type VideoHit, type VideoPage, type BiliFavFolder } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
 import { getOne, msgKey, write } from '@/db/idb';
@@ -13,6 +13,7 @@ import { communityCloudContext, receiveHubPosts } from '@/services/community';
 import { receiveHubMoments, socialCloudContext } from '@/services/social';
 import { parallelCloudContext, parallelPlanCloudContexts, receiveHubNotes } from '@/services/parallel';
 import { diaryCloudContext, receiveHubDiaries } from '@/services/diary';
+import { ledgerCloudContext, receiveHubLedgers } from '@/services/ledger';
 import { useAiStore } from './ai';
 import { useAppStore } from './app';
 import { useCharacterStore } from './characters';
@@ -26,6 +27,7 @@ import { useRhythmStore } from './rhythm';
 import { useHealthStore } from './health';
 import { useParallelStore } from './parallel';
 import { useDiaryStore } from './diary';
+import { useLedgerStore } from './ledger';
 import { useServicesStore } from './services';
 import { useSocialStore } from './social';
 import { usePersonaStore } from './personas';
@@ -55,6 +57,8 @@ interface SavedHub {
   parallelRevisions?: Record<string, number>; parallelHashes?: Record<string, string>; parallelApiHash?: string;
   /** 日记：每个角色上传过的版本和内容指纹、API 指纹 */
   diaryRevisions?: Record<string, number>; diaryHashes?: Record<string, string>; diaryApiHash?: string;
+  /** 记账：每个角色上传过的版本和内容指纹；「经济」API 的指纹 */
+  ledgerRevisions?: Record<string, number>; ledgerHashes?: Record<string, string>; economyApiHash?: string;
   /** 健康计划：每个人设上传过的版本和内容指纹、API 指纹 */
   healthRevisions?: Record<string, number>; healthHashes?: Record<string, string>; healthApiHash?: string; healthCursor?: number;
   /** 给云端的 Google 地图 Key 上传过的指纹（空 = 没传） */
@@ -70,11 +74,12 @@ interface SavedHub {
 export const useHubStore = defineStore('hub', () => {
   const config = reactive<SavedHub>({ url: '', cursor: 0, deviceId: '', active: false, preview: 'name-only', revisions: {}, hashes: {}, apiHash: '', rhythmRevisions: {}, rhythmHashes: {}, rhythmApiHash: '',
     memoryRevisions: {}, memoryHashes: {}, memoryApiHash: '', memoryAppliedAt: 0, socialRevisions: {}, socialHashes: {}, socialApiHash: '', communityRevisions: {}, communityHashes: {},
-    plannerRevisions: {}, plannerHashes: {}, plannerApiHash: '', plannerMcpHashes: {}, parallelRevisions: {}, parallelHashes: {}, parallelApiHash: '', parallelPlanRevisions: {}, parallelPlanHashes: {}, healthRevisions: {}, healthHashes: {}, healthApiHash: '', diaryRevisions: {}, diaryHashes: {}, diaryApiHash: '' });
+    plannerRevisions: {}, plannerHashes: {}, plannerApiHash: '', plannerMcpHashes: {}, parallelRevisions: {}, parallelHashes: {}, parallelApiHash: '', parallelPlanRevisions: {}, parallelPlanHashes: {}, healthRevisions: {}, healthHashes: {}, healthApiHash: '', diaryRevisions: {}, diaryHashes: {}, diaryApiHash: '', ledgerRevisions: {}, ledgerHashes: {}, economyApiHash: '' });
   /** 云端没留出来的言（"云端与同步"、平行时空里显示） */
   const parallelErrors = ref<HubParallelNotes['errors']>([]);
   /** 云端没写出来的日记（"云端与同步"、回忆 → 日记里显示） */
   const diaryErrors = ref<HubDiaries['errors']>([]);
+  const ledgerErrors = ref<HubLedgers['errors']>([]);
   /** 云端没发出来的社群帖子（"云端与同步"、社群设置里显示） */
   const communityErrors = ref<HubCommunityPosts['errors']>([]);
   /** 云端没发出来的朋友圈（"云端与同步"、朋友圈设置里显示） */
@@ -100,6 +105,8 @@ export const useHubStore = defineStore('hub', () => {
   const supportsParallel = computed(() => typeof status.value?.parallelConfigured === 'boolean');
   /** 旧版 Worker 没有日记：不算"必须升级"，只是云端不会每晚替她写（App 开着照样写） */
   const supportsDiary = computed(() => typeof status.value?.diaryConfigured === 'boolean');
+  /** 新版 Worker 才有记账（看得到「经济」API 传没传） */
+  const supportsLedger = computed(() => typeof status.value?.economyConfigured === 'boolean');
   /** 云端会不会每天到点排健康计划（旧版 Worker 没有：手机开着时自己排） */
   const supportsHealth = computed(() => typeof status.value?.healthConfigured === 'boolean');
   /** 云端会不会每天到点整理你的一天（旧版 Worker 没有：手机开着时自己整理） */
@@ -189,7 +196,7 @@ export const useHubStore = defineStore('hub', () => {
     error.value = '';
     if (config.url !== base) Object.assign(config, { cursor: 0, active: false, revisions: {}, hashes: {}, apiHash: '', rhythmRevisions: {}, rhythmHashes: {}, rhythmApiHash: '',
       memoryRevisions: {}, memoryHashes: {}, memoryApiHash: '', memoryAppliedAt: 0, socialRevisions: {}, socialHashes: {}, socialApiHash: '', communityRevisions: {}, communityHashes: {},
-      plannerRevisions: {}, plannerHashes: {}, plannerApiHash: '', plannerMcpHashes: {}, parallelRevisions: {}, parallelHashes: {}, parallelApiHash: '', parallelPlanRevisions: {}, parallelPlanHashes: {}, healthRevisions: {}, healthHashes: {}, healthApiHash: '', diaryRevisions: {}, diaryHashes: {}, diaryApiHash: '', lastSyncAt: undefined });
+      plannerRevisions: {}, plannerHashes: {}, plannerApiHash: '', plannerMcpHashes: {}, parallelRevisions: {}, parallelHashes: {}, parallelApiHash: '', parallelPlanRevisions: {}, parallelPlanHashes: {}, healthRevisions: {}, healthHashes: {}, healthApiHash: '', diaryRevisions: {}, diaryHashes: {}, diaryApiHash: '', ledgerRevisions: {}, ledgerHashes: {}, economyApiHash: '', lastSyncAt: undefined });
     status.value = null; points.value = []; lastSyncAt.value = config.lastSyncAt ?? null;
     config.url = base;
     config.deviceId = result.deviceId;
@@ -252,6 +259,12 @@ export const useHubStore = defineStore('hub', () => {
           config.diaryRevisions = Object.fromEntries(data.contexts.map((c) => [c.id, c.revision]));
           config.diaryHashes = Object.fromEntries(Object.keys(config.diaryHashes ?? {}).map((id) => [id, '']));
           config.diaryApiHash = '';
+        } }] : []),
+        ...(supportsLedger.value ? [{ label: '记账版本', run: async () => {
+          const data = await request<{ contexts: { id: string; revision: number }[] }>('/v1/ledger/contexts');
+          config.ledgerRevisions = Object.fromEntries(data.contexts.map((c) => [c.id, c.revision]));
+          config.ledgerHashes = Object.fromEntries(Object.keys(config.ledgerHashes ?? {}).map((id) => [id, '']));
+          config.economyApiHash = '';
         } }] : []),
         ...(supportsHealth.value ? [{ label: '健康计划版本', run: async () => {
           const data = await request<{ contexts: { id: string; revision: number }[] }>('/v1/health/contexts');
@@ -382,7 +395,7 @@ export const useHubStore = defineStore('hub', () => {
     if (failed?.status === 'rejected') throw failed.reason;
   }
 
-  async function uploadApi(role: 'proactive' | 'rhythm' | 'consolidate' | 'social' | 'planner' | 'parallel' | 'health' | 'diary' = 'proactive') {
+  async function uploadApi(role: 'proactive' | 'rhythm' | 'consolidate' | 'social' | 'planner' | 'parallel' | 'health' | 'diary' | 'economy' = 'proactive') {
     const ai = useAiStore();
     if (!ai.isLive(role)) throw new Error(`请先在 API 设置中接通${AGENT_META[role].label}`);
     // 主动消息可能跟随「陪伴 · 快速」、它再跟随主对话：一路上的设置都要带上，云端才解析得出用哪个 API
@@ -395,9 +408,9 @@ export const useHubStore = defineStore('hub', () => {
       textObfuscation: ai.textObfuscation,
     });
     const fingerprint = await hash(credentials);
-    const key = role === 'rhythm' ? 'rhythmApiHash' : role === 'consolidate' ? 'memoryApiHash' : role === 'social' ? 'socialApiHash' : role === 'planner' ? 'plannerApiHash' : role === 'parallel' ? 'parallelApiHash' : role === 'health' ? 'healthApiHash' : role === 'diary' ? 'diaryApiHash' : 'apiHash';
+    const key = role === 'rhythm' ? 'rhythmApiHash' : role === 'consolidate' ? 'memoryApiHash' : role === 'social' ? 'socialApiHash' : role === 'planner' ? 'plannerApiHash' : role === 'parallel' ? 'parallelApiHash' : role === 'health' ? 'healthApiHash' : role === 'diary' ? 'diaryApiHash' : role === 'economy' ? 'economyApiHash' : 'apiHash';
     const configured = role === 'rhythm' ? status.value?.rhythmConfigured : role === 'consolidate' ? status.value?.memoryConfigured
-      : role === 'social' ? status.value?.socialConfigured : role === 'planner' ? status.value?.plannerConfigured : role === 'parallel' ? status.value?.parallelConfigured : role === 'health' ? status.value?.healthConfigured : role === 'diary' ? status.value?.diaryConfigured : status.value?.configured;
+      : role === 'social' ? status.value?.socialConfigured : role === 'planner' ? status.value?.plannerConfigured : role === 'parallel' ? status.value?.parallelConfigured : role === 'health' ? status.value?.healthConfigured : role === 'diary' ? status.value?.diaryConfigured : role === 'economy' ? status.value?.economyConfigured : status.value?.configured;
     if (config[key] === fingerprint && configured) return;
     await request(`/v1/secrets/${role}`, 'PUT', credentials);
     config[key] = fingerprint;
@@ -691,6 +704,52 @@ export const useHubStore = defineStore('hub', () => {
     const latest = added.at(-1);
     const author = useCharacterStore().byId(latest?.characterId);
     if (latest && author) useAppStore().showBanner({ characterId: author.id, title: author.name, text: `写了今天的日记${latest.title ? `《${latest.title}》` : ''}`, to: `/memories?char=${encodeURIComponent(author.id)}&tab=diary`, icon: 'i-lucide-notebook-tabs' });
+  }
+
+  /** 记账：开着自动记账的角色各上传一份（Ta的经济和最近的经济情况、存钱罐、今天的节律、今天和你、最近几天的账），云端每晚 21:00 替Ta记 */
+  function ledgerContexts() {
+    if (!useAiStore().isLive('economy')) return [];
+    return useCharacterStore().list.flatMap((c) => {
+      const context = ledgerCloudContext(c.id);
+      return context ? [context] : [];
+    });
+  }
+
+  async function uploadLedger() {
+    if (!useLedgerStore().ready) return;
+    config.ledgerRevisions ??= {};
+    config.ledgerHashes ??= {};
+    const revisions = config.ledgerRevisions;
+    const hashes = config.ledgerHashes;
+    const snapshots = clone(ledgerContexts());
+    const present = new Set(snapshots.map((c) => c.character.id));
+    const results = await Promise.allSettled([
+      ...snapshots.map(async (context) => {
+        const id = context.character.id;
+        const fingerprint = await hash(context);
+        if (hashes[id] === fingerprint) return;
+        const result = await putContext('/v1/ledger/contexts', id, context, revisions);
+        revisions[id] = result.revision; hashes[id] = fingerprint;
+      }),
+      ...Object.keys(hashes).filter((id) => !present.has(id)).map(async (id) => {
+        await request(`/v1/ledger/contexts/${encodeURIComponent(id)}`, 'DELETE');
+        delete hashes[id]; delete revisions[id];
+      }),
+      ...(snapshots.length ? [uploadApi('economy')] : []),
+    ]);
+    await save();
+    const failure = results.find((r) => r.status === 'rejected');
+    if (failure?.status === 'rejected') throw failure.reason;
+  }
+
+  /** 拉云端记好的账：放进来（不弹横幅） */
+  async function pullLedger() {
+    const ledger = useLedgerStore();
+    if (!ledger.ready) return;
+    const data = await request<HubLedgers>(`/v1/ledger/entries?since=${ledger.cursor}`);
+    ledgerErrors.value = data.errors;
+    receiveHubLedgers(data.entries.map((e) => e.entry));
+    ledger.cursor = Math.max(ledger.cursor, ...data.entries.map((e) => e.doneAt));
   }
 
   /** 健康计划：开着健康系统的人设各上传一份（拼好的今天、明天的材料），云端每天到点替你排 */
@@ -1011,6 +1070,7 @@ export const useHubStore = defineStore('hub', () => {
         ...(supportsPlanner.value ? [{ label: '日程计划', run: () => pullPlanner().then(uploadPlanner) }] : []),
         ...(supportsParallel.value ? [{ label: '平行时空', run: () => pullParallel().then(uploadParallel) }] : []),
         ...(supportsDiary.value ? [{ label: '日记', run: () => pullDiary().then(uploadDiary) }] : []),
+        ...(supportsLedger.value ? [{ label: '记账', run: () => pullLedger().then(uploadLedger) }] : []),
         ...(supportsHealth.value ? [{ label: '健康计划', run: () => pullHealth().then(uploadHealth) }] : []),
         ...(supportsIngest.value && useHealthStore().watch.mode !== 'off' ? [{ label: '手表数据', run: pullWatchWorkouts }] : []),
         ...(supportsParallelPlan.value ? [{ label: '整理你的一天', run: () => pullParallelPlans().then(uploadParallelPlans) }] : []),
@@ -1111,7 +1171,7 @@ export const useHubStore = defineStore('hub', () => {
     navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'hub-inbox') void syncNow(); });
     watch(() => config.preview, () => { void save(); });
     let debounce: ReturnType<typeof setTimeout>;
-    watch(() => [contexts(), rhythmContexts(), socialContexts(), communityContexts(), plannerContexts(), parallelContexts(), parallelPlanCloudContexts(), healthContexts(), diaryContexts(), useAiStore().routes, useAiStore().outputFilters, useAiStore().textObfuscation,
+    watch(() => [contexts(), rhythmContexts(), socialContexts(), communityContexts(), plannerContexts(), parallelContexts(), parallelPlanCloudContexts(), healthContexts(), diaryContexts(), ledgerContexts(), useAiStore().routes, useAiStore().outputFilters, useAiStore().textObfuscation,
       useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('planner'))),
       useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('planner'), true)),
       useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('proactive'))),
@@ -1124,11 +1184,13 @@ export const useHubStore = defineStore('hub', () => {
       useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('parallel'), true)),
       useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('diary'))),
       useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('diary'), true)),
+      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('economy'))),
+      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('economy'), true)),
       useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('health'))),
       useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('health'), true)), useServicesStore().cloudMapsKey, useChatStore().streams], () => {
       clearTimeout(debounce); debounce = setTimeout(() => void syncNow(), 500);
     }, { deep: true });
   }
-  return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsSync, supportsIngest, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, endpoint,
+  return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, ledgerErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsLedger, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsSync, supportsIngest, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, endpoint,
     ensureStatus, pushMcpSecret, syncPlannerNow, runPlanner, mcpCall, plannerTools, oauthDiscover, oauthRegister, oauthToken, pullWatchWorkouts, createIngestToken, revokeIngestToken, start };
 });

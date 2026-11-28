@@ -142,6 +142,8 @@ export interface CharacterMoney {
   note: string;
   /** 每个月的开销计划：钱都花在哪（伙食、房租、交通、爱好、存起来……；AI 的 token 花在说话、思考、学习……） */
   spending?: MoneySpend[];
+  /** 自动记账：每晚 21:00 按Ta今天的节律、经济和你们的聊天记当天的账（ledger.ts） */
+  ledger?: boolean;
   /** 「节律」按角色卡写的（用的模型、什么时候写的）；自己填的没有 */
   writtenBy?: { model: string; at: number };
 }

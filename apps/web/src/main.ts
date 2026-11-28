@@ -36,6 +36,8 @@ import { useMessageSettingsStore } from './stores/messageSettings';
 import { useMemoryStore } from './stores/memory';
 import { usePersonaStore } from './stores/personas';
 import { usePiggyStore } from '@/stores/piggy';
+import { useLedgerStore } from '@/stores/ledger';
+import { startLedgerSchedule } from '@/services/ledger';
 import { useHomeStore } from './stores/home';
 import { useHealthStore } from './stores/health';
 import { usePlannerStore } from './stores/planner';
@@ -111,8 +113,9 @@ const hydrated = Promise.allSettled([
   usePersonaStore().hydrate(),
   useHomeStore().hydrate(),
   useHealthStore().hydrate(),
-  // 共同存钱罐：你和她们一起攒的
+  // 共同存钱罐：你和她们一起攒的；记账：开了自动记账的角色每天的账
   usePiggyStore().hydrate(),
+  useLedgerStore().hydrate(),
   // 日程计划（日程系统）：这周和每天的计划、勾掉了哪些
   usePlannerStore().hydrate(),
   // 平行时空：你每天自己记的事和改过的地方、和她们的留言
@@ -180,6 +183,8 @@ void hydrated.then(async (results) => {
   startDiarySchedule();
   // 健康计划：每天到点自动排（云端排；没连云端时 App 开着在这里排）
   startHealthSchedule();
+  // 记账：开了自动记账的角色每晚 21:00 记当天的账（云端记；没连云端时 App 开着在这里记）
+  startLedgerSchedule();
   void maybeAutoConsolidate(useHubStore().connected);
   void afterOAuth().finally(() => usePlannerStore().catchUp());
 }).catch(() => { startup.error = true; });

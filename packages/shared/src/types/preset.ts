@@ -303,6 +303,13 @@ export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | '
     economySource: '角色卡的作者备注和世界书',
     economyWorld: 'Ta的世界（地点、身边的人；建过世界时）',
     economyAsk: '这次要写的（Ta现在的经济当参考）',
+    ledgerCharacter: '角色（名字、描述、性格、场景）',
+    ledgerEconomy: '角色的经济（含最近的经济情况）',
+    ledgerDay: 'Ta这一天的节律（作息、三餐）',
+    ledgerUser: '这一天和你',
+    ledgerPiggy: '共同存钱罐',
+    ledgerRecent: '最近几天的账',
+    ledgerAsk: '这一次要记的',
   },
 
   planner: {

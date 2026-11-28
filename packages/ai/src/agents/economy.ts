@@ -20,6 +20,8 @@ export interface EconomyPromptInput {
 
 export function buildEconomyMessages(input: EconomyPromptInput, preset: TaskPreset): ChatMessage[] {
   const fills: Record<string, string> = {};
-  for (const [k, v] of Object.entries(input.fills)) if (v) fills[k] = v;
+  // 只填进预设里开着的程序填充块：预设里没有的不发（不接在最后）
+  const markers = new Set(preset.blocks.filter((b) => b.marker && b.enabled).map((b) => b.identifier));
+  for (const [k, v] of Object.entries(input.fills)) if (v && markers.has(k)) fills[k] = v;
   return assembleTaskPrompt({ preset, fills, macros: { pronoun: input.pronoun, char: input.characterName, user: input.userName } }).messages;
 }

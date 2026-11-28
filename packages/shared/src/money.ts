@@ -230,6 +230,7 @@ export function normalizeCharacterMoney(raw: unknown): CharacterMoney {
     monthly: amountOrNull(raw.monthly),
     note: str(raw.note, 300),
     spending: spendingFrom(raw.spending),
+    ...(raw.ledger === true ? { ledger: true } : {}),
     ...(by ? { writtenBy: by } : {}),
   };
 }

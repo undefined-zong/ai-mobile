@@ -1,0 +1,158 @@
+{
+  "format": "ai-mobile-preset",
+  "version": 1,
+  "id": "preset-economy-ledger",
+  "category": "economy",
+  "worldInfoEnabled": false,
+  "name": "经济 · 记账",
+  "defaultFor": [
+    "economy-ledger"
+  ],
+  "description": "\"角色 → 经济 → 自动记账\"用：开了的角色每晚 21:00 记当天的账（连了云端时云端记）。按Ta这一天的节律、Ta的经济和最近的经济情况、这一天和你的聊天写花在哪、有没有进账、要不要往存钱罐存；可以超支、有剩、刚好，像活人一样。记下的账算出\"最近的经济情况\"，放进\"角色的经济\"。规则、输出格式都能改，字段名别改，程序按它读。",
+  "blocks": [
+    {
+      "identifier": "main",
+      "name": "任务",
+      "role": "system",
+      "content": "你在替{{char}}记账：{{char}}这一天的钱花在了哪、有没有进账、要不要往共同存钱罐里存一点。照下面{{char}}这一天的节律、{{pronoun}}的经济和最近的经济情况、这一天和{{user}}的聊天来记，像一个真实的人记自己的账。只输出一个 JSON 对象，不要任何其他文字。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "rules",
+      "name": "规则",
+      "role": "system",
+      "content": "规则：\n- 照{{char}}这一天的作息和三餐写真实会有的花销：吃饭、交通、买东西、玩、请客、话费……；和{{user}}这一天聊到、一起做的事里{{char}}花了钱的也记上（{{user}}请客、{{user}}付的不算{{char}}的）。没花钱的事不记。\n- 金额按{{char}}用的货币和当地、当时的物价写一个像样的数；{{char}}用 token 当货币时，记 token 花在哪（和{{user}}说话、深度思考、学新东西……）。\n- 像活人一样：看{{char}}的性格、生活水平和\"最近的经济情况\"决定这一天怎么花——这个月超支了的，精打细算的人会收着点，大手大脚的人可能照样花、嘴上说下个月省；有富余的可能犒劳自己一下；有时一时冲动多花了，有时一整天没怎么花，有时刚好。别每天都正好卡在预算上，也别无缘无故大笔乱花。\n- 这一天有进账（发生活费、工资、兼职、红包）的写进 income，没有写 []。\n- 想往共同存钱罐里存一点的写 save（罐子名照\"共同存钱罐\"里的抄，金额要合{{pronoun}}这一天手头的情况）；不存写 null。别天天都存。\n- note：{{char}}记完账说的一句话，口语，像{{pronoun}}（\"今天又没忍住买了奶茶\"\"月底了，省着点\"），20 字以内。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "format",
+      "name": "输出格式",
+      "role": "system",
+      "content": "输出格式：\n{\"items\": [{\"name\": \"花在哪（例如：午饭 食堂麻辣烫）\", \"amount\": 18, \"note\": \"一句话，可以写空字符串\"}], \"income\": [{\"name\": \"进账从哪来\", \"amount\": 200, \"note\": \"\"}], \"save\": {\"jar\": \"罐子名\", \"amount\": 20}, \"note\": \"Ta记完账说的一句话\"}\n没花钱时 items 写 []；不存钱时 save 写 null。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "ledgerCharacter",
+      "name": "角色（名字、描述、性格、场景）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "ledgerEconomy",
+      "name": "角色的经济（含最近的经济情况）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "ledgerDay",
+      "name": "Ta这一天的节律（作息、三餐）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "ledgerUser",
+      "name": "这一天和你",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "ledgerPiggy",
+      "name": "共同存钱罐",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "ledgerRecent",
+      "name": "最近几天的账",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "ledgerAsk",
+      "name": "这一次要记的",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    }
+  ],
+  "sampler": {
+    "temperature": 0.9,
+    "topP": 1,
+    "maxTokens": 1500,
+    "contextTokens": 32000,
+    "frequencyPenalty": 0,
+    "presencePenalty": 0,
+    "stream": false
+  },
+  "formats": {
+    "newChatPrompt": "",
+    "newExampleChatPrompt": "",
+    "continueNudgePrompt": "",
+    "impersonationPrompt": "",
+    "sendIfEmpty": "",
+    "wiFormat": "{0}",
+    "scenarioFormat": "{{scenario}}",
+    "personalityFormat": "{{personality}}",
+    "namesBehavior": 0,
+    "squashSystemMessages": false,
+    "preferCharacterPrompt": true,
+    "preferCharacterJailbreak": true
+  },
+  "regex": []
+}
