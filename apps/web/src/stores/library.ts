@@ -804,6 +804,51 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     patched: { main: [['这一轮{{char}}给{{user}}的回复正文由主对话同时在写，你看不到它；', '这一轮{{char}}给{{user}}的回复正文主对话已经写好了，就是聊天记录里最后那条{{char}}的消息；']] },
     categories: ['feature'],
   },
+  {
+    // 钱（§9.18）：Ta的钱、你给Ta看的预算、共同存钱罐写进"家务和健康"那一块时，Ta怎么反应（触发条件 money，没提到钱时不发）
+    id: 'money:rules',
+    files: [
+      'chat-call.json',
+      'chat-daily.json',
+      'chat-stage.json',
+      'feature-date.json',
+      'feature-escape.json',
+      'feature-exercise.json',
+      'feature-game-decor.json',
+      'feature-game-flight-bold.json',
+      'feature-game-flight.json',
+      'feature-game-truthdare.json',
+      'feature-game-workshop.json',
+      'feature-game.json',
+      'feature-heart-voice.json',
+      'feature-heart.json',
+      'feature-home.json',
+      'feature-meal.json',
+      'feature-music.json',
+      'feature-poke.json',
+      'feature-read.json',
+      'feature-rest.json',
+      'feature-sleep-scene.json',
+      'feature-sleep.json',
+      'feature-study.json',
+      'feature-watch.json',
+      'proactive.json',
+    ],
+    added: ['moneyRules'],
+  },
+  {
+    // 健康计划照"钱和预算"排饭：新增程序填充块"钱和预算"，规则里加一条钱，饭写 cost、要买的东西写 price（只改这几句，别的你改过的不动；
+    // 原句都选了新文件里没有的写法，新放进来的那份不会被再改一遍）
+    id: 'health:budget',
+    file: 'health.json',
+    added: ['healthBudget'],
+    patched: {
+      rules: [['这类就行。\n- 英文的店（', '这类就行。\n- 钱：给了"钱和预算"时，三顿饭和要买的东西照它来：一天的饭（三顿加零食，外食、自己做的食材都算）加起来不超过每天的饭钱；外食挑价位合适的店（附近的店后面 $ 越多越贵），贵一点的偶尔一顿，就在别的顿省回来；手头紧、月底、补充里写了想省钱时多自己做、带便当，少点外卖。每顿写 cost（大概多少钱，自己做的按这顿用掉的食材算），要买的东西写 price（大概多少钱），都用"钱和预算"里的钱，按当地的价格估。没给"钱和预算"时 cost、price 也照当地一般的价格写个大概。\n- 英文的店（']],
+      planWeek: [['"search": "在那家网站上搜的关键词"}', '"search": "在那家网站上搜的关键词", "price": 大概多少钱（数字）}']],
+      planDay: [['"kcal": 大概多少千卡, "ingredients"', '"kcal": 大概多少千卡, "cost": 这顿大概多少钱（数字；自己做的按用掉的食材算）, "ingredients"']],
+    },
+    renamed: { description: ['按你人设里的健康设置排这周（每天练什么、多久，三餐方向，要买的东西）和今天（具体的动作和三顿饭）的计划；接了 Google 地图时外食从附近真实的店里挑，要买的东西按附近超市和网店真能买到的写。两件任务按触发条件只发这次要做的那几块；复杂的动作写清楚怎么做、用大白话、少用肌肉名称，这些要求在"规则"里，可以改。', '按你人设里的健康设置排这周（每天练什么、多久，三餐方向，要买的东西）和今天（具体的动作和三顿饭）的计划；接了 Google 地图时外食从附近真实的店里挑，要买的东西按附近超市和网店真能买到的写；开了"钱和预算"时饭钱照预算来，每顿写大概多少钱。两件任务按触发条件只发这次要做的那几块；复杂的动作写清楚怎么做、用大白话、少用肌肉名称，这些要求在"规则"里，可以改。'] },
+  },
 ];
 
 /** 更新自带内容和所有预设的程序块位置，返回改了的那些。 */

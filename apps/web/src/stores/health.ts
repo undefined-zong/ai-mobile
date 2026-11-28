@@ -1,5 +1,6 @@
 import { buildHealthMessages, errorReport, errorText, samplerRequest, type HealthFill } from '@app/ai';
 import {
+  budgetText,
   bmiOf,
   FIT_TIME_LABEL,
   healthDayAsk,
@@ -55,6 +56,7 @@ import { useChatStore } from './chat';
 import { useEnvironmentStore } from './environment';
 import { useHomeStore } from './home';
 import { useLibraryStore } from './library';
+import { usePiggyStore } from './piggy';
 import { usePersonaStore } from './personas';
 import { useRealWorldStore } from './realworld';
 import { useWeatherStore } from './weather';
@@ -383,7 +385,10 @@ export const useHealthStore = defineStore('health', () => {
   function base(persona: Persona): Partial<Record<HealthFill, string>> | null {
     const h = persona.health;
     if (!h?.enabled) return null;
-    return { healthProfile: profileText(persona.name, h), healthTime: timeText(h), healthKitchen: kitchenText(h) };
+    // 钱和预算（开着时）：饭钱照它来；这个月往共同存钱罐里存了多少也写上
+    const b = persona.budget;
+    const budget = b?.enabled ? budgetText(persona.name, b, today(), usePiggyStore().savedThisMonth(b.currency)) : '';
+    return { healthProfile: profileText(persona.name, h), healthTime: timeText(h), healthKitchen: kitchenText(h), ...(budget ? { healthBudget: budget } : {}) };
   }
 
   /** 排这周（force：排过了也重新排） */
@@ -485,7 +490,7 @@ export const useHealthStore = defineStore('health', () => {
       timezone: useEnvironmentStore().settings.timezone,
       runAt: h.runAt,
       preset,
-      base: { healthProfile: fills.healthProfile ?? '', healthTime: fills.healthTime ?? '', healthKitchen: fills.healthKitchen ?? '' },
+      base: { healthProfile: fills.healthProfile ?? '', healthTime: fills.healthTime ?? '', healthKitchen: fills.healthKitchen ?? '', ...(fills.healthBudget ? { healthBudget: fills.healthBudget } : {}) },
       weekMinutes: [...h.weekMinutes],
       home: homeFor(persona),
       days: [date, shiftDate(date, 1)].map((d) => {

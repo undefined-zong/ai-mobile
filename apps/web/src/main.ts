@@ -35,6 +35,7 @@ import { useVoiceStore } from './stores/voice';
 import { useMessageSettingsStore } from './stores/messageSettings';
 import { useMemoryStore } from './stores/memory';
 import { usePersonaStore } from './stores/personas';
+import { usePiggyStore } from '@/stores/piggy';
 import { useHomeStore } from './stores/home';
 import { useHealthStore } from './stores/health';
 import { usePlannerStore } from './stores/planner';
@@ -110,6 +111,8 @@ const hydrated = Promise.allSettled([
   usePersonaStore().hydrate(),
   useHomeStore().hydrate(),
   useHealthStore().hydrate(),
+  // 共同存钱罐：你和她们一起攒的
+  usePiggyStore().hydrate(),
   // 日程计划（日程系统）：这周和每天的计划、勾掉了哪些
   usePlannerStore().hydrate(),
   // 平行时空：你每天自己记的事和改过的地方、和她们的留言
@@ -163,6 +166,8 @@ void hydrated.then(async (results) => {
   void startAssetCache();
   useRhythmStore().start();
   useHomeStore().start();
+  // 共同存钱罐：到了新的一个月，她们自动存的那一笔记上
+  usePiggyStore().start();
   void useRealWorldStore().start().finally(() => useWeatherStore().start());
   useProactiveStore().start();
   useHubStore().start();

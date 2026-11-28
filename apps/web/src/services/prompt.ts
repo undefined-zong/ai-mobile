@@ -439,8 +439,8 @@ export function assembleForChat(chat: Chat, character: Character, history: Messa
   };
   if (opts.delegatedTags?.length) app.sceneRules!.content += `\n本轮由副对话负责这些标签：${opts.delegatedTags.join('、')}。你写完这条回复后，程序会把它交给副对话，副对话参考你的回复决定接不接卡片、配不配图，结果追加在回复末尾。你只写主对话正文和上面列出的标签，不写这些标签，也不要预先声称已调用这些功能。`;
   // 家务和健康：你人设里开着的系统今天的情况（都没开时没有这一块）
-  const flags: string[] = [...lifeFlags(persona), ...(opts.flags ?? [])];
-  const home = homeBlock(persona);
+  const flags: string[] = [...lifeFlags(persona, character), ...(opts.flags ?? [])];
+  const home = homeBlock(persona, { character });
   if (home) app.home = home;
   if (opts.quiet) app.proactive = { content: opts.quiet, source: `主动消息：这一次要${characterPronoun(character)}做的事` };
   if (opts.task) app.sceneTask = { content: opts.task.input, source: `场景任务：${opts.task.name}` };

@@ -244,10 +244,10 @@ export const PROMPT_MARKERS = {
 export const APP_MARKERS = ['summary', 'memory', 'environment', 'home', 'sceneRules'] as const;
 
 /**
- * 你人设里开着的系统（家务 housework、健康 health）：角色扮演预设里触发条件写了它们的块，只在开着时发送
+ * 你人设里开着的系统（家务 housework、健康 health、日程 planner、钱 money）：角色扮演预设里触发条件写了它们的块，只在开着时发送
  * （例如"家务：你怎么反应"那一块，没开家务系统时不发）。
  */
-export const LIFE_FLAGS = { housework: '开了家务系统', health: '开了健康系统', planner: '开了日程系统' } as const;
+export const LIFE_FLAGS = { housework: '开了家务系统', health: '开了健康系统', planner: '开了日程系统', money: '提到了钱（Ta的钱、你的预算、共同存钱罐）' } as const;
 export type LifeFlag = keyof typeof LIFE_FLAGS;
 
 /**
@@ -286,6 +286,7 @@ export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | '
     healthProfile: '你的身体、目标和身体情况',
     healthTime: '能练的方式和时间',
     healthKitchen: '食材、忌口、做饭时间和厨具',
+    healthBudget: '钱和预算（开了钱和预算时）',
     healthNearby: '附近能吃的和能买的（接了 Google 地图时）',
     healthToday: '今天（日期、星期、天气）',
     healthWeek: '这周的计划（排今天时）',

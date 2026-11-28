@@ -1,7 +1,8 @@
-import { formatChoreBlock, MEAL_LABEL, plannerDayText, type AppBlockFill, type LifeFlag, type Persona } from '@app/shared';
+import { budgetChatLine, characterMoneyText, formatChoreBlock, MEAL_LABEL, piggyLines, plannerDayText, type AppBlockFill, type Character, type LifeFlag, type Persona } from '@app/shared';
 import { useEnvironmentStore } from '@/stores/environment';
 import { useHealthStore, workoutLine } from '@/stores/health';
 import { useHomeStore } from '@/stores/home';
+import { usePiggyStore } from '@/stores/piggy';
 import { usePlannerStore } from '@/stores/planner';
 import { parallelLines } from './parallel';
 
@@ -11,15 +12,30 @@ import { parallelLines } from './parallel';
  * 触发条件写着 housework / health / planner，没开的系统那一块不发）。都没开时这一块是空的，不发送。
  * 日程：开了日程系统、"写进聊天"开着、今天已经排了计划时，写今天的计划（勾掉的标"做完了"）。
  * 平行时空：你在那里自己记的今天的事、从今天拿掉的事（平行时空的"写进聊天"开着时）；不靠开关，有就写。
+ * 钱（§9.18）：Ta的钱（角色设置里开了"钱"）、你的预算（钱和预算里开着"让Ta知道"）、你们在攒的共同存钱罐；有一样就写，
+ * 触发条件 money 的"钱：你怎么反应"那一块跟着发。
  */
 
-/** 你人设里开着的系统：预设里触发条件写了它们的块只在开着时发送（家务：有重复的家务，或者今天有健康计划发来的要提前做的饭） */
-export function lifeFlags(persona: Persona | undefined): LifeFlag[] {
+/**
+ * 你人设里开着的系统：预设里触发条件写了它们的块只在开着时发送（家务：有重复的家务，或者今天有健康计划发来的要提前做的饭）。
+ * 钱：给了角色时，Ta的钱、你给Ta看的预算、你们在攒的存钱罐有一样就算
+ */
+export function lifeFlags(persona: Persona | undefined, character?: Character): LifeFlag[] {
   const out: LifeFlag[] = [];
   if (persona?.housework?.enabled && (persona.housework.chores.length || useHomeStore().extrasOf(persona.id).length)) out.push('housework');
   if (persona?.health?.enabled) out.push('health');
   if (persona?.planner?.enabled && persona.planner.inChat && todayPlan(persona)) out.push('planner');
+  if (persona && character && moneyLines(persona, character)) out.push('money');
   return out;
+}
+
+/** 钱这几行：Ta的钱、你的预算（开着"让Ta知道"时）、你们在攒的共同存钱罐；都没有时为空 */
+export function moneyLines(persona: Persona, character: Character): string {
+  const her = characterMoneyText(character);
+  const mine = budgetChatLine(persona.name, persona.budget, useHealthStore().today());
+  const jars = piggyLines(usePiggyStore().jarsOf(character.id), character.name, persona.name, Date.now());
+  const parts = [her, mine, jars].filter(Boolean);
+  return parts.length ? `【钱】\n${parts.join('\n')}` : '';
 }
 
 /** 今天排好的日程计划（还没排时为空） */
@@ -35,7 +51,7 @@ export function plannerLines(persona: Persona): string {
   return `【今天的计划】${persona.name}今天的安排（日程系统按邮件和日程排的）：\n${plannerDayText(plan, usePlannerStore().doneOf(persona.id, plan.date))}`;
 }
 
-const FLAG_NAMES: Record<LifeFlag, string> = { housework: '家务', health: '健康', planner: '日程' };
+const FLAG_NAMES: Record<LifeFlag, string> = { housework: '家务', health: '健康', planner: '日程', money: '钱' };
 
 /** 现在几点；stepMin 给了就往前取整（上传云端的那份用半小时，免得每分钟都算"变了"） */
 function clockNow(timeZone: string, stepMin = 0): string {
@@ -83,10 +99,10 @@ export function healthLines(persona: Persona): string {
 /**
  * 这一块的内容；两套都没开时为 null（不发送）。
  * 只填实际数据；角色怎么反应由当前选中的预设决定。
- * opts.stepMin：时间往前取整（上传云端时用 30）。
+ * opts.stepMin：时间往前取整（上传云端时用 30）；opts.character：和谁聊（给了才写钱那几行）。
  */
-export function homeBlock(persona: Persona | undefined, opts: { stepMin?: number } = {}): AppBlockFill | null {
-  const flags = lifeFlags(persona);
+export function homeBlock(persona: Persona | undefined, opts: { stepMin?: number; character?: Character } = {}): AppBlockFill | null {
+  const flags = lifeFlags(persona, opts.character);
   const parallel = persona ? parallelLines(persona) : '';
   if (!persona || (!flags.length && !parallel)) return null;
   const tz = useEnvironmentStore().settings.timezone;
@@ -97,9 +113,10 @@ export function homeBlock(persona: Persona | undefined, opts: { stepMin?: number
   }
   if (flags.includes('health')) parts.push(healthLines(persona));
   if (flags.includes('planner')) parts.push(plannerLines(persona));
+  if (flags.includes('money') && opts.character) parts.push(moneyLines(persona, opts.character));
   if (parallel) parts.push(parallel);
   const content = parts.filter(Boolean).join('\n');
   if (!content) return null;
   const names = [...flags.map((f) => FLAG_NAMES[f]), ...(parallel ? ['平行时空'] : [])];
-  return { content, source: `${persona.name}的${names.join('、')}（"共同的家"里勾的、健康计划、运动记录、日程计划、平行时空里记的）` };
+  return { content, source: `${persona.name}的${names.join('、')}（"共同的家"里勾的、健康计划、运动记录、日程计划、平行时空里记的、钱和存钱罐）` };
 }

@@ -85,6 +85,11 @@ const intIn = (v: unknown, lo: number, hi: number, d: number) => (typeof v === '
 const strList = (v: unknown, max = 40): string[] =>
   [...new Set((Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string').map((x) => x.trim().slice(0, 30)).filter(Boolean))].slice(0, max);
 const str = (v: unknown, max = 400): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+/** 模型写的钱：数字，或者"约 25 元""$12.5"这样的文字里的第一个数；没有、不像样时为 undefined */
+function priceFrom(v: unknown): number | undefined {
+  const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.replace(/[,，]/g, '').match(/\d+(?:\.\d+)?/)?.[0] ?? NaN) : NaN;
+  return Number.isFinite(n) && n > 0 && n < 1e7 ? Math.round(n * 100) / 100 : undefined;
+}
 
 export function normalizeHealth(raw: unknown): HealthSettings {
   const d = DEFAULT_HEALTH;
@@ -234,8 +239,8 @@ export interface HealthPlanContext {
   timezone: string;
   runAt: HHMM;
   preset: Preset | null;
-  /** 健康设置拼好的：你的身体和目标、能练的方式和时间、厨房 */
-  base: { healthProfile: string; healthTime: string; healthKitchen: string };
+  /** 健康设置拼好的：你的身体和目标、能练的方式和时间、厨房；开了钱和预算时还有预算 */
+  base: { healthProfile: string; healthTime: string; healthKitchen: string; healthBudget?: string };
   weekMinutes: number[];
   /** 今天、明天的材料：那天的"今天"、最近的运动和饭、附近的店（手机上次查的，没接地图时为空） */
   days: { date: ISODate; today: string; recent: string; nearby: string; near: string }[];
@@ -341,6 +346,8 @@ export interface PlanMeal {
   /** 现做的：做多久；提前做的：做的时候花多久；外食是 0 */
   minutes: number;
   kcal: number | null;
+  /** 这顿大概多少钱（按"钱和预算"里的钱；自己做的按用掉的食材算；没写时没有） */
+  cost?: number;
   ingredients: string[];
   steps: string[];
   note: string;
@@ -387,6 +394,8 @@ export interface ShoppingItem {
   /** 在网店里搜什么（店里用的语言，美国的店写英文） */
   search: string;
   note: string;
+  /** 大概多少钱（按"钱和预算"里的钱；没写时没有） */
+  price?: number;
 }
 
 export interface HealthDayPlan {
@@ -482,12 +491,14 @@ function mealFrom(v: unknown): PlanMeal | null {
   const out = !cook && !bento;
   const prep = str(v.prep, 200);
   const backup = str(v.backup, 200);
+  const cost = priceFrom(v.cost ?? v.price);
   return {
     name,
     cook,
     ...(bento ? { bento } : {}),
     minutes: out ? 0 : intIn(v.minutes, 0, 240, 0),
     kcal,
+    ...(cost !== undefined ? { cost } : {}),
     ingredients: lines(v.ingredients, 20),
     steps: lines(v.steps, 15),
     note: str(v.note, 200),
@@ -526,7 +537,8 @@ export function parseShopping(v: unknown, max = 40): ShoppingItem[] {
       if (t) item = { name: t, amount: '', where: '', search: '', note: '' };
     } else if (isObj(x)) {
       const name = str(x.name ?? x.item, 60);
-      if (name) item = { name, amount: str(x.amount ?? x.qty ?? x.quantity, 40), where: str(x.where ?? x.store, 40), search: str(x.search ?? x.query, 80), note: str(x.note, 120) };
+      const price = priceFrom(x.price ?? x.cost);
+      if (name) item = { name, amount: str(x.amount ?? x.qty ?? x.quantity, 40), where: str(x.where ?? x.store, 40), search: str(x.search ?? x.query, 80), note: str(x.note, 120), ...(price !== undefined ? { price } : {}) };
     }
     if (!item) continue;
     const key = `${item.name}|${item.where}`.toLowerCase();
@@ -580,6 +592,18 @@ export function parseHealthDay(v: unknown): Omit<HealthDayPlan, 'personaId' | 'd
   if (!workout && !Object.keys(meals).length) return null;
   const prep = parsePrepTasks(v.prep);
   return { rest: v.rest === true || !workout, workout, meals, ...(prep.length ? { prep } : {}), tips: str(v.tips, 300) };
+}
+
+/** 今天的饭一共大概多少钱（写了 cost 的那几顿加起来；一顿都没写时为 null） */
+export function dayFoodCost(plan: Pick<HealthDayPlan, 'meals'>): number | null {
+  const costs = Object.values(plan.meals).map((m) => m?.cost).filter((c): c is number => typeof c === 'number');
+  return costs.length ? Math.round(costs.reduce((a, b) => a + b, 0) * 100) / 100 : null;
+}
+
+/** 这周要买的东西一共大概多少钱（写了 price 的那几样；一样都没写时为 null） */
+export function shoppingCost(items: ShoppingItem[]): number | null {
+  const prices = items.map((x) => x.price).filter((c): c is number => typeof c === 'number');
+  return prices.length ? Math.round(prices.reduce((a, b) => a + b, 0) * 100) / 100 : null;
 }
 
 /** "3 组 × 12 次" / "3 组 × 30 秒" / "1 分钟" */

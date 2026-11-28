@@ -332,7 +332,7 @@ export const useRhythmStore = defineStore('rhythm', () => {
     if (!c || !template) return null;
     const cfg = configOf(characterId);
     const lib = useLibraryStore();
-    return { character: { id: c.id, name: c.name, pronoun: c.pronoun, card: c.card }, userName: userName(characterId),
+    return { character: { id: c.id, name: c.name, pronoun: c.pronoun, card: c.card, ...(c.money?.enabled ? { money: c.money } : {}) }, userName: userName(characterId),
       timezone: useEnvironmentStore().settings.timezone, settings: cfg.settings, template,
       world: worldOf(characterId), people: cfg.people, preset: lib.withLorebooks(lib.presetForUse('rhythm', c), c) ?? null,
       promises: promiseLines(characterId) };

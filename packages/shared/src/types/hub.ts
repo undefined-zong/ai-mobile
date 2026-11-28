@@ -11,7 +11,8 @@ import type { RhythmDay, RhythmPerson, RhythmSettings, RhythmTemplate } from './
 
 /** Saved independently of proactive messaging, including characters without a chat. */
 export interface RhythmContext {
-  character: Pick<Character, 'id' | 'name' | 'pronoun' | 'card'>;
+  /** money：Ta的钱（开着时排三餐照Ta的生活水平；以前的上下文没有） */
+  character: Pick<Character, 'id' | 'name' | 'pronoun' | 'card'> & Partial<Pick<Character, 'money'>>;
   userName: string;
   timezone: string;
   settings: RhythmSettings;

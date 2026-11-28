@@ -25,6 +25,7 @@ import { useProactiveStore } from '@/stores/proactive';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useHubStore } from '@/stores/hub';
 import { useHealthStore } from '@/stores/health';
+import { usePiggyStore } from '@/stores/piggy';
 import { useServicesStore } from '@/stores/services';
 import { useSocialStore } from '@/stores/social';
 import { useWeatherStore } from '@/stores/weather';
@@ -49,6 +50,12 @@ const upcoming = computed(() => proactive.upcoming());
 const hub = useHubStore();
 const health = useHealthStore();
 /** 手表数据：从哪来 */
+const piggy = usePiggyStore();
+/** 共同存钱罐那一行：在攒几个 */
+const piggyValue = computed(() => {
+  const open = piggy.jars.filter((j) => !j.doneAt).length;
+  return open ? `在攒 ${open} 个` : '';
+});
 const watchValue = computed(() => ({ off: '没接', shortcut: '快捷指令', hae: 'Health Auto Export' })[health.watch.mode]);
 const rhythm = useRhythmStore();
 /** 节律那一行：几个每天变化、几个还没有小世界 */
@@ -189,6 +196,7 @@ const groups = computed((): { title: string; rows: Row[] }[] => [
       { icon: 'i-lucide-aperture', label: '社媒', value: socialValue.value, click: () => (socialOpen.value = true) },
       { icon: 'i-lucide-calendar-clock', label: '节律', value: rhythmValue.value, to: '/me/rhythm' },
       { icon: 'i-lucide-heart-pulse', label: '健康计划', value: me.value.health?.enabled ? '' : '健康系统没开', to: '/me/health' },
+      { icon: 'i-lucide-piggy-bank', label: '共同存钱罐', value: piggyValue.value, to: `/piggy/${encodeURIComponent(app.activeCharacterId)}` },
       { icon: 'i-lucide-watch', label: '手表数据', value: watchValue.value, to: '/me/workout-data' },
       { icon: 'i-lucide-calendar-check', label: '日程计划', value: me.value.planner?.enabled ? '' : '日程系统没开', to: '/me/planner' },
       { icon: weather.mine?.icon ?? 'i-lucide-cloud-sun', label: '环境与作息', value: envValue.value, to: '/me/environment' },

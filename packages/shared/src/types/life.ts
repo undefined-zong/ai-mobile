@@ -153,3 +153,53 @@ export interface HealthSettings {
   /** 每天几点自动排今天的计划（你所在的时区；连了云端时云端排，PWA 关着也排；默认在日程计划之前） */
   runAt: string;
 }
+
+/**
+ * 你的钱（人设的"钱和预算"，可以不开，设计文档 §9.18）：每月能花多少、其中吃饭多少。
+ * 「健康计划」排饭时照它挑价位、估每顿多少钱，不超支；开着"让Ta知道"时聊天里她也知道你这个月手头怎么样。
+ */
+export interface BudgetSettings {
+  enabled: boolean;
+  /** 用什么钱：符号（¥、$、€……）或单位（元、日元……） */
+  currency: string;
+  /** 每个月能花的钱（房租这类固定开支以外的；可以不填） */
+  monthly: number | null;
+  /** 其中吃饭的（每月；可以不填） */
+  food: number | null;
+  /** 补一句：手头紧、哪天发工资、想省钱攒旅行…… */
+  note: string;
+  /** 聊天里让Ta知道你的预算（Ta会按它挑约会的地方、劝你别乱花） */
+  inChat: boolean;
+}
+
+/** 共同存钱罐里的一笔：谁存的、多少（取出来是负数）、用的什么钱 */
+export interface PiggyEntry {
+  id: string;
+  who: 'user' | 'char';
+  amount: number;
+  /** 这笔用的什么钱（Ta是 AI、用 token 当钱时就是 token） */
+  unit: string;
+  note: string;
+  at: number;
+  /** Ta每月自动存的那一笔：哪个月（YYYY-MM），同一个月只存一次 */
+  month?: string;
+}
+
+/** 一个共同存钱罐：你和一个角色一起攒钱做一件事 */
+export interface PiggyJar {
+  id: string;
+  characterId: string;
+  /** 攒来做什么（"一起去海边""给猫买猫爬架"） */
+  name: string;
+  /** 目标（可以不填：就是一直攒） */
+  target: number | null;
+  /** 罐子用的什么钱：目标和进度按它算 */
+  unit: string;
+  /** Ta每月自动存多少（从Ta自己的钱里出，用Ta的钱算；0 = 不自动存） */
+  charMonthly: number;
+  entries: PiggyEntry[];
+  createdAt: number;
+  updatedAt: number;
+  /** 攒够了、用掉了（收起来） */
+  doneAt?: number;
+}

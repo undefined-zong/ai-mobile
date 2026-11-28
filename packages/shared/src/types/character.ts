@@ -1,6 +1,6 @@
 import type { Anniversary } from '../anniversary.ts';
 import type { HHMM, SyncMeta } from './common.ts';
-import type { HealthSettings, HouseworkSettings } from './life.ts';
+import type { BudgetSettings, HealthSettings, HouseworkSettings } from './life.ts';
 import type { PlannerSettings } from './planner.ts';
 import type { WeatherProviderChoice } from '../weather.ts';
 
@@ -123,6 +123,25 @@ export interface CharacterDiary {
   image?: boolean;
 }
 
+/** Ta手头宽不宽裕：决定Ta吃什么、去哪、买东西犹不犹豫 */
+export type MoneyLevel = 'poor' | 'tight' | 'ordinary' | 'comfortable' | 'rich';
+
+/**
+ * Ta的钱（设计文档 §9.18，没有 = 不提钱）：Ta用什么钱、手头宽不宽裕、每月进账多少、钱从哪来。
+ * 普通家庭的大学生用"元"，每月一点生活费，吃饭多去食堂和平价的店；以 AI 为设定的角色把 token 当钱（只是Ta世界里的设定，
+ * 和真实的 API 用量无关）。聊天、一起做事、主动消息里写进"家务和健康"那一块，排Ta今天的三餐（节律）时也带上。
+ */
+export interface CharacterMoney {
+  enabled: boolean;
+  /** Ta用的钱：元 / token / 自己写（金币、灵石……） */
+  unit: string;
+  level: MoneyLevel;
+  /** 每月进账：生活费、工资、额度（可以不填） */
+  monthly: number | null;
+  /** 一句话：钱从哪来、平时怎么花（"普通家庭，爸妈每月给 1800 生活费，周末做家教"） */
+  note: string;
+}
+
 export interface Character extends SyncMeta {
   live2d?: import('./live2d.ts').CharacterLive2D;
   name: string;
@@ -151,6 +170,8 @@ export interface Character extends SyncMeta {
   weather?: CharacterWeather;
   /** 主动写日记（没有 = 不写） */
   diary?: CharacterDiary;
+  /** Ta的钱（没有 = 不提钱） */
+  money?: CharacterMoney;
   /** 状态行，例如"在图书馆自习" */
   status: string;
   /**
@@ -172,6 +193,8 @@ export interface Persona extends SyncMeta {
   health?: HealthSettings;
   /** 日程系统（可以不开）：接上邮箱和日程软件的 MCP，每天到点云端排这周和今天的计划 */
   planner?: PlannerSettings;
+  /** 钱和预算（可以不开）：每月能花多少、吃饭多少；健康计划排饭照它挑价位 */
+  budget?: BudgetSettings;
   /** 生图（可以不填）：你入画时的长相、AI 画的立绘和它的 Vibe */
   image?: PersonaImage;
 }

@@ -1,4 +1,4 @@
-import { DEFAULT_HEALTH, DEFAULT_PLANNER, normalizeHealth, normalizeHousework, normalizePersonaImage, normalizePlanner, type Chat, type HealthSettings, type HouseworkSettings, type Persona, type PersonaImage, type PlannerSettings } from '@app/shared';
+import { DEFAULT_BUDGET, DEFAULT_HEALTH, DEFAULT_PLANNER, normalizeBudget, normalizeHealth, normalizeHousework, normalizePersonaImage, normalizePlanner, type BudgetSettings, type Chat, type HealthSettings, type HouseworkSettings, type Persona, type PersonaImage, type PlannerSettings } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { autoSave, getOne } from '@/db/idb';
@@ -22,6 +22,7 @@ function normalize(p: Persona): Persona {
   if (p.health) out.health = normalizeHealth(p.health);
   if (p.planner) out.planner = normalizePlanner(p.planner);
   if (p.image) out.image = normalizePersonaImage(p.image);
+  if (p.budget) out.budget = normalizeBudget(p.budget);
   return out;
 }
 
@@ -94,6 +95,12 @@ export const usePersonaStore = defineStore('personas', () => {
     return p.planner;
   }
 
+  /** 钱和预算（还没有时按默认值建一份关着的） */
+  function budget(p: Persona): BudgetSettings {
+    if (!p.budget) p.budget = clone(DEFAULT_BUDGET);
+    return p.budget;
+  }
+
   /** 生图设置（还没有时建一份空的） */
   function image(p: Persona): PersonaImage {
     if (!p.image) p.image = normalizePersonaImage(null);
@@ -103,5 +110,5 @@ export const usePersonaStore = defineStore('personas', () => {
   /** 马上写进本机（跳去 OAuth 授权页之前用：页面要离开了，等不到自动保存） */
   const flush = () => saver.flush();
 
-  return { list, hydrate, defaultPersona, byId, forChat, touch, setDefault, add, remove, housework, health, planner, image, flush };
+  return { list, hydrate, defaultPersona, byId, forChat, touch, setDefault, add, remove, housework, health, planner, budget, image, flush };
 });

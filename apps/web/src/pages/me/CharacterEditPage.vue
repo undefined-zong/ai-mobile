@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { previewImages } from '@/services/imageViewer';
-import { availableExpressions, DIARY_TIME_LABEL, diaryEnabled, diaryImageOn, expressionLabel, hasPortraits, imageAppearance, isFandom, WEATHER_PROVIDER_LABEL, type WeatherProviderChoice } from '@app/shared';
+import { availableExpressions, DIARY_TIME_LABEL, diaryEnabled, diaryImageOn, expressionLabel, hasPortraits, imageAppearance, isFandom, isTokenMoney, MONEY_LEVELS, moneyText, WEATHER_PROVIDER_LABEL, type WeatherProviderChoice } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -11,6 +11,7 @@ import ImagePick from '@/components/common/ImagePick.vue';
 import Segmented from '@/components/common/Segmented.vue';
 import PresetPicker from '@/components/settings/PresetPicker.vue';
 import Live2DSettings from '@/components/settings/Live2DSettings.vue';
+import CharacterMoneySettings from '@/components/settings/CharacterMoneySettings.vue';
 import LooksWriter from '@/components/settings/portraits/LooksWriter.vue';
 import PortraitSettings from '@/components/settings/portraits/PortraitSettings.vue';
 import WorldBackgrounds from '@/components/settings/WorldBackgrounds.vue';
@@ -86,6 +87,12 @@ const spriteLine = computed(() => {
   return `${set.portraits.length} 张 · ${availableExpressions(set).length} 种表情${set.portraits.some((p) => p.gen) ? ' · 有 AI 画的' : ''}`;
 });
 const imageLive = computed(() => ai.status('image').live);
+/** "基本"里钱那一行 */
+const moneyLine = computed(() => {
+  const m = character.value.money;
+  if (!m?.enabled) return '没设';
+  return [isTokenMoney(m) ? 'token' : m.unit, MONEY_LEVELS[m.level].label, m.monthly ? `每月 ${moneyText(m.monthly, m.unit)}` : ''].filter(Boolean).join(' · ');
+});
 /** 今天穿的那套（节律）：试画时也穿它 */
 const todayOutfit = computed(() => rhythm.outfitFor(character.value.id, null));
 
@@ -150,7 +157,7 @@ onMounted(() => {
   if (route.hash === '#weather') setTimeout(() => document.getElementById('ce-weather')?.scrollIntoView({ block: 'center' }), 300);
 });
 
-const TABS = ['basic', 'persona', 'greeting', 'example', 'lore', 'preset', 'sprite', 'bg', 'live2d', 'voice', 'proactive', 'look'] as const;
+const TABS = ['basic', 'persona', 'greeting', 'example', 'lore', 'preset', 'sprite', 'bg', 'live2d', 'voice', 'proactive', 'money', 'look'] as const;
 const tab = ref<string>(TABS.includes(route.query.tab as (typeof TABS)[number]) ? (route.query.tab as string) : 'basic');
 const ACCENTS = ['#f5b8a6', '#f39cc0', '#b7a6f5', '#8ec5e8', '#7fd1b1', '#f2c66d'];
 const PERSONALITY = { clingy: '粘人', balanced: '适中', independent: '独立' } as const;
@@ -243,6 +250,14 @@ const PERSONALITY = { clingy: '粘人', balanced: '适中', independent: '独立
               </span>
               <span class="i-lucide-chevron-right text-ink-3" />
             </RouterLink>
+            <button type="button" class="link-row press w-full text-left" data-testid="to-money" @click="tab = 'money'">
+              <span class="i-lucide-coins text-accent-ink" />
+              <span class="flex-1 min-w-0">
+                <span class="block text-[14px]">钱：{{ moneyLine }}</span>
+                <span class="block text-[12px] text-ink-3 truncate">{{ character.pronoun }}的生活水平：用什么钱、手头宽不宽裕、每月进账多少（AI 可以用 token 当钱）</span>
+              </span>
+              <span class="i-lucide-chevron-right text-ink-3" />
+            </button>
             <button v-if="rhythm.hasWorld(character.id)" type="button" class="link-row press w-full text-left" data-testid="to-bg" @click="tab = 'bg'">
               <span class="i-lucide-image text-accent-ink" />
               <span class="flex-1 min-w-0">
@@ -360,6 +375,9 @@ const PERSONALITY = { clingy: '粘人', balanced: '适中', independent: '独立
             </van-cell>
             <van-cell title="看日记" is-link :to="`/memories?char=${encodeURIComponent(character.id)}&tab=diary`" />
           </van-cell-group>
+        </van-tab>
+        <van-tab title="钱" name="money">
+          <CharacterMoneySettings v-if="tab === 'money'" :key="character.id" :character="character" />
         </van-tab>
         <van-tab title="生图" name="look">
           <div class="px-4">

@@ -312,8 +312,8 @@ export const useHubStore = defineStore('hub', () => {
   }
 
   /** 家务和健康：上传实际情况，时间按半小时取整，免得每分钟都要重新上传。 */
-  function homeSnapshot(persona: ReturnType<typeof personaOf>): { home?: string } {
-    const b = homeBlock(persona, { stepMin: 30 });
+  function homeSnapshot(persona: ReturnType<typeof personaOf>, character: Character): { home?: string } {
+    const b = homeBlock(persona, { stepMin: 30, character });
     return b ? { home: b.content } : {};
   }
 
@@ -342,9 +342,9 @@ export const useHubStore = defineStore('hub', () => {
           summary: blocks.summary.content,
           memory: blocks.memory.content,
           // 家务和健康：上传那一刻的（写着"截至几点"）；没开这两套系统时没有
-          ...homeSnapshot(personaOf(chat)),
+          ...homeSnapshot(personaOf(chat), character),
         },
-        flags: lifeFlags(personaOf(chat)),
+        flags: lifeFlags(personaOf(chat), character),
         environment: useEnvironmentStore().settings, rules: DEFAULT_PROACTIVE_RULES,
         // 正陪着你学习、哄睡、休息时不来打扰
         busyUntil: ['study', 'sleep', 'rest'].includes(chat.currentScene ?? '') ? chat.lastMessageAt + 4 * 3_600_000 : 0,
