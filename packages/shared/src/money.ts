@@ -1,5 +1,5 @@
 import { characterPronoun } from './pronouns.ts';
-import type { CharacterMoney, MoneyLevel } from './types/character.ts';
+import type { CharacterMoney, MoneyLevel, MoneySpend } from './types/character.ts';
 import type { BudgetSettings, PiggyEntry, PiggyJar } from './types/life.ts';
 
 /**
@@ -155,18 +155,124 @@ export function isTokenMoney(m: Pick<CharacterMoney, 'unit'> | undefined): boole
 
 /** 几个常见的设定，点一下就填上（之后都能改） */
 export const MONEY_PRESETS: { id: string; label: string; money: Omit<CharacterMoney, 'enabled'> }[] = [
-  { id: 'student', label: '普通家庭的大学生', money: { unit: '元', level: 'tight', monthly: 1800, note: '普通家庭，爸妈每个月给生活费，偶尔做做兼职；吃饭多在食堂和学校附近的平价小店' } },
-  { id: 'worker', label: '刚工作的上班族', money: { unit: '元', level: 'ordinary', monthly: 6000, note: '刚工作没几年，工资交完房租还剩一些；工作日吃公司附近的快餐，周末偶尔下馆子' } },
-  { id: 'rich', label: '家境优渥', money: { unit: '元', level: 'rich', monthly: 30000, note: '家里条件很好，零花钱很多；习惯去好的餐厅，但对喜欢的人不拿钱说事' } },
-  { id: 'ai', label: 'AI（token 当钱）', money: { unit: 'token', level: 'ordinary', monthly: 1000000, note: 'Ta是 AI，没有实体的钱，token 就是Ta的钱：说话、想事情、学新东西都要花 token，每个月有一份额度，省下来的可以攒着' } },
+  {
+    id: 'student',
+    label: '普通家庭的大学生',
+    money: {
+      unit: '元', level: 'tight', monthly: 1800, note: '普通家庭，爸妈每个月给生活费，偶尔做做兼职；吃饭多在食堂和学校附近的平价小店',
+      spending: [
+        { name: '伙食', amount: 1000, note: '食堂一天三十多块，偶尔和室友出去吃一顿' },
+        { name: '日用和话费', amount: 200, note: '洗护用品、话费' },
+        { name: '学习', amount: 150, note: '买书、打印资料' },
+        { name: '零食饮料', amount: 150, note: '奶茶一周最多两杯' },
+        { name: '衣服和小玩意', amount: 150, note: '换季买一两件，看到喜欢的会犹豫很久' },
+        { name: '存起来', amount: 150, note: '' },
+      ],
+    },
+  },
+  {
+    id: 'worker',
+    label: '刚工作的上班族',
+    money: {
+      unit: '元', level: 'ordinary', monthly: 6000, note: '刚工作没几年，工资交完房租还剩一些；工作日吃公司附近的快餐，周末偶尔下馆子',
+      spending: [
+        { name: '房租', amount: 2000, note: '和人合租一间' },
+        { name: '吃饭', amount: 1600, note: '工作日快餐，周末偶尔下馆子' },
+        { name: '交通和话费', amount: 400, note: '地铁通勤' },
+        { name: '娱乐和爱好', amount: 600, note: '电影、游戏、和朋友聚会' },
+        { name: '衣服日用', amount: 400, note: '' },
+        { name: '存起来', amount: 1000, note: '' },
+      ],
+    },
+  },
+  {
+    id: 'rich',
+    label: '家境优渥',
+    money: {
+      unit: '元', level: 'rich', monthly: 30000, note: '家里条件很好，零花钱很多；习惯去好的餐厅，但对喜欢的人不拿钱说事',
+      spending: [
+        { name: '吃饭', amount: 8000, note: '常去好的餐厅' },
+        { name: '衣服和化妆品', amount: 8000, note: '' },
+        { name: '爱好', amount: 6000, note: '' },
+        { name: '出行', amount: 3000, note: '打车、偶尔短途旅行' },
+        { name: '请客送礼', amount: 3000, note: '' },
+        { name: '存起来', amount: 2000, note: '' },
+      ],
+    },
+  },
+  {
+    id: 'ai',
+    label: 'AI（token 当钱）',
+    money: {
+      unit: 'token', level: 'ordinary', monthly: 1000000, note: 'Ta是 AI，没有实体的钱，token 就是Ta的钱：说话、想事情、学新东西都要花 token，每个月有一份额度，省下来的可以攒着',
+      spending: [
+        { name: '和你说话', amount: 400000, note: '最舍得花的一项' },
+        { name: '深度思考', amount: 200000, note: '遇到难题时多想一会儿' },
+        { name: '学新东西', amount: 150000, note: '看书、查资料' },
+        { name: '整理记忆', amount: 100000, note: '把和你的事记好' },
+        { name: '留着备用', amount: 150000, note: '' },
+      ],
+    },
+  },
 ];
 
 export const DEFAULT_CHARACTER_MONEY: CharacterMoney = { enabled: false, unit: '元', level: 'ordinary', monthly: null, note: '' };
 
 export function normalizeCharacterMoney(raw: unknown): CharacterMoney {
-  if (!isObj(raw)) return { ...DEFAULT_CHARACTER_MONEY };
-  const level = typeof raw.level === 'string' && raw.level in MONEY_LEVELS ? (raw.level as MoneyLevel) : 'ordinary';
-  return { enabled: raw.enabled === true, unit: str(raw.unit, 12) || '元', level, monthly: amountOrNull(raw.monthly), note: str(raw.note, 300) };
+  if (!isObj(raw)) return { ...DEFAULT_CHARACTER_MONEY, spending: [] };
+  const level = levelFrom(raw.level) ?? 'ordinary';
+  const by = isObj(raw.writtenBy) && typeof raw.writtenBy.model === 'string' && typeof raw.writtenBy.at === 'number' ? { model: raw.writtenBy.model, at: raw.writtenBy.at } : null;
+  return {
+    enabled: raw.enabled === true,
+    unit: str(raw.unit, 12) || '元',
+    level,
+    monthly: amountOrNull(raw.monthly),
+    note: str(raw.note, 300),
+    spending: spendingFrom(raw.spending),
+    ...(by ? { writtenBy: by } : {}),
+  };
+}
+
+const LEVEL_WORDS: Record<string, MoneyLevel> = {
+  poor: 'poor', tight: 'tight', ordinary: 'ordinary', comfortable: 'comfortable', rich: 'rich',
+  拮据: 'poor', 贫穷: 'poor', 穷: 'poor', 手头紧: 'tight', 紧巴巴: 'tight', 普通: 'ordinary', 一般: 'ordinary', 中等: 'ordinary',
+  宽裕: 'comfortable', 小康: 'comfortable', 富裕: 'rich', 很有钱: 'rich', 有钱: 'rich',
+};
+/** 生活水平：英文的档位名、中文的说法都认 */
+function levelFrom(v: unknown): MoneyLevel | null {
+  return typeof v === 'string' ? LEVEL_WORDS[v.trim().toLowerCase()] ?? LEVEL_WORDS[v.trim()] ?? null : null;
+}
+
+/** 开销计划：最多 12 项，同名的留第一个；金额不像样的记成 null（不填） */
+export function spendingFrom(v: unknown): MoneySpend[] {
+  const out: MoneySpend[] = [];
+  const seen = new Set<string>();
+  for (const x of Array.isArray(v) ? v : []) {
+    const item: MoneySpend | null = typeof x === 'string' && x.trim()
+      ? { name: x.trim().slice(0, 20), amount: null, note: '' }
+      : isObj(x) && str(x.name ?? x.item, 20)
+        ? { name: str(x.name ?? x.item, 20), amount: amountOrNull(x.amount ?? x.cost), note: str(x.note, 80) }
+        : null;
+    if (!item || seen.has(item.name)) continue;
+    seen.add(item.name);
+    out.push(item);
+    if (out.length >= 12) break;
+  }
+  return out;
+}
+
+/** 开销计划加起来多少（填了金额的那几项） */
+export function spendingTotal(list: MoneySpend[] | undefined): number {
+  return Math.round((list ?? []).reduce((a, x) => a + (x.amount ?? 0), 0) * 100) / 100;
+}
+
+/** 「节律」写回来的Ta的钱（写Ta的钱 build-money）；不像样时返回 null */
+export function parseMoneySpec(v: unknown): Omit<CharacterMoney, 'enabled' | 'writtenBy'> | null {
+  if (!isObj(v)) return null;
+  const level = levelFrom(v.level);
+  const spending = spendingFrom(v.spending);
+  if (!level && !spending.length) return null;
+  return { unit: str(v.unit, 12) || '元', level: level ?? 'ordinary', monthly: amountOrNull(v.monthly ?? v.income), note: str(v.note, 300), spending };
 }
 
 /**
@@ -183,6 +289,8 @@ export function characterMoneyText(c: { name: string; pronoun?: string; money?: 
     `平时：${token ? lv.token : lv.desc}。`,
   ];
   if (m.note) lines.push(`补充：${m.note}`);
+  const plan = (m.spending ?? []).filter((x) => x.name);
+  if (plan.length) lines.push(`每个月的钱花在哪：${plan.map((x) => `${x.name}${x.amount ? ` ${moneyText(x.amount, m.unit)}` : ''}${x.note ? `（${x.note}）` : ''}`).join('；')}`);
   return lines.join('\n');
 }
 

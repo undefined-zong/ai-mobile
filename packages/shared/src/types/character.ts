@@ -140,6 +140,17 @@ export interface CharacterMoney {
   monthly: number | null;
   /** 一句话：钱从哪来、平时怎么花（"普通家庭，爸妈每月给 1800 生活费，周末做家教"） */
   note: string;
+  /** 每个月的开销计划：钱都花在哪（伙食、房租、交通、爱好、存起来……；AI 的 token 花在说话、思考、学习……） */
+  spending?: MoneySpend[];
+  /** 「节律」按角色卡写的（用的模型、什么时候写的）；自己填的没有 */
+  writtenBy?: { model: string; at: number };
+}
+
+/** 开销计划里的一项：花在哪、每月大概多少、一句话 */
+export interface MoneySpend {
+  name: string;
+  amount: number | null;
+  note: string;
 }
 
 export interface Character extends SyncMeta {

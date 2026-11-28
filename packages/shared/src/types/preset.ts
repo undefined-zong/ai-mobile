@@ -417,13 +417,15 @@ export type ParallelTask = keyof typeof PARALLEL_TASKS;
  * - plan-day 排今天：每天一次；
  * - outfit-pick / outfit-new：排今天时穿着从衣柜里挑，还是每天新编（和 plan-day 一起发）；
  * - draw-town 画小镇：只按世界观重画像素小镇的样子（蓝图见 town.ts），地点和作息不动；
- * - refine-world 优化小世界：已有的地点、布局、作息都不动，只给地点补上还没写的能一起做的事（新加的场景也能放进老世界）。
+ * - refine-world 优化小世界：已有的地点、布局、作息都不动，只给地点补上还没写的能一起做的事（新加的场景也能放进老世界）；
+ * - build-money 写Ta的钱：按角色卡和世界书写Ta用什么钱、生活水平、每月进账、每个月的开销计划（钱都花在哪）。
  */
 export const RHYTHM_TASKS = {
   'build-world': '建世界',
   'plan-day': '排今天',
   'draw-town': '画小镇',
   'refine-world': '优化小世界',
+  'build-money': '写Ta的钱',
   'outfit-pick': '穿着从衣柜挑',
   'outfit-new': '穿着每天新编',
 } as const;

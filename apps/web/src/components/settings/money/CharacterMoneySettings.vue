@@ -2,12 +2,15 @@
 import { characterMoneyText, characterPronoun, isTokenMoney, MONEY_LEVEL_KEYS, MONEY_LEVELS, MONEY_PRESETS, moneyText, normalizeCharacterMoney, unitLabel, type Character, type CharacterMoney, type MoneyLevel } from '@app/shared';
 import { computed } from 'vue';
 import { usePiggyStore } from '@/stores/piggy';
+import MoneyWriter from './MoneyWriter.vue';
+import SpendingList from './SpendingList.vue';
 
 /**
  * 角色设置 → 钱（设计文档 §9.18）：Ta用什么钱、手头宽不宽裕、每月进账多少、钱从哪来。
  * 体现不同角色的生活水平：普通家庭的女大学生多去食堂和平价的店；家里有钱的去好的餐厅；以 AI 为设定的角色用 token 当钱
  * （只是Ta世界里的设定，和真实的 API 用量无关）。
  * 开着时写进聊天的"家务和健康"那一块（按对话预设"钱：你怎么反应"来）、排Ta今天的三餐（节律）时也带上；共同存钱罐里Ta存的用这个钱算。
+ * 可以自己填、点常见的设定，也可以让 AI 按角色卡和世界书写（MoneyWriter，同"建世界"）；每个月的开销计划（钱都花在哪）能逐项改。
  */
 const props = defineProps<{ character: Character }>();
 const piggy = usePiggyStore();
@@ -28,9 +31,19 @@ function set<K extends keyof CharacterMoney>(k: K, v: CharacterMoney[K]) {
 function applyPreset(id: string) {
   const p = MONEY_PRESETS.find((x) => x.id === id);
   if (!p) return;
-  Object.assign(m.value, p.money, { enabled: true });
+  // 拷一份：开销计划是数组，不能和预设共用
+  Object.assign(m.value, JSON.parse(JSON.stringify(p.money)) as typeof p.money, { enabled: true });
+  delete m.value.writtenBy;
   touch();
 }
+/** 开销计划（以前存的没有） */
+const spending = computed({
+  get: () => (m.value.spending ??= []),
+  set: (v) => {
+    m.value.spending = v;
+    touch();
+  },
+});
 const monthly = computed({
   get: () => m.value.monthly ?? '',
   set: (v: string | number) => {
@@ -58,6 +71,8 @@ const jars = computed(() => piggy.jarsOf(props.character.id).filter((j) => !j.do
       </div>
       <van-switch :model-value="m.enabled" size="22px" aria-label="打开钱" data-testid="money-switch" @update:model-value="set('enabled', $event)" />
     </div>
+
+    <MoneyWriter :character="character" />
 
     <div class="field-label">常见的设定（点一下填上，之后都能改）</div>
     <div class="flex flex-wrap gap-1.5">
@@ -87,6 +102,10 @@ const jars = computed(() => piggy.jarsOf(props.character.id).filter((j) => !j.do
       </div>
       <label class="field-label" for="cm-note">钱从哪来、平时怎么花（可以不填）</label>
       <textarea id="cm-note" :value="m.note" class="textarea !min-h-[70px]" maxlength="300" placeholder="例如：普通家庭，爸妈每个月给 1800 生活费，周末做家教；舍不得打车" @change="set('note', ($event.target as HTMLTextAreaElement).value.trim())" />
+
+      <div class="field-label">每个月的钱花在哪（{{ pron }}的开销计划，可以不填）</div>
+      <SpendingList v-model="spending" :unit="m.unit" :monthly="m.monthly" :token="token" @change="touch" />
+      <p v-if="m.writtenBy" class="text-[12px] text-ink-3 mt-1.5 mb-0">{{ m.writtenBy.model }} 按角色卡写的，之后你改过的都算数</p>
 
       <div class="preview mt-3">
         <div class="text-[12px] text-ink-3 mb-1">发给模型的样子</div>

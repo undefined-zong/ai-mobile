@@ -1,6 +1,10 @@
 import { buildRhythmMessages, errorReport, errorText, samplerRequest, planDayInput, refineWorldFills, rhythmTypes, type RhythmFill } from '@app/ai';
 import {
   applyRefinement,
+  characterMoneyText,
+  characterPronoun,
+  parseMoneySpec,
+  type CharacterMoney,
   dayFromTemplate,
   DEFAULT_RHYTHM_SETTINGS,
   getLocation,
@@ -109,7 +113,7 @@ export const useRhythmStore = defineStore('rhythm', () => {
   /** 已经拷过初始世界的演示角色：只拷一次，之后删了、重建了都按你的来 */
   const seededWorlds = reactive<string[]>([]);
   /** 正在排 / 正在建 / 正在画小镇 / 正在优化小世界的角色 */
-  const busy = reactive<Record<string, 'plan' | 'build' | 'town' | 'refine' | undefined>>({});
+  const busy = reactive<Record<string, 'plan' | 'build' | 'town' | 'refine' | 'money' | undefined>>({});
   /** 最近一次排今天失败的原因（只在内存里）；节律页显示 */
   const errors = reactive<Record<string, { at: number; reason: string; detail?: string } | undefined>>({});
   /** 今天是哪个节律日（每分钟更新） */
@@ -363,7 +367,7 @@ export const useRhythmStore = defineStore('rhythm', () => {
   /** 调「节律」：按节律预设拼提示词，读回 JSON */
   async function callRhythm<T>(
     characterId: string,
-    task: 'build-world' | 'plan-day' | 'draw-town' | 'refine-world',
+    task: 'build-world' | 'plan-day' | 'draw-town' | 'refine-world' | 'build-money',
     fills: Partial<Record<RhythmFill, string>>,
     parse: (v: unknown) => T | null,
     outfitMode?: 'pick' | 'new' | null,
@@ -512,6 +516,41 @@ export const useRhythmStore = defineStore('rhythm', () => {
       );
       if (!r.ok) return r;
       return { ok: true, value: { refinements: r.value.value, model: r.value.model } };
+    } finally {
+      delete busy[characterId];
+    }
+  }
+
+  /**
+   * 写Ta的钱（§9.18）：让「节律」按角色卡、世界书（有小世界时也看）写Ta用什么钱、生活水平、每月进账、每个月的钱花在哪；
+   * 现在已经有的当参考。先返回给你看，"就用这个"才存（存在角色上，见 CharacterMoneySettings）
+   */
+  async function buildMoney(characterId: string): Promise<RhythmResult<{ money: Omit<CharacterMoney, 'enabled' | 'writtenBy'>; model: string }>> {
+    const c = useCharacterStore().byId(characterId);
+    if (!c) return { ok: false, reason: '找不到这个角色' };
+    if (busy[characterId]) return { ok: false, reason: '正在忙' };
+    const preset = useLibraryStore().presetForUse('rhythm', c);
+    const types = new Set(rhythmTypes({ task: 'build-money' }));
+    if (preset && !preset.blocks.some((b) => b.enabled && b.triggers?.length && triggerMatches(b.triggers, types))) {
+      return { ok: false, reason: `节律预设「${preset.name}」里没有"写Ta的钱"的块：去"我的 → 预设 → 节律"恢复自带的，或者加一块、触发条件选"写Ta的钱"` };
+    }
+    const user = userName(characterId);
+    const now = characterMoneyText(c);
+    busy[characterId] = 'money';
+    try {
+      const r = await callRhythm(
+        characterId,
+        'build-money',
+        {
+          rhythmCharacter: characterLines(c, user),
+          rhythmSource: sourceLines(c, user),
+          ...(hasWorld(characterId) ? { rhythmWorld: worldLines(worldOf(characterId), configOf(characterId).people) } : {}),
+          rhythmAsk: `这次要写的：${c.name}的钱和每个月的开销计划。${now ? `\n${c.name}现在的钱（可以参考，改得更像${characterPronoun(c)}）：\n${now}` : ''}`,
+        },
+        parseMoneySpec,
+      );
+      if (!r.ok) return r;
+      return { ok: true, value: { money: r.value.value, model: r.value.model } };
     } finally {
       delete busy[characterId];
     }
@@ -670,5 +709,6 @@ export const useRhythmStore = defineStore('rhythm', () => {
     towns,
     townOf,
     drawTown,
+    buildMoney,
   };
 });

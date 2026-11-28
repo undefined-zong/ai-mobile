@@ -11,7 +11,7 @@ import ImagePick from '@/components/common/ImagePick.vue';
 import Segmented from '@/components/common/Segmented.vue';
 import PresetPicker from '@/components/settings/PresetPicker.vue';
 import Live2DSettings from '@/components/settings/Live2DSettings.vue';
-import CharacterMoneySettings from '@/components/settings/CharacterMoneySettings.vue';
+import CharacterMoneySettings from '@/components/settings/money/CharacterMoneySettings.vue';
 import LooksWriter from '@/components/settings/portraits/LooksWriter.vue';
 import PortraitSettings from '@/components/settings/portraits/PortraitSettings.vue';
 import WorldBackgrounds from '@/components/settings/WorldBackgrounds.vue';

@@ -192,7 +192,7 @@ function entriesOf(j: PiggyJar) {
             <template v-if="herMoney">
               {{ character.name }}用{{ isTokenMoney(herMoney) ? ' token 当钱' : unitLabel(herMoney.unit) }}{{ herMoney.monthly ? `，每月进账约 ${moneyText(herMoney.monthly, herMoney.unit)}` : '' }}；{{ pron }}存多少照{{ pron }}自己的钱来
             </template>
-            <template v-else>还没给{{ character.name }}设"钱"：设了以后{{ pron }}存多少、怎么花更像{{ pron }}（普通学生、上班族、用 token 当钱的 AI……）</template>
+            <template v-else>还没给{{ character.name }}设"钱"：可以让 AI 按角色卡写（钱从哪来、每个月花在哪），设了以后{{ pron }}存多少、怎么花更像{{ pron }}</template>
           </span>
           <span class="i-lucide-chevron-right text-ink-3 shrink-0" />
         </RouterLink>
