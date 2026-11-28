@@ -8,7 +8,6 @@ import MealCard from '@/components/health/MealCard.vue';
 import MicLinkBar from '@/components/scene/MicLinkBar.vue';
 import PlaylistMusic from '@/components/scene/PlaylistMusic.vue';
 import SceneShell from '@/components/scene/SceneShell.vue';
-import StudyBubble from '@/components/scene/study/StudyBubble.vue';
 import { useMicLink } from '@/composables/useMicLink';
 import { services } from '@/services';
 import { choreMusic } from '@/services/musicPlayer';
@@ -28,7 +27,7 @@ import { clock, hhmm } from '@/utils/time';
  * 共同的家（设计文档 §9.12）：你和她的家。开了家务系统时，按你人设里的家务排今天要做的：
  * 一次只摆出"下一件"（过了时间的 → 该做了的 → 拖着的 → 还没到时候的），其余收成一排"接下来"，点一下换上来；她先开口说的也是这一件。
  * - 点"开始"开始做：计时，可以放歌（挑歌单）、边做边和她聊（打字，或者连麦说话）；做饭时能看今天计划里的菜谱；
- *   聊天同其他场景的气泡：她的话只在上面那个气泡里，你刚说的一句在输入框上面右边冒一会儿，不另列聊天记录；
+ *   聊天同其他场景的气泡：她的话只在上面那个气泡里，你刚说的一句浮在面板上沿右边冒一会儿（SceneShell 的 mine），面板里不放对话；
  * - 做完打勾（开始以后点"做完了"，或者直接点卡片右上角的圈）：她具体地夸你（「陪伴 · 快速」按"共同的家"功能预设的"做完了"一块）；
  * - "晚点做"是拖一次：她按这件家务"没做时她会怎样"来反应（嫌弃、不肯出门、有点失落……）；拖几次她都记着；
  * - 做完、拖延都发一张家务卡片进聊天（总结时会记成你的习惯），离开时那一段记"做完了几件家务"。
@@ -399,7 +398,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SceneShell scene-id="home" backdrop="living" :line="shownLine" :typing="!!stream && !streamingText" :layout="figureLayout">
+  <SceneShell scene-id="home" backdrop="living" :line="shownLine" :mine="enabled && doing ? shownMine : ''" :typing="!!stream && !streamingText" :layout="figureLayout">
     <template #actions>
       <RouterLink :to="settingsLink" class="pill-btn" aria-label="家务设置"><span class="i-lucide-settings-2" /></RouterLink>
     </template>
@@ -443,11 +442,8 @@ onBeforeUnmount(() => {
 
       <div class="mt-3"><Segmented v-model="tab" :options="doingTabs" /></div>
 
-      <!-- 聊天 / 连麦：她的话在上面的气泡里，这里只有你刚说的一句和输入框（同出逃、一起吃饭） -->
+      <!-- 聊天 / 连麦：她的话、你刚说的都是浮在场景上的气泡，面板里只有输入框（同出逃、一起吃饭） -->
       <div v-if="tab === 'talk'" class="mt-2.5" data-testid="chore-talk">
-        <div v-if="shownMine" class="mine">
-          <StudyBubble side="me" :text="shownMine" label="你刚说的" />
-        </div>
         <MicLinkBar v-if="link.state.on" class="mt-2" :link="link" :pronoun="her.pronoun" data-testid="chore-link" />
         <form class="talk-row" @submit.prevent="sendText">
           <button
@@ -894,14 +890,6 @@ onBeforeUnmount(() => {
   padding: 12px;
   border-radius: 18px;
   background: var(--panel);
-}
-.mine {
-  display: flex;
-  justify-content: flex-end;
-  padding-left: 18%;
-}
-.mine :deep(.bubble.me) {
-  max-height: 4.8em;
 }
 .talk-row {
   display: flex;

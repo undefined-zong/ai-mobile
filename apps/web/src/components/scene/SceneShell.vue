@@ -2,7 +2,7 @@
 import { previewImages } from '@/services/imageViewer';
 import { getLocation, getScene, hasMath, type BackgroundPlace, type PokeHotspot, type TimeOfDay } from '@app/shared';
 import { showToast } from 'vant';
-import { computed, inject, nextTick, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import Avatar from '@/components/common/Avatar.vue';
 import RichText from '@/components/common/RichText.vue';
 import StageView from '@/components/stage/StageView.vue';
@@ -24,6 +24,7 @@ import { useRhythmStore } from '@/stores/rhythm';
  * back：左上角返回做什么（一起游戏打开了一个游戏时回游戏列表）；不给时返回上一页。
  * hideMode：右上角不放"连线 / 坐在她旁边"（健身里点了看不出变化，那里用连麦）。
  * capLine：她的那句话最多长到面板最高时的上沿，再长就在气泡里滚动，不盖住面板上的按钮（真心话大冒险）。
+ * mine：你刚说的那句，浮在面板上沿的右边（同陪伴学习、心跳的"你刚说的"）；面板长高、变矮时跟着走。
  * #backdrop 插槽：换掉素材库的背景（出逃的视频、会动的插画），立绘照样站在上面。
  */
 const props = withDefaults(
@@ -39,6 +40,8 @@ const props = withDefaults(
     outfit?: string;
     pose?: string;
     line?: string;
+    /** 你刚说的那句：浮在面板上沿右边的气泡 */
+    mine?: string;
     typing?: boolean;
     hideFigure?: boolean;
     /** 面板占满顶栏以下（一起看书翻开书时）：她的那句话放进面板顶上，不压在书页上 */
@@ -105,6 +108,18 @@ const figureHidden = computed(() => props.hideFigure || !!props.art);
 function openArt() {
   if (props.art) previewImages([props.art.url]);
 }
+/** 面板多高：你那边的气泡停在它上沿 */
+const panelEl = ref<HTMLElement | null>(null);
+const panelH = ref(0);
+const panelObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(([e]) => (panelH.value = (e?.target as HTMLElement | undefined)?.offsetHeight ?? 0));
+watch(panelEl, (el, old) => {
+  if (old) panelObserver?.unobserve(old);
+  if (el) {
+    panelH.value = el.offsetHeight;
+    panelObserver?.observe(el);
+  }
+});
+onBeforeUnmount(() => panelObserver?.disconnect());
 /** 限了高的气泡：原本就停在最底下时，流式长出来的字跟着往下滚；往上翻着看的时候不打扰 */
 const sayEl = ref<HTMLElement | null>(null);
 watch(
@@ -167,8 +182,11 @@ watch(
           <span v-if="typing" class="inline-flex gap-1 text-accent-ink" role="status" :aria-label="`${character.name}正在回复`"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
         </div>
       </div>
+      <div v-if="!bare && !fill && mine" class="mine" :style="{ bottom: `${panelH + 10}px` }">
+        <div class="say me" aria-label="你刚说的">{{ mine }}</div>
+      </div>
       <slot name="overlay" />
-      <section v-if="!bare" class="panel" :class="{ fill }">
+      <section v-if="!bare" ref="panelEl" class="panel" :class="{ fill }">
         <div v-if="fill && (line || typing)" class="companion in-panel" :aria-busy="typing">
           <Avatar :character="character" :size="26" live />
           <div class="say">
@@ -306,6 +324,23 @@ watch(
   font-size: 14.5px;
   line-height: 1.55;
   box-shadow: var(--shadow-sm);
+}
+/* 你刚说的：面板上沿右边，右下角是尖的 */
+.mine {
+  position: absolute;
+  z-index: 9;
+  left: 22%;
+  right: 12px;
+  display: flex;
+  justify-content: flex-end;
+  animation: rise 0.3s var(--ease) both;
+}
+.say.me {
+  max-width: 100%;
+  max-height: 4.8em;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 16px 16px 6px 16px;
 }
 /* 上下都定住，气泡最多和这一格一样高；这一格本身不挡点击，只有气泡能点、能滚 */
 .companion.capped {
