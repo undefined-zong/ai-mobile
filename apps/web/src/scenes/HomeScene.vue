@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CHORE_KINDS, CHORE_WHEN, effectLine, type ChoreItem, type MealKey, type PlanMeal } from '@app/shared';
+import { CHORE_KINDS, CHORE_WHEN, choreNamed, effectLine, type ChoreItem, type MealKey, type PlanMeal } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -83,10 +83,7 @@ function pick(it: ChoreItem) {
   picked.value = it.key;
   services.native.vibrate(8);
 }
-/** 她在聊天里点名的那件（邀请卡带过来的 ?chore=，是她写的家务名）：先认名字、再认"刷牙 · 早上"这样的全称，最后互相包含也算 */
-function choreNamed(list: ChoreItem[], name: string): ChoreItem | undefined {
-  return list.find((it) => it.chore.name === name || it.label === name) ?? list.find((it) => (!!it.chore.name && name.includes(it.chore.name)) || it.label.includes(name));
-}
+// 她在聊天里点名的那件（邀请卡带过来的 ?chore=，是她写的家务名）
 const askedChore = typeof route.query.chore === 'string' ? route.query.chore.trim() : '';
 // 进来时挑一次：清单可能晚一点才齐（健康计划发来的饭），认到了就不再管，之后照常按顺序挑
 let askedApplied = !askedChore;

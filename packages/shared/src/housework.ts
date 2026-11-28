@@ -383,6 +383,19 @@ export function choreItems(input: ChoreDayInput): ChoreItem[] {
   return out.sort((a, b) => a.dueMin - b.dueMin || a.chore.name.localeCompare(b.chore.name));
 }
 
+/** 她点名的那件家务（邀请卡 [home:洗衣服] 里写的名字）：先认名字、再认"刷牙 · 早上"这样的全称，最后互相包含也算 */
+export function choreNamed(list: ChoreItem[], name: string): ChoreItem | undefined {
+  return list.find((it) => it.chore.name === name || it.label === name) ?? list.find((it) => (!!it.chore.name && name.includes(it.chore.name)) || it.label.includes(name));
+}
+
+/** 点名的那件今天的几次（"刷牙"是早上、睡前两次；写了全称"刷牙 · 早上"就只那一次）；清单里认不出是空的 */
+export function choreItemsNamed(list: ChoreItem[], name: string): ChoreItem[] {
+  const exact = list.filter((it) => it.label === name);
+  if (exact.length) return exact;
+  const hit = choreNamed(list, name);
+  return hit ? list.filter((it) => it.chore.id === hit.chore.id) : [];
+}
+
 /** 最近几天（不含今天）的完成情况：做完几件、没做几件、拖得最多的 */
 export function choreRecent(input: Omit<ChoreDayInput, 'nowMin'>, days = 7): { done: number; missed: number; laterMost: { name: string; times: number } | null } {
   let done = 0;

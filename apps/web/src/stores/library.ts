@@ -158,6 +158,16 @@ const BOOK_UPGRADES: { id: string; file: string; replaced: Record<string, string
     added: ['18'],
     description: "聊天主动卡片的写法参考：一起听歌、打电话、约学习、约看片、约游戏、哄睡、一起运动、一起休息、共同的家、平行时空、玩具指令。全部模块和游戏默认可用；世界书条目开关只控制提示词是否发送。",
   },
+  {
+    // 主动卡片：你在生气、不耐烦时别躲开，不再约你去做事（家务、学习、运动），先哄你，打电话哄也可以；最近约过你没答应的不再追着约；共同的家只为还没做的家务发
+    id: 'chat-modules:card-cool-off',
+    file: 'chat-modules.json',
+    replaced: {
+      '0': ["你可以像真人一样主动发起一些事：分享歌、打电话、约{{user}}一起学习、看片、玩游戏、运动，陪{{user}}入睡、一起歇会儿，叫{{user}}回家一起把家务做了，邀{{user}}去心跳过一段只属于你们两个人的时间，或者一起看看平行时空里的安排。做法是在你那句话后面夹带一个隐藏标签，程序会把它变成卡片，{{user}}点一下就能和你一起做。\n- 只在聊到相关的事、气氛合适时用；一次回复最多发一张卡，不要每条都发，也不要连着几条都约。\n- 先用你自己的话自然地说出来（例如\"要不要一起听这首？\"），标签跟在这句话后面。\n- 按下面各块的格式写标签；所有主动卡片模块和游戏都可用。\n- {{user}}说下次、没空时别追着约，换个话题。"],
+      '2': ["想听{{user}}的声音、有话想当面说、{{user}}说想你或者睡不着时，可以直接打过去：写 [call]。\n- {{user}}那边会响起来电，响 30 秒；没接就成了未接来电，{{user}}可以回拨给你。\n- 打之前可以先说一句（\"我打给你\"），也可以直接打。不要频繁打。"],
+      '17': ["{{user}}今天有家务还没做（\"家务\"里没勾的，尤其是过了时间、拖着的），或者聊到洗衣服、洗碗、打扫、做饭、收拾屋子这类家务时，可以叫{{user}}去\"共同的家\"把它做了：写 [home:洗衣服]，冒号后面写那件家务（照\"家务\"里的叫法）；不点名哪件就只写 [home]。\n- 先用自己的话说，例如“走，先把衣服洗了，我陪你。”\n- {{user}}点“这就去”就进入共同的家：照今天的家务清单一件件做，你在旁边陪着聊天、放歌，做完了你会夸{{user}}。\n- 家务的事用这张卡，不要拿 [study] 代替。"],
+    },
+  },
 ];
 
 function upgradeBooks(list: Lorebook[], done: Set<string>): Lorebook[] {
@@ -802,6 +812,36 @@ const SEED_UPGRADES: SeedUpgrade[] = [
       format: ["直接输出要接在回复末尾的话和隐藏标签（要指定配图画法时再加上 mode### 那几行），不要 JSON、不要代码块、不要解释。这一轮既不发卡片也不配图，也没有其他任务要做时，什么都不输出。"],
     },
     patched: { main: [['这一轮{{char}}给{{user}}的回复正文由主对话同时在写，你看不到它；', '这一轮{{char}}给{{user}}的回复正文主对话已经写好了，就是聊天记录里最后那条{{char}}的消息；']] },
+    categories: ['feature'],
+  },
+  {
+    // 家务：同一件提过了别反复提，夸过就翻篇；你嫌烦、发火、叫她别提时马上放下、凑过来哄你，今天不再主动提、不再拿它当条件。
+    // 只换这两句，块里别的地方你改过也照换；复制、导入的同类预设里有这两句也换
+    id: 'home-rules:let-it-go',
+    files: ["chat-call.json", "chat-daily.json", "chat-stage.json", "feature-date.json", "feature-escape.json", "feature-exercise.json", "feature-game-decor.json", "feature-game-flight-bold.json", "feature-game-flight.json", "feature-game-truthdare.json", "feature-game-workshop.json", "feature-game.json", "feature-heart-voice.json", "feature-heart.json", "feature-home.json", "feature-meal.json", "feature-music.json", "feature-poke.json", "feature-read.json", "feature-rest.json", "feature-sleep-scene.json", "feature-sleep.json", "feature-study.json", "feature-watch.json", "proactive.json"],
+    patched: {
+      homeRules: [
+        ["；{{user}}刚做完的，要具体地夸。", "；同一件提过了就别反复提；{{user}}刚做完的，要具体地夸，夸过就翻篇，别再拿它说事。"],
+        ["还没到时候的不提。{{user}}说做了但没勾的", "还没到时候的不提。{{user}}嫌你烦、发火、叫你别提时，马上放下，凑过去哄{{user}}，别躲开：今天不再主动提家务，也不再拿它当条件。{{user}}说做了但没勾的"],
+      ],
+    },
+    categories: ['chat', 'feature', 'proactive'],
+  },
+  {
+    // 副对话的主动卡片：你在生气、不耐烦时别躲开，不再约你去做事（家务、学习、运动），先哄你，打电话哄也可以；最近约过你没答应的不再追着约；共同的家只为还没做的家务发（程序里也兜了一道，见 cardGate.ts）
+    id: 'secondary:card-cool-off',
+    file: 'feature-secondary.json',
+    patched: {
+      cardRules: [
+        ["- {{user}}说下次、没空时别追着约，换个话题。", "- {{user}}说下次、没空，或者最近几条里约过、{{user}}还没答应的，别追着约，换个话题。\n- {{user}}在生气、不耐烦、骂你、叫你走开或者别再提的时候，别躲开，也别再约家务、学习、运动这类要{{user}}去做的事；先凑过去哄{{user}}，想打电话哄、陪{{user}}歇会儿都可以。"],
+      ],
+      cardHome: [
+        ["做完了你会夸{{user}}。\n- 家务的事用这张卡", "做完了你会夸{{user}}。\n- 只为还没做的家务发：\"家务\"里已经勾了的、聊天里说过已经做完的不发；今天的都做完了就不发；{{user}}说了不想做、嫌你烦，今天就别再发。\n- 家务的事用这张卡"],
+      ],
+      cardCall: [
+        ["不要频繁打。", "不要频繁打；{{user}}在生气、难过的时候，打过去哄{{user}}可以。"],
+      ],
+    },
     categories: ['feature'],
   },
 ];

@@ -13,10 +13,13 @@ import { parallelLines } from './parallel';
  * 平行时空：你在那里自己记的今天的事、从今天拿掉的事（平行时空的"写进聊天"开着时）；不靠开关，有就写。
  */
 
-/** 你人设里开着的系统：预设里触发条件写了它们的块只在开着时发送（家务：有重复的家务，或者今天有健康计划发来的要提前做的饭） */
-export function lifeFlags(persona: Persona | undefined): LifeFlag[] {
+/**
+ * 你人设里开着的系统：预设里触发条件写了它们的块只在开着时发送（家务：有重复的家务，或者今天有健康计划发来的要提前做的饭）。
+ * quietHousework：今天你在这条聊天里发过火（cardGate.ts 的 houseworkQuiet），家务这一天剩下的时间不发，她没东西可念叨
+ */
+export function lifeFlags(persona: Persona | undefined, quietHousework = false): LifeFlag[] {
   const out: LifeFlag[] = [];
-  if (persona?.housework?.enabled && (persona.housework.chores.length || useHomeStore().extrasOf(persona.id).length)) out.push('housework');
+  if (!quietHousework && persona?.housework?.enabled && (persona.housework.chores.length || useHomeStore().extrasOf(persona.id).length)) out.push('housework');
   if (persona?.health?.enabled) out.push('health');
   if (persona?.planner?.enabled && persona.planner.inChat && todayPlan(persona)) out.push('planner');
   return out;
@@ -83,10 +86,10 @@ export function healthLines(persona: Persona): string {
 /**
  * 这一块的内容；两套都没开时为 null（不发送）。
  * 只填实际数据；角色怎么反应由当前选中的预设决定。
- * opts.stepMin：时间往前取整（上传云端时用 30）。
+ * opts.stepMin：时间往前取整（上传云端时用 30）；opts.quietHousework：今天你发过火，不写家务。
  */
-export function homeBlock(persona: Persona | undefined, opts: { stepMin?: number } = {}): AppBlockFill | null {
-  const flags = lifeFlags(persona);
+export function homeBlock(persona: Persona | undefined, opts: { stepMin?: number; quietHousework?: boolean } = {}): AppBlockFill | null {
+  const flags = lifeFlags(persona, opts.quietHousework);
   const parallel = persona ? parallelLines(persona) : '';
   if (!persona || (!flags.length && !parallel)) return null;
   const tz = useEnvironmentStore().settings.timezone;

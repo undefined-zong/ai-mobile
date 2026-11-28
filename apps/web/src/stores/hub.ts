@@ -1,5 +1,5 @@
 import type { McpCallResult, McpOAuthDiscovery } from '@app/ai';
-import { AGENT_META, apiKeyId, DEFAULT_PROACTIVE_RULES, packProactiveContext, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout, type HubCommunityPosts, type HubHealthResults, type HubParallelNotes, type HubParallelPlans, type HubPlannerResults, type McpOAuthConfig, type McpOAuthToken, type McpServerConfig, type McpToolInfo, type PlannerRunResult, type HubInbox, type HubMemoryResults, type HubMoments, type HubStatus, type HubTouchpoint,
+import { AGENT_META, apiKeyId, DEFAULT_PROACTIVE_RULES, houseworkQuiet, packProactiveContext, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout, type HubCommunityPosts, type HubHealthResults, type HubParallelNotes, type HubParallelPlans, type HubPlannerResults, type McpOAuthConfig, type McpOAuthToken, type McpServerConfig, type McpToolInfo, type PlannerRunResult, type HubInbox, type HubMemoryResults, type HubMoments, type HubStatus, type HubTouchpoint,
   type Character, type HubDiaries, type HubRhythms, type Message, type NotificationPreview, type ProactiveContext, type ProactiveCredentials, type VideoHit, type VideoPage, type BiliFavFolder } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
@@ -24,6 +24,7 @@ import { useMemoryStore } from './memory';
 import { lastN, useMessageSettingsStore } from './messageSettings';
 import { useRhythmStore } from './rhythm';
 import { useHealthStore } from './health';
+import { useHomeStore } from './home';
 import { useParallelStore } from './parallel';
 import { useDiaryStore } from './diary';
 import { useServicesStore } from './services';
@@ -311,9 +312,9 @@ export const useHubStore = defineStore('hub', () => {
     return [...keep.values()].slice(0, 120).map(({ id, content, dueAt, type }) => ({ id, content, ...(dueAt ? { dueAt } : {}), type }));
   }
 
-  /** 家务和健康：上传实际情况，时间按半小时取整，免得每分钟都要重新上传。 */
-  function homeSnapshot(persona: ReturnType<typeof personaOf>): { home?: string } {
-    const b = homeBlock(persona, { stepMin: 30 });
+  /** 家务和健康：上传实际情况，时间按半小时取整，免得每分钟都要重新上传。今天你在这条聊天里发过火：家务不写 */
+  function homeSnapshot(persona: ReturnType<typeof personaOf>, quietHousework: boolean): { home?: string } {
+    const b = homeBlock(persona, { stepMin: 30, quietHousework });
     return b ? { home: b.content } : {};
   }
 
@@ -327,6 +328,7 @@ export const useHubStore = defineStore('hub', () => {
       const chat = chats.chatOfCharacter(character.id);
       if (!chat || chats.streams[chat.id]) return [];
       const blocks = memoryBlocks(chat, character, Date.now(), timeZone, { proactive: true });
+      const quiet = houseworkQuiet(chats.list(chat.id), useHomeStore().today, timeZone);
       return [packProactiveContext({ character, chat, persona: personaOf(chat),
         preset: lib.presetForUse('proactive', character) ?? null,
         lorebooks: character.lorebookIds.map((id) => lib.lorebookById(id)).filter((b) => !!b),
@@ -342,9 +344,9 @@ export const useHubStore = defineStore('hub', () => {
           summary: blocks.summary.content,
           memory: blocks.memory.content,
           // 家务和健康：上传那一刻的（写着"截至几点"）；没开这两套系统时没有
-          ...homeSnapshot(personaOf(chat)),
+          ...homeSnapshot(personaOf(chat), quiet),
         },
-        flags: lifeFlags(personaOf(chat)),
+        flags: lifeFlags(personaOf(chat), quiet),
         environment: useEnvironmentStore().settings, rules: DEFAULT_PROACTIVE_RULES,
         // 正陪着你学习、哄睡、休息时不来打扰
         busyUntil: ['study', 'sleep', 'rest'].includes(chat.currentScene ?? '') ? chat.lastMessageAt + 4 * 3_600_000 : 0,
