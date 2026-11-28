@@ -2,9 +2,12 @@ import { characterPronoun, paceText } from '@app/shared';
 import {
   AGENT_META,
   describeCommand,
+  gateCardTags,
   getLocation,
+  houseworkQuiet,
   getScene,
   isRealPlace,
+  keepHomeInvite,
   parseControlTags,
   parseDeviceBlock,
   substituteMacros,
@@ -44,6 +47,9 @@ import { useMessageSettingsStore } from './messageSettings';
 import { useToyStore } from './toys';
 import { ReplyTimeline, type TimedCommand } from '@/services/toyPlayer';
 import { secondaryChat } from '@/services/secondaryChat';
+import { lifeFlags } from '@/services/homeBlock';
+import { useHomeStore } from './home';
+import { useEnvironmentStore } from './environment';
 import { uid } from '@/utils/id';
 
 /** 以前"生成配图"没写描述时程序替你填的那几句（存在旧消息里）：重画时当没写，不再发 */
@@ -465,7 +471,13 @@ export const useChatStore = defineStore('chat', () => {
     const abort = new AbortController();
     streams[chatId] = { messageId: id, thinking: true, reasoning: '', abort };
     const scene = getScene(chat.currentScene ?? 'free');
-    const allowedTags = opts.allowedTags ?? sceneTags(scene, character);
+    // 今天的家务（家务系统没开时为 null）：今天都做完了、她点名的那件做完了，不发共同的家的卡
+    const persona = personaOf(chat);
+    const home = useHomeStore();
+    const chores = lifeFlags(persona).includes('housework') ? home.itemsFor(persona) : null;
+    // 主动卡片的兜底（cardGate.ts）：你刚发火时不再约你去做事（哄你的卡照常），今天发过火就不再发家务卡；最近约过你没答应的不再约
+    const quiet = houseworkQuiet(history, home.today, useEnvironmentStore().settings.timezone);
+    const allowedTags = gateCardTags(opts.allowedTags ?? sceneTags(scene, character), history, chores, quiet);
     const ai = useAiStore();
     // 语音、视频通话（用途 call）不调用副对话：通话里只换表情和动作，没有卡片、配图要接，说完一句不用再等它
     const withSecondary = agent === 'main' && opts.use !== 'call' && ai.isLive('main') && ai.isLive('secondary');
@@ -599,7 +611,7 @@ export const useChatStore = defineStore('chat', () => {
         if (tag.kind === 'game') parts.push({ type: 'invite', kind: 'game', game: tag.game });
         if (tag.kind === 'sleep' || tag.kind === 'exercise' || tag.kind === 'parallel' || tag.kind === 'heart') parts.push({ type: 'invite', kind: tag.kind });
         if (tag.kind === 'rest') parts.push({ type: 'invite', kind: 'rest', activity: tag.activity });
-        if (tag.kind === 'home') parts.push({ type: 'invite', kind: 'home', ...(tag.chore ? { chore: tag.chore } : {}) });
+        if (tag.kind === 'home' && keepHomeInvite(tag.chore, chores)) parts.push({ type: 'invite', kind: 'home', ...(tag.chore ? { chore: tag.chore } : {}) });
         // 聊天里的玩具指令（心跳里的由心跳自己按位置执行）：卡片 + 连着时读到那里自动执行
         if (tag.kind === 'device' && scene.id === 'free') {
           const command = parseDeviceBlock(tag.value);
