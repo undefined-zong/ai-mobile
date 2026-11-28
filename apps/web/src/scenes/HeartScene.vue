@@ -989,6 +989,18 @@ const figureLayout = { left: 50, bottom: 16, height: 70 };
   max-height: min(9.6em, 30vh);
   cursor: pointer;
 }
+/* 对话气泡（她说的、你刚说的）同一起吃饭：全透明，不挡后面的图；白字加一圈阴影，压在亮图上也看得清 */
+.heart :deep(.bubble) {
+  background: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  color: #fff;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.75),
+    0 0 6px rgba(0, 0, 0, 0.45);
+}
 /* 点她的气泡：改、重新生成、切换备选回复 */
 .her-edit {
   width: 100%;
