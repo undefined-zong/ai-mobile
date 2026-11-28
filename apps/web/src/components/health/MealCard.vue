@@ -1,19 +1,26 @@
 <script setup lang="ts">
-import { MEAL_LABEL, type MealKey, type PlanMeal } from '@app/shared';
+import { MEAL_LABEL, moneyText, type MealKey, type PlanMeal } from '@app/shared';
 import { computed, ref } from 'vue';
 import BiName from '@/components/common/BiName.vue';
 import { distanceText } from '@/services/maps';
+import { usePersonaStore } from '@/stores/personas';
 
 /**
  * 计划里的一顿饭：吃什么、自己做要多久、大概多少千卡；点开看食材和做法。健康计划页和"共同的家"做饭时共用。
  * - 外食的那顿（接了 Google 地图时）：去附近哪家、多远、点什么，能点开 Google 地图；店名对不上附近搜到的店时写明，去之前查一下；
  * - 带便当的那顿（做饭时间是 0、提前做好带去的）：哪顿做的、怎么装、怎么热，没做成时的备案（提到附近的店能点开地图）；
- * - 英文的店里的菜名、点的东西写成"中文（英文原名）"，英文淡一点
+ * - 英文的店里的菜名、点的东西写成"中文（英文原名）"，英文淡一点；
+ * - 开了经济系统时写这顿大概多少钱（「健康计划」按预算估的）
  */
 const props = withDefaults(defineProps<{ meal: PlanMeal; which: MealKey | 'snack'; open?: boolean }>(), { open: false });
 const expanded = ref(props.open);
 /** 对上了附近的店就用地图上的店名（模型写的大小写、简写可能不一样） */
 const placeName = computed(() => props.meal.spot?.name || props.meal.place || '');
+/** 这顿大概多少钱：开了经济系统才写（知道是什么钱） */
+const costText = computed(() => {
+  const b = usePersonaStore().defaultPersona.budget;
+  return b?.enabled && typeof props.meal.cost === 'number' ? `约 ${moneyText(props.meal.cost, b.currency)}` : '';
+});
 const spotLine = computed(() => {
   const s = props.meal.spot;
   if (!s) return '';
@@ -33,6 +40,7 @@ const spotLine = computed(() => {
           <template v-else-if="meal.place">外食 · {{ placeName }}<template v-if="typeof meal.spot?.distanceKm === 'number'"> · {{ distanceText(meal.spot.distanceKm) }}</template></template>
           <template v-else>不自己做</template>
           <template v-if="meal.kcal"> · 约 {{ meal.kcal }} 千卡</template>
+          <template v-if="costText"> · {{ costText }}</template>
         </span>
       </span>
       <span :class="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="text-ink-3 shrink-0" />

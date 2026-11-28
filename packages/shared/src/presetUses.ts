@@ -39,6 +39,8 @@ export type PresetUseId =
   | 'image'
   | 'rhythm'
   | 'health'
+  | 'economy'
+  | 'economy-ledger'
   | 'planner'
   | 'parallel'
   | 'parallel-plan'
@@ -285,6 +287,8 @@ export const PRESET_USES: PresetUse[] = [
   },
   { id: 'rhythm', category: 'rhythm', label: '节律', desc: '导入角色后建Ta的世界；每天排Ta的作息、三餐和穿着（"我的 → 节律"）', icon: 'i-lucide-calendar-clock', follow: null },
   { id: 'health', category: 'health', label: '健康计划', desc: '按你人设里的健康设置排这周和今天的健身计划、饮食计划（"我的 → 健康计划"）', icon: 'i-lucide-heart-pulse', follow: null },
+  { id: 'economy-ledger', category: 'economy', label: '记账', desc: '开了自动记账的角色每晚 21:00 记当天的账：按Ta今天的节律、经济和你们的聊天，可以超支、有剩或刚好（"角色 → 经济 → 自动记账"）', icon: 'i-lucide-receipt-text', follow: null },
+  { id: 'economy', category: 'economy', label: '写Ta的经济', desc: '按角色卡和世界书写Ta用什么钱、生活水平、每月进账和每个月的钱花在哪（"角色 → 经济 → 让 AI 按角色卡写"）', icon: 'i-lucide-coins', follow: null },
   { id: 'planner', category: 'planner', label: '日程计划', desc: '日程系统：每天到点看邮件、日程、家务和健康计划，排你这周和今天的计划（"我的 → 日程计划"）', icon: 'i-lucide-calendar-check', follow: null },
   {
     id: 'parallel',

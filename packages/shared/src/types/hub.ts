@@ -11,7 +11,10 @@ import type { RhythmDay, RhythmPerson, RhythmSettings, RhythmTemplate } from './
 
 /** Saved independently of proactive messaging, including characters without a chat. */
 export interface RhythmContext {
-  character: Pick<Character, 'id' | 'name' | 'pronoun' | 'card'>;
+  /** money：角色的经济（开着时排三餐照Ta的生活水平；以前的上下文没有） */
+  character: Pick<Character, 'id' | 'name' | 'pronoun' | 'card'> & Partial<Pick<Character, 'money'>>;
+  /** 最近的经济情况（记账算出来的，手机拼好的；没开自动记账时没有），接在"角色的经济"后面 */
+  economyStatus?: string;
   userName: string;
   timezone: string;
   settings: RhythmSettings;
@@ -41,9 +44,10 @@ export interface ProactiveContext {
   memories: { id: string; content: string; dueAt?: number; type: string }[];
   /**
    * 手机拼好的几块：画像卡 + 时间线、每次都带的 + 最重要的 30 条（主动消息不搜）；
-   * home：你开了家务、健康系统时今天的情况（手机上传那一刻的，写着"截至几点"）
+   * home：你开了家务、健康系统时今天的情况（手机上传那一刻的，写着"截至几点"）；
+   * userEconomy / charEconomy / piggyBank：用户的经济、角色的经济、共同存钱罐（预设里有这三个程序填充块才发）
    */
-  memoryBlocks?: { summary: string; memory: string; home?: string };
+  memoryBlocks?: { summary: string; memory: string; home?: string; userEconomy?: string; charEconomy?: string; piggyBank?: string };
   /** 你人设里开着的系统（housework、health）：预设里触发条件写了它们的块只在开着时发送 */
   flags?: string[];
   environment: Pick<EnvironmentSettings, 'timezone' | 'wakeTime' | 'sleepTime' | 'meals'>;
@@ -101,6 +105,9 @@ export interface HubStatus {
   /** 云端日记的 API 已上传；旧版 Worker 没有这个字段（不会在云端写日记，手机开着时自己写） */
   diaryConfigured?: boolean;
   lastDiaryError?: string | null;
+  /** 「经济」的 API 传上来了没有（记账用）；旧版 Worker 没有这一项 */
+  economyConfigured?: boolean;
+  lastLedgerError?: string | null;
   /** 云端健康计划的 API 已上传；旧版 Worker 没有这个字段（不会在云端排健康计划，手机开着时自己排） */
   healthConfigured?: boolean;
   lastHealthError?: string | null;

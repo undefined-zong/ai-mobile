@@ -45,7 +45,7 @@ import { lastN, useMessageSettingsStore } from '@/stores/messageSettings';
 import { useRealWorldStore } from '@/stores/realworld';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useWeatherStore } from '@/stores/weather';
-import { homeBlock, lifeFlags } from './homeBlock';
+import { economyFills, homeBlock, lifeFlags } from './homeBlock';
 import { memoryBlocks } from './memoryBlocks';
 import { recallForTurn, type RecallForTurn } from './recall';
 
@@ -439,9 +439,11 @@ export function assembleForChat(chat: Chat, character: Character, history: Messa
   };
   if (opts.delegatedTags?.length) app.sceneRules!.content += `\n本轮由副对话负责这些标签：${opts.delegatedTags.join('、')}。你写完这条回复后，程序会把它交给副对话，副对话参考你的回复决定接不接卡片、配不配图，结果追加在回复末尾。你只写主对话正文和上面列出的标签，不写这些标签，也不要预先声称已调用这些功能。`;
   // 家务和健康：你人设里开着的系统今天的情况（都没开时没有这一块）
-  const flags: string[] = [...lifeFlags(persona), ...(opts.flags ?? [])];
-  const home = homeBlock(persona);
+  const flags: string[] = [...lifeFlags(persona, character), ...(opts.flags ?? [])];
+  const home = homeBlock(persona, { character });
   if (home) app.home = home;
+  // 经济：用户的经济、角色的经济、共同存钱罐各一个程序填充块，预设里有才发
+  Object.assign(app, economyFills(persona, character));
   if (opts.quiet) app.proactive = { content: opts.quiet, source: `主动消息：这一次要${characterPronoun(character)}做的事` };
   if (opts.task) app.sceneTask = { content: opts.task.input, source: `场景任务：${opts.task.name}` };
   // 聊天记录：按消息设置的发送条数截取；预设中"仅格式提示词"的正则按深度执行（世界书扫描修改后的文本）

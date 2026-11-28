@@ -3,6 +3,7 @@ import assistantMergeUpgrades from '@/migrations/presetAssistantMerge.json';
 import tagFormatUpgrades from '@/migrations/presetTagFormats.json';
 import {
   appContextBeforeHistory,
+  isRoleplayCategory,
   categoryMarkers,
   copyBlocks,
   copyRegex,
@@ -803,6 +804,50 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     },
     patched: { main: [['这一轮{{char}}给{{user}}的回复正文由主对话同时在写，你看不到它；', '这一轮{{char}}给{{user}}的回复正文主对话已经写好了，就是聊天记录里最后那条{{char}}的消息；']] },
     categories: ['feature'],
+  },  {
+    // 经济（§9.18）：用户的经济、角色的经济、共同存钱罐三个程序填充块（放在"家务和健康"后面）和"经济：你怎么反应"，加上就开着；
+    // 别的内容一个字不动。复制、导入的同类预设见 upgradeSeeded 里的 economy:other-presets
+    id: 'economy:chat',
+    files: [
+      "chat-call.json",
+      "chat-daily.json",
+      "chat-stage.json",
+      "feature-date.json",
+      "feature-escape.json",
+      "feature-exercise.json",
+      "feature-game-decor.json",
+      "feature-game-flight-bold.json",
+      "feature-game-flight.json",
+      "feature-game-truthdare.json",
+      "feature-game-workshop.json",
+      "feature-game.json",
+      "feature-heart-voice.json",
+      "feature-heart.json",
+      "feature-home.json",
+      "feature-meal.json",
+      "feature-music.json",
+      "feature-poke.json",
+      "feature-read.json",
+      "feature-rest.json",
+      "feature-sleep-scene.json",
+      "feature-sleep.json",
+      "feature-study.json",
+      "feature-watch.json",
+      "proactive.json"
+    ],
+    added: ['userEconomy', 'charEconomy', 'piggyBank', 'economyRules'],
+  },
+  {
+    // 健康计划的"用户的经济"程序填充块和"经济：照预算排饭"，加上就开着；别的内容一个字不动
+    id: 'economy:health',
+    file: 'health.json',
+    added: ['healthEconomy', 'healthEconomyRules'],
+  },
+  {
+    // 节律排今天的"角色的经济"程序填充块和"经济：排今天照Ta的经济来"，加上就开着；别的内容一个字不动
+    id: 'economy:rhythm',
+    file: 'rhythm.json',
+    added: ['rhythmEconomy', 'rhythmEconomyRules'],
   },
 ];
 
@@ -843,6 +888,32 @@ function upgradeSeeded(list: Preset[], done: Set<string>): Preset[] {
     if (u.categories && u.patched) for (const p of list) if (!p.seedFile && u.categories.includes(p.category) && patchBlocks(p, u.patched)) changed.add(p);
     const regexSeed = u.categories && u.regexAdded ? SEEDS.find((s) => s.file === (u.files?.[0] ?? u.file))?.preset : undefined;
     if (regexSeed) for (const p of list) if (!p.seedFile && u.categories!.includes(p.category) && addSeedRegex(p, regexSeed, u.regexAdded!)) changed.add(p);
+  }
+  // 经济（§9.18）：复制、导入的对话 / 功能 / 主动消息、健康、节律预设也加上经济的块（照同类自带预设文件里的样子，放在它前面那一块后面），
+  // 加上就开着，别的内容不动；自带的那份按 economy:chat / health / rhythm 加过了
+  const economyUpgrade = 'economy:other-presets';
+  if (!done.has(economyUpgrade)) {
+    done.add(economyUpgrade);
+    const templates: [(c: Preset['category']) => boolean, string, string[]][] = [
+      [isRoleplayCategory, 'chat-daily.json', ['userEconomy', 'charEconomy', 'piggyBank', 'economyRules']],
+      [(c) => c === 'health', 'health.json', ['healthEconomy', 'healthEconomyRules']],
+      [(c) => c === 'rhythm', 'rhythm.json', ['rhythmEconomy', 'rhythmEconomyRules']],
+    ];
+    for (const p of list) {
+      if (p.seedFile) continue;
+      const t = templates.find(([is]) => is(p.category));
+      const seed = t && SEEDS.find((x) => x.file === t[1])?.preset;
+      if (!t || !seed) continue;
+      for (const id of t[2]) {
+        const at = seed.blocks.findIndex((b) => b.identifier === id);
+        if (at < 0 || p.blocks.some((b) => b.identifier === id)) continue;
+        const prev = seed.blocks[at - 1]?.identifier;
+        const i = prev ? p.blocks.findIndex((b) => b.identifier === prev) : -1;
+        const history = p.blocks.findIndex((b) => b.identifier === 'chatHistory');
+        p.blocks.splice(i >= 0 ? i + 1 : history >= 0 ? history : p.blocks.length, 0, clone(seed.blocks[at]!));
+        changed.add(p);
+      }
+    }
   }
   // 已保存的自带、导入和复制预设也调整位置，保留内容、开关和预设正文。
   const contextUpgrade = 'app-context:before-history';

@@ -1,0 +1,122 @@
+{
+  "format": "ai-mobile-preset",
+  "version": 1,
+  "id": "preset-economy",
+  "category": "economy",
+  "worldInfoEnabled": false,
+  "name": "经济 · 写Ta的经济",
+  "defaultFor": [
+    "economy"
+  ],
+  "description": "\"角色 → 经济 → 让 AI 按角色卡写\"用：从角色卡、世界书（建过世界时也看Ta的世界）里推出Ta用什么钱、生活水平、每月进账、钱从哪来，和每个月的钱花在哪。以 AI 为设定的角色用 token 当货币（只是Ta世界里的设定）。写出来先给你看、都能改，\"就用这个\"才存。规则、输出格式都能改，字段名别改，程序按它读。",
+  "blocks": [
+    {
+      "identifier": "main",
+      "name": "任务",
+      "role": "system",
+      "content": "你在替{{char}}写{{char}}自己的经济：用什么钱、手头宽不宽裕、每个月进账多少、钱从哪来，和每个月的钱都花在哪。这些要符合角色卡和世界书里的设定和世界观，像一个真实的人过日子。只输出一个 JSON 对象，不要任何其他文字。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "rules",
+      "name": "规则",
+      "role": "system",
+      "content": "规则：\n- unit：{{char}}用什么钱。现代的写当地的货币（元、日元、美元……）；{{char}}是 AI、程序、机器人这类没有实体钱的，写 token：token 就是{{pronoun}}的钱，说话、想事情、学新东西都要花（这只是{{pronoun}}世界里的设定）；奇幻、修仙这类按世界观写（金币、灵石……）。\n- level：生活水平，只能是 poor（拮据）/ tight（手头紧）/ ordinary（普通）/ comfortable（宽裕）/ rich（很有钱）。照设定来：普通家庭的学生多半 tight 或 ordinary；设定里没写家境的，按身份、年龄和世界观推一个最常见的，别往有钱里拔高。\n- monthly：每个月大概进账多少（生活费、工资、零花钱、额度），按当地、当时的物价写一个像样的数字。\n- note：一两句，钱从哪来、平时怎么花、对钱是什么态度（精打细算、大手大脚、舍不得给自己花但对别人大方……），要像{{char}}这个人。\n- spending：每个月的钱花在哪，4–8 项，从多到少排。每项写 name（6 个字以内：伙食、房租、交通、话费、学习、衣服、爱好、人情、给家里、存起来……照{{pronoun}}的生活来；token 的写{{pronoun}}的 token 花在哪：和人说话、深度思考、学新东西、整理记忆、留着备用……）、amount（每月大概多少，数字，用 unit 的钱）、note（一句话，具体一点，例如\"食堂一天三十来块，周末和室友吃顿火锅\"，可以写空字符串）。加起来不超过 monthly，剩下的写进\"存起来\"或\"留着备用\"那一项。\n- 设定里没写的按身份合理推，不编和设定冲突的事；不写{{user}}给{{char}}的钱。\n- \"这次要写的\"里给了{{char}}现在的经济时，可以参考，改得更像{{pronoun}}。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "format",
+      "name": "输出格式",
+      "role": "system",
+      "content": "输出格式：\n{\"unit\": \"元\", \"level\": \"tight\", \"monthly\": 1800, \"note\": \"一两句\", \"spending\": [{\"name\": \"伙食\", \"amount\": 900, \"note\": \"一句话\"}]}",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "economyCharacter",
+      "name": "角色（名字、描述、性格、场景）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "economySource",
+      "name": "角色卡的作者备注和世界书",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "economyWorld",
+      "name": "Ta的世界（地点、身边的人；建过世界时）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "economyAsk",
+      "name": "这次要写的（Ta现在的经济当参考）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    }
+  ],
+  "sampler": {
+    "temperature": 0.8,
+    "topP": 1,
+    "maxTokens": 2000,
+    "contextTokens": 32000,
+    "frequencyPenalty": 0,
+    "presencePenalty": 0,
+    "stream": false
+  },
+  "formats": {
+    "newChatPrompt": "",
+    "newExampleChatPrompt": "",
+    "continueNudgePrompt": "",
+    "impersonationPrompt": "",
+    "sendIfEmpty": "",
+    "wiFormat": "{0}",
+    "scenarioFormat": "{{scenario}}",
+    "personalityFormat": "{{personality}}",
+    "namesBehavior": 0,
+    "squashSystemMessages": false,
+    "preferCharacterPrompt": true,
+    "preferCharacterJailbreak": true
+  },
+  "regex": []
+}

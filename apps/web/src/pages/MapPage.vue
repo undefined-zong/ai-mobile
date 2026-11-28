@@ -8,6 +8,7 @@ import {
   timeOfDay,
   worldOf,
   hasOwnWorld,
+  piggyTotals,
   type Character,
   type LocationActivity,
   type MapLocation,
@@ -33,6 +34,7 @@ import { useRhythmStore } from '@/stores/rhythm';
 import { useHomeStore } from '@/stores/home';
 import { useToyStore } from '@/stores/toys';
 import { useParallelStore } from '@/stores/parallel';
+import { usePiggyStore } from '@/stores/piggy';
 import { usePersonaStore } from '@/stores/personas';
 import { useWeatherStore } from '@/stores/weather';
 import { hhmm, listTime } from '@/utils/time';
@@ -202,6 +204,20 @@ const parallel = useParallelStore();
 function goParallel(characterId: string) {
   app.activeCharacterId = characterId;
   void router.push(`/parallel/${encodeURIComponent(characterId)}`);
+}
+
+// —— 共同存钱罐：也一直在，紧挨着平行时空（你和她一起攒钱） ——
+const piggy = usePiggyStore();
+function piggyTileWhere(characterId: string, name: string): string {
+  const open = piggy.jarsOf(characterId).filter((j) => !j.doneAt);
+  const first = open[0];
+  if (!first) return `和${name}一起攒`;
+  const t = piggyTotals(first);
+  return t.percent !== null ? `攒了 ${t.percent}%` : `和${name}在攒`;
+}
+function goPiggy(characterId: string) {
+  app.activeCharacterId = characterId;
+  void router.push(`/piggy/${encodeURIComponent(characterId)}`);
 }
 
 // —— 出逃：也一直在，带她去很远的地方（你自己的世界那边可以一个人去） ——
@@ -375,6 +391,12 @@ watch(
             <span class="act-icon"><span class="i-lucide-orbit" /></span>
             <span class="act-name">平行时空</span>
             <span class="act-where">{{ parallel.unreadOf(owner.id) ? `${parallel.unreadOf(owner.id)} 条新留言` : `和${owner.name}` }}</span>
+          </button>
+          <!-- 共同存钱罐：一直在，紧挨着平行时空 -->
+          <button class="act press" style="--tone: #f2b8c6" data-act="piggy" @click="goPiggy(owner.id)">
+            <span class="act-icon"><span class="i-lucide-piggy-bank" /></span>
+            <span class="act-name">存钱罐</span>
+            <span class="act-where">{{ piggyTileWhere(owner.id, owner.name) }}</span>
           </button>
           <!-- 出逃：一直在，带她去很远的地方 -->
           <button class="act press" :style="{ '--tone': escapeScene.tint }" data-act="escape" @click="goEscape(owner.id)">

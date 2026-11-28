@@ -1239,6 +1239,30 @@ M4–M6 在 M3 之后互不依赖，可以按你的优先级调换（例如先�
 
 ---
 
+### 9.18 经济：用户的经济、角色的经济和共同存钱罐（`PiggyPage.vue`）
+
+> **已实现**。协议和写给模型看的资料在 `packages/shared/src/money.ts`。**所有发给模型的经济内容都在预设里，能挪位置、能开关；预设外不发任何东西**（程序填充块预设里没有或关着就不发，也不接到别的块里或最后）。
+> - **程序填充块**（`PROMPT_MARKERS`、`APP_MARKERS`、`TASK_MARKERS`）：
+>   - 对话、功能、主动消息：`userEconomy` 用户的经济、`charEconomy` 角色的经济、`piggyBank` 共同存钱罐（自带预设文件里放在"家务和健康"后面），加一块普通的"经济：你怎么反应"（`economyRules`，触发条件 `economy`：三块有一样就开，`LIFE_FLAGS`）。内容由 `services/homeBlock.ts` 的 `economyFills` 给；"家务和健康"那一块里不再有经济。云端主动消息：手机把三块的内容随 `memoryBlocks` 上传，云端照样只填进预设里的块。从 SillyTavern 导入时三个程序填充块和"家务和健康"一起补进去。
+>   - 健康：`healthEconomy` 用户的经济（`budgetText`），加一块普通的"经济：照预算排饭"（`healthEconomyRules`：一天的饭不超过每天的饭钱、外食挑价位合适的店、每顿多写 `cost`、要买的多写 `price`）。`buildHealthMessages` 在预设里没有这个块（或关着）时把它从输入里拿掉，不让 `assembleTaskPrompt` 接在最后。
+>   - 节律：`rhythmEconomy` 角色的经济（`characterMoneyText`，`planDayInput` 填），加一块普通的"经济：排今天照Ta的经济来"（`rhythmEconomyRules`，触发条件 `plan-day`）。`buildRhythmMessages` 同样在预设里没有这个块时拿掉。只有设成"每天变化"的角色每天调「节律」排今天，固定的角色用模板，不受经济影响。
+>   - 本机已有的预设：升级 `economy:chat`、`economy:health`、`economy:rhythm` 给自带的那份加上这些块（开着，别的内容不动）；`economy:other-presets` 给复制、导入的同类预设照自带文件的样子加上（放在它前面那一块后面，找不到就放在聊天记录前）。
+> - **用户的经济**挂在人设上（`Persona.budget`，"我的 → 我的人设 → 经济系统"，可以不开）：用什么货币（符号写在数字前面：¥1,200；单位写在后面：1,200 元）、每个月能花多少（固定开支以外的）、其中吃饭多少、补一句、"让Ta知道"（默认开，关着时对话里的"用户的经济"为空；健康计划照样用）。
+>   - 健康计划：`budgetText` 写每月能花多少、吃饭每月多少和这个月平均每天多少、补一句、这个月往共同存钱罐存了多少。`cost`、`price` 用 `parseHealthDay` / `parseShopping` 读（数字，"约 25 元""$4.99"也认）。云端到点排的也带（`HealthPlanContext.base.healthEconomy`）。健康计划页：今天的饭一共约多少（`dayFoodCost`）、和每天的饭钱比（超 5% 写"超了一点"），这周要买的一共约多少（`shoppingCost`）；饭卡上写这顿约多少钱（开了经济系统才写）。
+> - **角色的经济**挂在角色上（`Character.money`，"角色 → 经济"）：用什么货币（元 / token / 自己写）、生活水平（`MoneyLevel`：拮据、手头紧、普通、宽裕、很有钱，每一档写了平时怎么花，用 token 的另有一套说法）、每月进账、钱从哪来，和开销计划（`spending: MoneySpend[]`，最多 12 项；`SpendingList` 能逐项改，写加起来多少、和进账比剩多少）。四个常见设定一键填上（会覆盖这页现在的内容）。
+>   - **让 AI 写**（`MoneyWriter` → `services/economy.ts` 的 `writeEconomy`）：新的 AI 功能「经济」（`AgentRole` 的 `economy`，默认跟随主对话）+ 新的预设分类"经济"（自带"经济 · 写Ta的经济"，`economy.json`，用途 `economy`），智能体在 `packages/ai/src/agents/economy.ts`。程序填充块：角色、作者备注和世界书、建过世界时Ta的世界和身边的人、这次要写的（Ta现在的经济当参考）。输出 `{unit, level, monthly, note, spending}`，用 `parseMoneySpec` 读。先给你看、都能改，"就用这个"才存（顺带打开经济，记下 `writtenBy`）。
+>   - **以 AI 为设定的角色把 token 当货币**：只是Ta世界里的设定，和真实的 API 用量、每日 token 预算没有关系。
+> - **自动记账**（`packages/shared/src/ledger.ts`、`packages/ai/src/agents/ledger.ts`、`services/ledger.ts`、`stores/ledger.ts`、`apps/hub/src/ledger.ts`，照日记的做法）：
+>   - 角色的经济上的 `ledger` 开关（"角色 → 经济 → 自动记账"，`LedgerSection`）。每晚 21:00（`LEDGER_MINUTE`，"环境与作息"的时区）记当天的账：连了云端时 Worker 的 Cron 记（`ledger_contexts` / `ledger_entries`，迁移 `0014_ledger.sql`，每个角色每天一份、租约领取、失败重试、补记到第二天中午，不发通知），手机按 `done_at` 拉（`/v1/ledger/entries`）；没连云端时 App 开着到点记（`startLedgerSchedule`）。
+>   - API 用「经济」（云端的密钥 `economy`，`/v1/secrets/economy`），预设用新的"经济 · 记账"（`economy-ledger.json`，用途 `economy-ledger`）。程序填充块（`TASK_MARKERS.economy` 的 `ledger*`）：角色、角色的经济（含最近的经济情况）、这一天的节律、这一天和你、共同存钱罐、最近几天的账、这一次要记的；只填进预设里开着的块（`buildLedgerMessages`）。输出 `{items, income, save, note}`，用 `parseLedgerDraft` 读；`save` 记进对上名字的罐子（对不上放进第一个在攒的），同一份账只记一次（`ledger-<id>`）。
+>   - **最近的经济情况**（`ledgerStatusText`）：每月打算花的（开销计划里不算存起来、备用的那几项；没写开销计划按每月进账）÷ 这个月天数 = 每天该花的；这个月记过的几天花的和"每天该花的 × 记过的天数"比：多 8% 超支，少 10% 有剩，其余刚好；一天的多 20% 超支、少 30% 有剩。写成"这个月记了 N 天账，花了…；照每月开销…算，这几天该花…：超支了 / 刚刚好 / 还有富余"和最近三天的账，接在 `characterMoneyText` 后面（`characterEconomyText`）：聊天的"角色的经济"、节律排今天的"角色的经济"（`RhythmContext.economyStatus`）、记账的"角色的经济"都带。
+> - **共同存钱罐**（`stores/piggy.ts`，settings 表的 `piggy` 一项，多设备同步）：`PiggyJar` 是你和一个角色的一个罐子（攒来做什么、目标、用什么货币、Ta每月存多少），`PiggyEntry` 是一笔（谁、多少、用的什么货币、补一句；取出来是负数）。
+>   - Ta每月自动存：从罐子建好的那个月起每月一笔（`dueMonthlyDeposits`，按月份去重，漏开 App 的补上，最多 12 个月），用Ta的货币算；打开 App、回到 App、每小时看一次。
+>   - 进度按罐子的货币算（`piggyTotals`）；用别的货币存进来的另外列出来，不算进目标。
+>   - 存一笔 / 替Ta记一笔 / 取出；"记好后在聊天里告诉Ta"默认开着（`chats.send` 发一句你的话，Ta照常回）。攒够了收起来（`doneAt`），能接着攒。
+>   - 入口：地图上她的世界"一起做点什么"里紧挨着"平行时空"、"我的"里的"共同存钱罐"、经济系统页、角色的经济那页。
+> - **还没做**：Ta在聊天里用标签自己往罐子里存（现在要你替Ta记，或者等Ta记账时自己存）；两种货币之间换算；导入角色时自动写Ta的经济；你自己的账（用户的经济里没有"最近的经济情况"）。
+
 ## 10. 立绘与 NovelAI
 
 ### 10.1 立绘套装

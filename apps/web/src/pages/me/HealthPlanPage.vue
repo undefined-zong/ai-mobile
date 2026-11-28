@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CHORE_WHEN, MEAL_KEYS, moveAmount, weekdayOf, WEEKDAY_LABEL, type FitMove, type MealKey, type MealSpot, type ShoppingItem } from '@app/shared';
+import { CHORE_WHEN, dailyFood, dayFoodCost, MEAL_KEYS, moneyText, moveAmount, shoppingCost, weekdayOf, WEEKDAY_LABEL, type FitMove, type MealKey, type MealSpot, type ShoppingItem } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -25,6 +25,7 @@ import { listTime } from '@/utils/time';
  * 接了 Google 地图时，外食是附近真实的店，要买的东西按附近超市和网店真能买到的写（stores/health.ts）。
  * 要提前做的（便当、隔夜燕麦）列在"要提前做的"：开了家务系统就发到"共同的家"今天的家务里，这里看得到做没做，每件带备案。
  * 每天到点（健康设置里的时间，默认 04:00）自动排今天的（连了云端时云端排）；打开时今天、这周还没排也会排一次（接通了「健康计划」时）；之后手动"重新排"。
+ * 开了经济系统时：今天的饭一共大概多少钱、和每天的饭钱比；要买的东西每样大概多少钱、一共多少（§9.18）。
  */
 const router = useRouter();
 const personas = usePersonaStore();
@@ -80,6 +81,12 @@ const groups = computed(() => {
 function hasMore(m: FitMove) {
   return m.how.length > 0 || !!m.tips || !!m.easier;
 }
+// —— 经济：开了经济系统时，今天的饭和每天的饭钱比，要买的一共多少 ——
+const budget = computed(() => (persona.value.budget?.enabled ? persona.value.budget : undefined));
+const money = (n: number) => moneyText(n, budget.value?.currency ?? '元');
+const todayCost = computed(() => (day.value && budget.value ? dayFoodCost(day.value) : null));
+const perDay = computed(() => (budget.value ? dailyFood(budget.value, health.today()) : null));
+const shopTotal = computed(() => (week.value && budget.value ? shoppingCost(week.value.shopping) : null));
 const meals = computed(() => (day.value ? [...MEAL_KEYS, 'snack' as const].filter((k) => day.value!.meals[k]).map((k) => ({ key: k as MealKey | 'snack', meal: day.value!.meals[k]! })) : []));
 
 /** 要提前做的：在家务里做没做 */
@@ -194,6 +201,18 @@ onMounted(() => {
 
             <template v-if="meals.length">
               <div class="group-title">吃什么</div>
+              <div v-if="budget" class="cost-line mx-4 mb-2" :class="{ over: todayCost !== null && perDay !== null && todayCost > perDay * 1.05 }" data-testid="day-cost">
+                <span class="i-lucide-wallet shrink-0" />
+                <span class="flex-1 min-w-0">
+                  <template v-if="todayCost !== null">今天的饭约 {{ money(todayCost) }}</template>
+                  <template v-else>这份计划没写价格，重新排一次就按预算估</template>
+                  <template v-if="perDay !== null"> · 每天的饭钱 {{ money(perDay) }}<template v-if="todayCost !== null">{{ todayCost > perDay * 1.05 ? '，超了一点' : '，没超' }}</template></template>
+                </span>
+              </div>
+              <div v-else class="cost-line mx-4 mb-2">
+                <span class="i-lucide-wallet shrink-0" />
+                <span class="flex-1 min-w-0">想让饮食计划不超支？<RouterLink :to="`/me/personas/${persona.id}/economy`" class="text-accent-ink">打开经济系统，设个每月预算</RouterLink></span>
+              </div>
               <div class="px-4 grid gap-2">
                 <MealCard v-for="m in meals" :key="m.key" :meal="m.meal" :which="m.key" />
               </div>
@@ -257,6 +276,7 @@ onMounted(() => {
                 这周要买的
                 <button type="button" class="action" data-testid="copy-shopping" @click="copyShopping">复制清单</button>
               </div>
+              <p v-if="shopTotal !== null" class="cost-line mx-4 mb-2" data-testid="shopping-cost"><span class="i-lucide-wallet shrink-0" /><span class="flex-1 min-w-0">一共约 {{ money(shopTotal) }}<template v-if="budget?.food"> · 吃饭每月 {{ money(budget.food) }}</template></span></p>
               <div class="px-4 grid gap-2" data-testid="shopping">
                 <div v-for="g in shoppingGroups" :key="g.where" class="shop-group">
                   <div v-if="g.where || shoppingGroups.length > 1" class="shop-head">
@@ -268,7 +288,7 @@ onMounted(() => {
                   </div>
                   <div v-for="(it, i) in g.items" :key="i" class="shop-item">
                     <span class="flex-1 min-w-0">
-                      <BiName class="text-[14px]" :text="it.name" /><span v-if="it.amount" class="text-[12.5px] text-ink-3"> · {{ it.amount }}</span>
+                      <BiName class="text-[14px]" :text="it.name" /><span v-if="it.amount" class="text-[12.5px] text-ink-3"> · {{ it.amount }}</span><span v-if="budget && typeof it.price === 'number'" class="text-[12.5px] text-ink-3 num"> · 约 {{ money(it.price) }}</span>
                       <span v-if="it.note" class="block text-[12px] text-ink-3">{{ it.note }}</span>
                     </span>
                     <a v-if="it.link" :href="it.link.url" target="_blank" rel="noopener noreferrer" class="buy" :aria-label="`${it.link.label}：${it.name}`">{{ it.link.label }}</a>
@@ -298,6 +318,20 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.cost-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.cost-line.over {
+  color: var(--warn);
+}
 .card-box {
   padding: 14px;
   border-radius: 18px;

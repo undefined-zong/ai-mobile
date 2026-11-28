@@ -1,4 +1,4 @@
-import { characterPronoun } from '@app/shared';
+import { characterMoneyText, characterPronoun } from '@app/shared';
 import { assembleTaskPrompt, backgroundLibraryPrompt, getScene, missingScenes, OUTFIT_KINDS, solarTermNote, substituteMacros, WORLD_ACTIVITY_SCENES, type RhythmContext, type RhythmDay, type RhythmSlot, type RhythmTask, type World } from '@app/shared';
 import type { ChatMessage } from '../llm/types.ts';
 import type { TaskPreset } from './taskPreset.ts';
@@ -15,6 +15,7 @@ import type { TaskPreset } from './taskPreset.ts';
 /** 节律预设的程序填充块（TASK_MARKERS.rhythm） */
 export type RhythmFill =
   | 'rhythmCharacter'
+  | 'rhythmEconomy'
   | 'rhythmSource'
   | 'rhythmWorld'
   | 'rhythmTemplate'
@@ -42,6 +43,8 @@ export function rhythmTypes(input: Pick<RhythmPromptInput, 'task' | 'outfitMode'
 export function buildRhythmMessages(input: RhythmPromptInput, preset: TaskPreset): ChatMessage[] {
   const fills: Record<string, string> = {};
   for (const [k, v] of Object.entries(input.fills)) if (v) fills[k] = v;
+  // 角色的经济只填进预设里的那个程序填充块：预设里没有、或者关着，就不发（不接在最后）
+  if (!preset.blocks.some((b) => b.marker && b.enabled && b.identifier === 'rhythmEconomy')) delete fills.rhythmEconomy;
   if (input.task === 'build-world') fills.rhythmAsk = [fills.rhythmAsk, backgroundLibraryPrompt()].filter(Boolean).join('\n\n');
   return assembleTaskPrompt({ preset, fills, macros: { pronoun: input.pronoun, char: input.characterName, user: input.userName ?? '' }, type: rhythmTypes(input) }).messages;
 }
@@ -81,6 +84,8 @@ export function planDayInput(context: RhythmContext, date: string, recent: Rhyth
     fills: {
       rhythmCharacter: [`名字：${c.name}（界面里称呼"${characterPronoun(c)}"）`, c.card.description ? `描述：${sub(c.card.description)}` : '',
         c.card.personality ? `性格：${sub(c.card.personality)}` : '', c.card.scenario ? `场景：${sub(c.card.scenario)}` : ''].filter(Boolean).join('\n'),
+      // 角色的经济（§9.18）：单独一个程序填充块，怎么照着排写在节律预设的"经济：排今天照Ta的经济来"里
+      rhythmEconomy: [characterMoneyText(c), c.money?.enabled ? context.economyStatus ?? '' : ''].filter(Boolean).join('\n'),
       rhythmWorld: [`${w.name}：${w.blurb}`, '地点（id：名字 · 室内或室外 · 能一起做的事 · 一句话）：',
         ...w.locations.map((l) => `- ${l.id}：${l.name} · ${l.indoor ? '室内' : '室外'} · ${l.activities.map((a) => a.label).join('、') || '—'}${l.blurb ? ` · ${l.blurb}` : ''}`),
         people.length ? `身边的人：\n${people.map((p) => `- ${p.name}（${p.relation}）${p.note ? `：${p.note}` : ''}`).join('\n')}` : ''].filter(Boolean).join('\n'),

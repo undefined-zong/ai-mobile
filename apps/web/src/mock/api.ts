@@ -32,6 +32,8 @@ export function defaultRoutes(): AgentRoute[] {
     { role: 'rhythm', follow: 'companion', api: null, backup: null, runsOn: 'auto' },
     // 健康计划要写清楚动作怎么做、菜怎么做：默认跟随主对话（比「陪伴 · 快速」写得细）
     { role: 'health', follow: 'main', api: null, backup: null, runsOn: 'device' },
+    // 写Ta的经济：一个角色写一次，默认跟随主对话（想换模型就在 API 设置里单独设置）
+    { role: 'economy', follow: 'main', api: null, backup: null, runsOn: 'device' },
     // 日程计划：要按工具说明调 MCP、读长邮件，默认跟随主对话；每天到点在云端跑（没连云端时在 App 里"立即生成"）
     { role: 'planner', follow: 'main', api: null, backup: null, runsOn: 'hub' },
     // 心跳的控制指令：要快，默认跟随「陪伴 · 快速」
