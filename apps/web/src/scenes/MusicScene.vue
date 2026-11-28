@@ -623,7 +623,6 @@ const subtitle = computed(() => {
   <SceneShell class="music-shell" scene-id="music" hide-figure :hide-mode="solo" :title="solo ? '听音乐' : undefined" :line="solo ? undefined : line" :typing="!solo && talking">
     <template #actions>
       <button class="pill-btn" aria-label="搜歌" @click="openSearch"><span class="i-lucide-search" /></button>
-      <button class="pill-btn" aria-label="播放列表和我们的歌单" @click="listOpen = true"><span class="i-lucide-list-music" /></button>
     </template>
 
     <template #overlay>
@@ -796,8 +795,8 @@ const subtitle = computed(() => {
     <p v-else-if="notConnected && !player.demo" class="hint">{{ her.name }}不会发弹幕：{{ notConnected }}</p>
     <p v-else-if="planning" class="hint">{{ her.name }}在听这首歌的歌词……</p>
 
-    <!-- 搜歌 / 导入歌单 -->
-    <van-popup v-model:show="searchOpen" position="bottom" round :style="{ height: '78%' }">
+    <!-- 搜歌 / 导入歌单。挂到 .app-frame 上：场景面板有毛玻璃（backdrop-filter），弹层放在里面会被面板框住，只剩面板那么高 -->
+    <van-popup v-model:show="searchOpen" position="bottom" round :style="{ height: '78%' }" teleport=".app-frame">
       <div class="sheet-body">
         <div class="flex items-center gap-2 mb-2">
           <div class="seg">
@@ -868,8 +867,8 @@ const subtitle = computed(() => {
       </div>
     </van-popup>
 
-    <!-- 播放列表 / 我们的歌单 -->
-    <van-popup v-model:show="listOpen" position="bottom" round :style="{ height: '70%' }">
+    <!-- 播放列表 / 我们的歌单（只从播放键右边那个按钮打开）。同上挂到 .app-frame 上 -->
+    <van-popup v-model:show="listOpen" position="bottom" round :style="{ height: '72%' }" teleport=".app-frame">
       <div class="sheet-body">
         <div class="flex items-center gap-2 mb-2">
           <div class="seg">
