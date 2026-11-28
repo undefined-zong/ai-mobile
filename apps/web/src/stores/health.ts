@@ -47,6 +47,7 @@ import { defineStore } from 'pinia';
 import { reactive, ref } from 'vue';
 import { autoSave, getOne } from '@/db/idb';
 import { services } from '@/services';
+import { moneyRules } from '@/services/money';
 import { loadFitnessSession, sessionSpan } from '@/services/fitnessSession';
 import { countryAt } from '@/utils/shopping';
 import { useAiStore } from './ai';
@@ -385,9 +386,10 @@ export const useHealthStore = defineStore('health', () => {
   function base(persona: Persona): Partial<Record<HealthFill, string>> | null {
     const h = persona.health;
     if (!h?.enabled) return null;
-    // 钱和预算（开着时）：饭钱照它来；这个月往共同存钱罐里存了多少也写上
+    // 钱和预算（开着时）：饭钱照它来；这个月往共同存钱罐里存了多少也写上；怎么照预算排写在"钱"预设的"健康计划：照预算排饭"里
     const b = persona.budget;
-    const budget = b?.enabled ? budgetText(persona.name, b, today(), usePiggyStore().savedThisMonth(b.currency)) : '';
+    const rules = b?.enabled ? moneyRules('money-health', useCharacterStore().byId(useAppStore().activeCharacterId), persona.name) : '';
+    const budget = b?.enabled ? budgetText(persona.name, b, today(), usePiggyStore().savedThisMonth(b.currency), rules) : '';
     return { healthProfile: profileText(persona.name, h), healthTime: timeText(h), healthKitchen: kitchenText(h), ...(budget ? { healthBudget: budget } : {}) };
   }
 

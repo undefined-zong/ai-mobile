@@ -51,6 +51,7 @@ import { useHubStore } from './hub';
 import { autoSave, getEntries, write, type RemoteChange } from '@/db/idb';
 import { usePersonaStore } from './personas';
 import { characterLines, sourceLines } from '@/services/characterSource';
+import { moneyRules } from '@/services/money';
 import { starterWorldSpec } from '@/services/starterWorld';
 import { uid } from '@/utils/id';
 
@@ -332,7 +333,8 @@ export const useRhythmStore = defineStore('rhythm', () => {
     if (!c || !template) return null;
     const cfg = configOf(characterId);
     const lib = useLibraryStore();
-    return { character: { id: c.id, name: c.name, pronoun: c.pronoun, card: c.card, ...(c.money?.enabled ? { money: c.money } : {}) }, userName: userName(characterId),
+    const money = c.money?.enabled ? moneyRules('money-rhythm', c, userName(characterId)) : '';
+    return { character: { id: c.id, name: c.name, pronoun: c.pronoun, card: c.card, ...(c.money?.enabled ? { money: c.money } : {}) }, ...(money ? { moneyRules: money } : {}), userName: userName(characterId),
       timezone: useEnvironmentStore().settings.timezone, settings: cfg.settings, template,
       world: worldOf(characterId), people: cfg.people, preset: lib.withLorebooks(lib.presetForUse('rhythm', c), c) ?? null,
       promises: promiseLines(characterId) };

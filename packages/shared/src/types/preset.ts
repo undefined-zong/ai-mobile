@@ -439,6 +439,22 @@ export const RHYTHM_TASKS = {
 
 export type RhythmTask = keyof typeof RHYTHM_TASKS;
 
+/**
+ * "钱"预设里的几件事（块的触发条件写这几个名字）：
+ * - build-money 写Ta的钱：角色 → 钱 → 让 AI 按角色卡写；
+ * - money-chat 聊天里Ta怎么反应：接在聊天、一起做事、主动消息里"钱"那几行后面；
+ * - money-health 健康计划照预算排饭：接在健康计划的"钱和预算"后面；
+ * - money-rhythm 排Ta今天照Ta的钱过日子：接在节律排今天时Ta的钱后面。
+ * 后三件不单独调模型，只是把块的内容接到那件事发出去的内容里（原有的预设不用改）。
+ */
+export const MONEY_TASKS = {
+  'build-money': '写Ta的钱',
+  'money-chat': '聊天里Ta怎么反应',
+  'money-health': '健康计划照预算排饭',
+  'money-rhythm': '排Ta今天照Ta的钱过日子',
+} as const;
+export type MoneyTask = keyof typeof MONEY_TASKS;
+
 /** 生图预设里按"画什么"发送的块：块的触发条件写这几个值 */
 export const IMAGE_MODES = { scene: '画一个场景', portrait: '全身像', face: '脸部特写', background: '只画背景' } as const;
 

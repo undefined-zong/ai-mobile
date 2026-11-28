@@ -82,8 +82,8 @@ export function planDayInput(context: RhythmContext, date: string, recent: Rhyth
     fills: {
       rhythmCharacter: [`名字：${c.name}（界面里称呼"${characterPronoun(c)}"）`, c.card.description ? `描述：${sub(c.card.description)}` : '',
         c.card.personality ? `性格：${sub(c.card.personality)}` : '', c.card.scenario ? `场景：${sub(c.card.scenario)}` : '',
-        // Ta的钱（§9.18）：三餐、去哪按Ta的生活水平来（普通学生吃食堂和平价的店，AI 用 token 当钱）
-        money ? `${money}\n今天的三餐、去哪、做什么照这个生活水平来。` : ''].filter(Boolean).join('\n'),
+        // Ta的钱（§9.18）：资料是程序填的，怎么照着过写在"钱"预设的"排Ta今天：照Ta的钱过日子"里（节律预设不用改）
+        money ? [money, context.moneyRules?.trim() ?? ''].filter(Boolean).join('\n') : ''].filter(Boolean).join('\n'),
       rhythmWorld: [`${w.name}：${w.blurb}`, '地点（id：名字 · 室内或室外 · 能一起做的事 · 一句话）：',
         ...w.locations.map((l) => `- ${l.id}：${l.name} · ${l.indoor ? '室内' : '室外'} · ${l.activities.map((a) => a.label).join('、') || '—'}${l.blurb ? ` · ${l.blurb}` : ''}`),
         people.length ? `身边的人：\n${people.map((p) => `- ${p.name}（${p.relation}）${p.note ? `：${p.note}` : ''}`).join('\n')}` : ''].filter(Boolean).join('\n'),

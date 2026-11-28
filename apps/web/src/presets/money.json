@@ -4,11 +4,11 @@
   "id": "preset-money",
   "category": "money",
   "worldInfoEnabled": false,
-  "name": "钱 · 写Ta的钱",
+  "name": "钱 · Ta的钱和你的预算",
   "defaultFor": [
     "money"
   ],
-  "description": "\"角色 → 钱 → 让 AI 按角色卡写\"用：从角色卡、世界书（建过世界时也看Ta的世界）里推出Ta用什么钱、生活水平、每月进账、钱从哪来，和每个月的钱花在哪。以 AI 为设定的角色用 token 当钱（只是Ta世界里的设定）。写出来先给你看、都能改，\"就用这个\"才存。规则、输出格式都能改，字段名别改，程序按它读。",
+  "description": "钱这件事用到的说法都在这里，原有的预设不用改。\"写Ta的钱\"三块：角色 → 钱 → 让 AI 按角色卡写时用，从角色卡、世界书（建过世界时也看Ta的世界）里推出Ta用什么钱、生活水平、每月进账、钱从哪来和每个月的钱花在哪（AI 用 token 当钱），输出格式里的字段名别改；\"聊天里：Ta怎么反应\"接在聊天、一起做事、主动消息里\"钱\"那几行后面；\"健康计划：照预算排饭\"接在健康计划的\"钱和预算\"后面；\"排Ta今天：照Ta的钱过日子\"接在节律排今天时Ta的钱后面。每一块按触发条件只用在自己那件事上，关掉哪一块，那件事就不带这段要求。",
   "blocks": [
     {
       "identifier": "main",
@@ -20,7 +20,10 @@
       "injection": {
         "position": "relative",
         "depth": 4
-      }
+      },
+      "triggers": [
+        "build-money"
+      ]
     },
     {
       "identifier": "rules",
@@ -32,7 +35,10 @@
       "injection": {
         "position": "relative",
         "depth": 4
-      }
+      },
+      "triggers": [
+        "build-money"
+      ]
     },
     {
       "identifier": "format",
@@ -44,7 +50,10 @@
       "injection": {
         "position": "relative",
         "depth": 4
-      }
+      },
+      "triggers": [
+        "build-money"
+      ]
     },
     {
       "identifier": "moneyCharacter",
@@ -93,6 +102,51 @@
         "position": "relative",
         "depth": 4
       }
+    },
+    {
+      "identifier": "chatRules",
+      "name": "聊天里：Ta怎么反应",
+      "role": "system",
+      "content": "【钱：你怎么反应】上面\"钱\"里是你自己的钱（用什么钱、手头宽不宽裕、每月进账多少、每个月的钱花在哪）、{{user}}愿意让你知道的预算，和你们一起在攒的共同存钱罐。按你自己的生活水平过日子：吃什么、去哪、买东西犹不犹豫都照它来，手头紧就挑实惠的，宽裕也不炫耀；你用 token 当钱时，花钱、省钱、攒钱都说成 token。约{{user}}出去、推荐吃的时顾着{{user}}的预算，看{{user}}乱花钱可以说两句，但不说教、不翻账。存钱罐：{{user}}存了钱就具体地开心一下、说说攒够了想怎么用；你每个月也会从自己的钱里存一点，可以提；快攒够时一起期待。不要每句话都提钱。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "money-chat"
+      ]
+    },
+    {
+      "identifier": "healthRules",
+      "name": "健康计划：照预算排饭",
+      "role": "system",
+      "content": "排饭时照上面的预算来：一天的饭（三顿加零食，外食和自己做的食材都算）加起来不超过每天的饭钱；外食挑价位合适的店（附近的店后面 $ 越多越贵），贵一点的偶尔一顿，就在别的顿省回来；手头紧、月底、补充里写了想省钱时多自己做、带便当，少点外卖。\n每顿饭多写一个 \"cost\"：这顿大概多少钱（数字，用上面的钱；自己做的按这顿用掉的食材算）；要买的东西每样多写一个 \"price\"：大概多少钱（数字）。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "money-health"
+      ]
+    },
+    {
+      "identifier": "rhythmRules",
+      "name": "排Ta今天：照Ta的钱过日子",
+      "role": "system",
+      "content": "今天的三餐、去哪、做什么照{{char}}的钱来：手头紧就吃食堂、平价的小店，少花钱玩；宽裕的去好一点的地方；每个月的钱花在哪写了的，照它过（比如奶茶钱有限就别天天喝）。{{char}}用 token 当钱时，照{{pronoun}}的 token 怎么花来安排。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "money-rhythm"
+      ]
     }
   ],
   "sampler": {

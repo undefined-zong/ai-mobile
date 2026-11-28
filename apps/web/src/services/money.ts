@@ -1,5 +1,5 @@
 import { buildMoneyMessages, errorReport, errorText, samplerRequest } from '@app/ai';
-import { characterMoneyText, characterPronoun, parseMoneySpec, worldOf, type CharacterMoney, type MoneySpend } from '@app/shared';
+import { characterMoneyText, characterPronoun, parseMoneySpec, substituteMacros, triggerMatches, worldOf, type Character, type CharacterMoney, type MoneySpend, type MoneyTask } from '@app/shared';
 import { useAiStore } from '@/stores/ai';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
@@ -13,6 +13,22 @@ import { characterLines, sourceLines } from './characterSource';
  * 程序填角色、作者备注和世界书，建过世界时也填Ta的世界和身边的人，Ta现在的钱当参考；读回来先给你看（MoneyWriter），"就用这个"才存。
  * 不用、也不改节律或别的预设。
  */
+
+/**
+ * "钱"预设里某件事的那几块（开着的、触发条件写了这件事的），宏换好接起来；没有时为空（那件事就不带这段要求）。
+ * 聊天（money-chat）、健康计划（money-health）、排Ta今天（money-rhythm）用：接在程序填的钱后面，原有的预设不用改
+ */
+export function moneyRules(task: Exclude<MoneyTask, 'build-money'>, character: Pick<Character, 'name' | 'pronoun' | 'lorebookIds'> | undefined, userName: string): string {
+  const preset = useLibraryStore().presetForUse('money', character as Character | undefined);
+  if (!preset) return '';
+  const types = new Set([task]);
+  const ctx = { char: character?.name ?? '', user: userName, pronoun: character?.pronoun };
+  return preset.blocks
+    .filter((b) => b.enabled && !b.marker && b.triggers?.length && triggerMatches(b.triggers, types))
+    .map((b) => substituteMacros(b.content, ctx).trim())
+    .filter(Boolean)
+    .join('\n');
+}
 
 export type MoneyDraft = Omit<CharacterMoney, 'enabled' | 'writtenBy' | 'spending'> & { spending: MoneySpend[] };
 export type MoneyResult = { ok: true; value: MoneyDraft; model: string } | { ok: false; reason: string; detail?: string; notConnected?: boolean };

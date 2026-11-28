@@ -3,6 +3,7 @@ import { useEnvironmentStore } from '@/stores/environment';
 import { useHealthStore, workoutLine } from '@/stores/health';
 import { useHomeStore } from '@/stores/home';
 import { usePiggyStore } from '@/stores/piggy';
+import { moneyRules } from './money';
 import { usePlannerStore } from '@/stores/planner';
 import { parallelLines } from './parallel';
 
@@ -29,13 +30,18 @@ export function lifeFlags(persona: Persona | undefined, character?: Character): 
   return out;
 }
 
-/** 钱这几行：Ta的钱、你的预算（开着"让Ta知道"时）、你们在攒的共同存钱罐；都没有时为空 */
+/**
+ * 钱这几行：Ta的钱、你的预算（开着"让Ta知道"时）、你们在攒的共同存钱罐；都没有时为空。
+ * 后面接"钱"预设里"聊天里：Ta怎么反应"那一块（对话预设不用改，关掉那一块就不接）
+ */
 export function moneyLines(persona: Persona, character: Character): string {
   const her = characterMoneyText(character);
   const mine = budgetChatLine(persona.name, persona.budget, useHealthStore().today());
   const jars = piggyLines(usePiggyStore().jarsOf(character.id), character.name, persona.name, Date.now());
   const parts = [her, mine, jars].filter(Boolean);
-  return parts.length ? `【钱】\n${parts.join('\n')}` : '';
+  if (!parts.length) return '';
+  const rules = moneyRules('money-chat', character, persona.name);
+  return [`【钱】\n${parts.join('\n')}`, rules].filter(Boolean).join('\n');
 }
 
 /** 今天排好的日程计划（还没排时为空） */

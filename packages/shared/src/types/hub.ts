@@ -13,6 +13,8 @@ import type { RhythmDay, RhythmPerson, RhythmSettings, RhythmTemplate } from './
 export interface RhythmContext {
   /** money：Ta的钱（开着时排三餐照Ta的生活水平；以前的上下文没有） */
   character: Pick<Character, 'id' | 'name' | 'pronoun' | 'card'> & Partial<Pick<Character, 'money'>>;
+  /** "钱"预设里"排Ta今天：照Ta的钱过日子"那一块（宏已经换好；开了Ta的钱才有） */
+  moneyRules?: string;
   userName: string;
   timezone: string;
   settings: RhythmSettings;
