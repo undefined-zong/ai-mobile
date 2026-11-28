@@ -7,8 +7,7 @@ import type { TaskPreset } from './taskPreset.ts';
  * 节律智能体（设计文档 §4.1、§9 开头）：
  * - 建世界：从角色卡和世界书里找出她住哪、在哪读书或工作、常去哪、身边有谁，写出作息模板、三餐习惯、衣柜；
  * - 排今天：按她的世界、模板、今天的日期天气、最近几天，排今天的作息、三餐、穿着、手头的事；
- * - 优化小世界：地点、布局、作息不动，只给已有的地点补上还没写的能一起做的事；
- * - 写Ta的钱：按角色卡和世界书写Ta用什么钱、生活水平、每月进账和每个月的钱花在哪（§9.18）。
+ * - 优化小世界：地点、布局、作息不动，只给已有的地点补上还没写的能一起做的事。
  * 提示词（任务、规则、输出格式）全在节律预设里，按触发条件只发这次的任务；这里只把这一次的输入填进程序填充块。
  * 输出用 @app/shared 的 parseBuiltWorld / parsePlanDay 读，再用 checkSchedule 检查。
  */
@@ -26,7 +25,7 @@ export type RhythmFill =
   | 'rhythmAsk';
 
 export interface RhythmPromptInput {
-  task: Extract<RhythmTask, 'build-world' | 'plan-day' | 'draw-town' | 'refine-world' | 'build-money'>;
+  task: Extract<RhythmTask, 'build-world' | 'plan-day' | 'draw-town' | 'refine-world'>;
   /** 排今天、穿着每天变化时：从衣柜里挑（outfit-pick）还是每天新编（outfit-new） */
   outfitMode?: 'pick' | 'new' | null;
   characterName: string;

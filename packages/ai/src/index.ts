@@ -80,6 +80,7 @@ export * from './agents/consolidate.ts';
 export * from './agents/illustrate.ts';
 export * from './agents/rhythm.ts';
 export * from './agents/health.ts';
+export * from './agents/money.ts';
 export * from './agents/planner.ts';
 export * from './mcp/client.ts';
 export * from './mcp/oauth.ts';

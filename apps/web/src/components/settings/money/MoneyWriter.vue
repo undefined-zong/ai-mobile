@@ -1,41 +1,43 @@
 <script setup lang="ts">
-import { characterPronoun, isTokenMoney, MONEY_LEVEL_KEYS, MONEY_LEVELS, type Character, type CharacterMoney, type MoneySpend } from '@app/shared';
+import { characterPronoun, isTokenMoney, MONEY_LEVEL_KEYS, MONEY_LEVELS, type Character } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, ref } from 'vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
+import { writeMoney, type MoneyDraft } from '@/services/money';
 import { useAiStore } from '@/stores/ai';
 import { useLibraryStore } from '@/stores/library';
-import { useRhythmStore } from '@/stores/rhythm';
 import SpendingList from './SpendingList.vue';
 
 /**
- * 让 AI 写Ta的钱（节律预设的 build-money 任务，「节律」的 API；同"建世界"、写外观 tags 的做法）：
+ * 让 AI 写Ta的钱（「钱」的 API 和"钱"预设，services/money.ts；同"建世界"、写外观 tags 的做法）：
  * 从角色卡、世界书（有小世界时也看）里推出Ta用什么钱、生活水平、每月进账、钱从哪来，和每个月的开销计划（钱都花在哪）。
  * 先给你看、都能改，"就用这个"才存到角色上（顺带打开"钱"）。
  */
 const props = defineProps<{ character: Character }>();
-const rhythm = useRhythmStore();
 const ai = useAiStore();
 const pron = computed(() => characterPronoun(props.character));
-const status = computed(() => ai.status('rhythm'));
-const presetName = computed(() => useLibraryStore().presetForUse('rhythm', props.character)?.name ?? '');
+const status = computed(() => ai.status('money'));
+const presetName = computed(() => useLibraryStore().presetForUse('money', props.character)?.name ?? '');
 const has = computed(() => !!props.character.money?.spending?.length || !!props.character.money?.writtenBy);
 
-type Draft = Omit<CharacterMoney, 'enabled' | 'writtenBy' | 'spending'> & { spending: MoneySpend[]; model: string };
-const draft = ref<Draft | null>(null);
-const busy = computed(() => rhythm.busy[props.character.id] === 'money');
+const draft = ref<(MoneyDraft & { model: string }) | null>(null);
+const busy = ref(false);
 const error = ref<{ reason: string; detail: string } | null>(null);
 
 async function ask() {
   if (busy.value) return;
+  busy.value = true;
   error.value = null;
-  const r = await rhythm.buildMoney(props.character.id);
-  if (!r.ok) {
-    error.value = { reason: r.reason, detail: r.detail ?? r.reason };
-    return;
+  try {
+    const r = await writeMoney(props.character.id);
+    if (!r.ok) {
+      error.value = { reason: r.reason, detail: r.detail ?? r.reason };
+      return;
+    }
+    draft.value = { ...(JSON.parse(JSON.stringify(r.value)) as MoneyDraft), model: r.model };
+  } finally {
+    busy.value = false;
   }
-  const money = JSON.parse(JSON.stringify(r.value.money)) as typeof r.value.money;
-  draft.value = { ...money, spending: money.spending ?? [], model: r.value.model };
 }
 const monthly = computed({
   get: () => draft.value?.monthly ?? '',
@@ -67,7 +69,7 @@ function use() {
       <span class="text-[12px] text-ink-3 flex-1 min-w-[10em]">从角色卡、世界书里推出{{ pron }}的家境、钱从哪来、每个月的钱花在哪</span>
     </div>
     <p v-if="!status.live && !draft" class="mw-note">
-      写{{ pron }}的钱用「节律」的 API（{{ status.reason }}）。<RouterLink to="/me/api?feature=rhythm" class="text-accent-ink">去设置</RouterLink>
+      写{{ pron }}的钱用「钱」的 API（{{ status.reason }}）。<RouterLink to="/me/api?feature=money" class="text-accent-ink">去设置</RouterLink>
     </p>
     <ErrorDetails v-if="error" :title="error.reason" :detail="error.detail" max-height="30vh" class="mt-2" />
 
@@ -92,7 +94,7 @@ function use() {
       <textarea id="mw-note" v-model="draft.note" class="textarea !min-h-[64px]" maxlength="300" />
       <div class="field-label">每个月的钱花在哪</div>
       <SpendingList v-model="draft.spending" :unit="draft.unit" :monthly="draft.monthly" :token="token" />
-      <div class="text-[12px] text-ink-3 mt-2">{{ draft.model }} 写的，按节律预设「{{ presetName }}」</div>
+      <div class="text-[12px] text-ink-3 mt-2">{{ draft.model }} 写的，按"钱"预设「{{ presetName }}」</div>
       <div class="flex gap-2 mt-2.5">
         <van-button round block size="small" :loading="busy" @click="ask">再写一次</van-button>
         <van-button round block size="small" type="primary" data-testid="money-ai-use" @click="use">就用这个</van-button>

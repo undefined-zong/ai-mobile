@@ -31,7 +31,7 @@ const chars = useCharacterStore();
 const GROUPS: { title: string; roles: AgentRole[]; note: string }[] = [
   {
     title: '文字',
-    roles: ['main', 'secondary', 'companion', 'decor', 'date', 'rest', 'heart', 'sidestory', 'novel', 'summary', 'consolidate', 'imagePrompt', 'rhythm', 'health', 'planner', 'parallel', 'device', 'proactive', 'social', 'diary', 'assistant', 'vision'],
+    roles: ['main', 'secondary', 'companion', 'decor', 'date', 'rest', 'heart', 'sidestory', 'novel', 'summary', 'consolidate', 'imagePrompt', 'rhythm', 'health', 'money', 'planner', 'parallel', 'device', 'proactive', 'social', 'diary', 'assistant', 'vision'],
     note: '渠道可选自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek。「陪伴 · 快速」写一起做事时的短句，选便宜、快的模型；生图提示词、节律、约会、休息和心跳的控制指令默认跟随它（约会、休息可以改成单独设置，不和它共用）。心跳里打字聊天默认跟随主对话，可以改成单独设置，不和主对话共用。其余功能可以跟随主对话或「陪伴 · 快速」，也可以单独设置。',
   },
   { title: '语音', roles: ['tts', 'stt'], note: '语音合成可选自定义（OpenAI 格式 /audio/speech）、硅基流动、MiniMax、火山引擎、Fish Audio、GPT-SoVITS；音色在"我的 → 语音"里按角色设置。' },

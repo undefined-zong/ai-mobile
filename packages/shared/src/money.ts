@@ -91,6 +91,7 @@ export function dailyFood(b: Pick<BudgetSettings, 'food'>, date: string): number
 
 /**
  * 给「健康计划」的"钱和预算"那一块（没开时为空，这一块就不发）。
+ * 自带的健康预设里没有这一块，也没讲钱：怎么照预算排、每顿多写 cost、要买的多写 price，都写在这一块里，健康预设不用改。
  * savedThisMonth：这个月你往共同存钱罐里存了多少（按你的钱算的那几笔），有就写上
  */
 export function budgetText(name: string, b: BudgetSettings | undefined, date: string, savedThisMonth = 0): string {
@@ -105,7 +106,13 @@ export function budgetText(name: string, b: BudgetSettings | undefined, date: st
   if (b.note) lines.push(`补充：${b.note}`);
   if (savedThisMonth > 0) lines.push(`这个月往共同存钱罐里存了 ${moneyText(savedThisMonth, c)}。`);
   if (!lines.length) return '';
-  return [`钱按${unitLabel(c)}算。`, ...lines].join('\n');
+  const ask = b.monthly || b.food
+    ? [
+        '排饭时照这个预算来：一天的饭（三顿加零食，外食和自己做的食材都算）加起来不超过每天的饭钱；外食挑价位合适的店（附近的店后面 $ 越多越贵），贵一点的偶尔一顿，就在别的顿省回来；手头紧时多自己做、带便当，少点外卖。',
+        `每顿饭多写一个 "cost"：这顿大概多少钱（数字，按${unitLabel(c)}算；自己做的按这顿用掉的食材算）；要买的东西每样多写一个 "price"：大概多少钱（数字）。`,
+      ]
+    : [];
+  return [`钱和预算（钱按${unitLabel(c)}算）：`, ...lines, ...ask].join('\n');
 }
 
 /** 聊天里"钱"那几行的你那部分（开着"让Ta知道"时） */
