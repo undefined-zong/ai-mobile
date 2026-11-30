@@ -198,14 +198,14 @@ function goHeart(characterId: string) {
   void router.push('/scene/heart');
 }
 
-// —— 平行时空：也一直在，紧挨着心跳（她的节律和你的今天一左一右） ——
+// —— 平行时空：也一直在，放在戳戳乐原来那格（她的节律和你的今天一左一右） ——
 const parallel = useParallelStore();
 function goParallel(characterId: string) {
   app.activeCharacterId = characterId;
   void router.push(`/parallel/${encodeURIComponent(characterId)}`);
 }
 
-// —— 共同存钱罐：也一直在，紧挨着平行时空（你和她一起攒钱） ——
+// —— 共同存钱罐：也一直在，紧挨着戳戳乐（你和她一起攒钱） ——
 const piggy = usePiggyStore();
 function goPiggy(characterId: string) {
   app.activeCharacterId = characterId;
@@ -260,12 +260,16 @@ function openChar(c: Character) {
 
 // —— 一起做点什么：每件事都在（共同的家、心跳、出逃另有入口），她的世界里没地方做的在她家做 ——
 const placesFor = (sceneId: SceneId) => scenePlaces(world.value, sceneId);
-const tiles = computed(() =>
-  TOGETHER_SCENES.map((s) => {
-    const places = placesFor(s.id);
-    return { scene: s, count: places.length, where: places.length > 1 ? `${places.length} 个地方` : (places[0]?.name ?? '') };
-  }),
-);
+function sceneTile(s: SceneDef) {
+  const places = placesFor(s.id);
+  return { scene: s, count: places.length, where: places.length > 1 ? `${places.length} 个地方` : (places[0]?.name ?? '') };
+}
+/** 平行时空和戳戳乐换了位置：戳戳乐原来那格是平行时空（null），戳戳乐挪到心跳后面 */
+const tiles = computed(() => TOGETHER_SCENES.map((s) => (s.id === 'poke' ? null : sceneTile(s))));
+const pokeTile = computed(() => {
+  const s = TOGETHER_SCENES.find((x) => x.id === 'poke');
+  return s ? sceneTile(s) : null;
+});
 const selectedScene = ref<SceneDef | null>(null);
 const actOpen = ref(false);
 const places = computed(() => (selectedScene.value ? placesFor(selectedScene.value.id) : []));
@@ -356,11 +360,19 @@ watch(
 
         <div class="group-title">一起做点什么</div>
         <div class="acts">
-          <button v-for="t in tiles" :key="t.scene.id" class="act press" :style="{ '--tone': t.scene.tint }" @click="openActivity(t.scene)">
-            <span class="act-icon"><span :class="t.scene.icon" /></span>
-            <span class="act-name">{{ t.scene.name }}</span>
-            <span class="act-where">{{ t.where }}</span>
-          </button>
+          <template v-for="t in tiles" :key="t?.scene.id ?? 'parallel'">
+            <button v-if="t" class="act press" :style="{ '--tone': t.scene.tint }" @click="openActivity(t.scene)">
+              <span class="act-icon"><span :class="t.scene.icon" /></span>
+              <span class="act-name">{{ t.scene.name }}</span>
+              <span class="act-where">{{ t.where }}</span>
+            </button>
+            <!-- 平行时空：一直在，放在戳戳乐原来那格 -->
+            <button v-else class="act press" style="--tone: #9fb4e8" data-act="parallel" @click="goParallel(owner.id)">
+              <span class="act-icon"><span class="i-lucide-orbit" /></span>
+              <span class="act-name">平行时空</span>
+              <span class="act-where">{{ parallel.unreadOf(owner.id) ? `${parallel.unreadOf(owner.id)} 条新留言` : `和${owner.name}` }}</span>
+            </button>
+          </template>
           <RouterLink :to="`/call/${owner.id}`" class="act press" style="--tone: #e8c26a">
             <span class="act-icon"><span class="i-lucide-phone" /></span>
             <span class="act-name">打电话</span>
@@ -378,13 +390,13 @@ watch(
             <span class="act-name">心跳</span>
             <span class="act-where">{{ toys.ready ? `玩具连着` : `和${owner.name}` }}</span>
           </button>
-          <!-- 平行时空：一直在，紧挨着心跳 -->
-          <button class="act press" style="--tone: #9fb4e8" data-act="parallel" @click="goParallel(owner.id)">
-            <span class="act-icon"><span class="i-lucide-orbit" /></span>
-            <span class="act-name">平行时空</span>
-            <span class="act-where">{{ parallel.unreadOf(owner.id) ? `${parallel.unreadOf(owner.id)} 条新留言` : `和${owner.name}` }}</span>
+          <!-- 戳戳乐：和平行时空换了位置，紧挨着心跳 -->
+          <button v-if="pokeTile" class="act press" :style="{ '--tone': pokeTile.scene.tint }" data-act="poke" @click="openActivity(pokeTile.scene)">
+            <span class="act-icon"><span :class="pokeTile.scene.icon" /></span>
+            <span class="act-name">{{ pokeTile.scene.name }}</span>
+            <span class="act-where">{{ pokeTile.where }}</span>
           </button>
-          <!-- 共同存钱罐：一直在，紧挨着平行时空 -->
+          <!-- 共同存钱罐：一直在，紧挨着戳戳乐 -->
           <button class="act press" style="--tone: #f2b8c6" data-act="piggy" @click="goPiggy(owner.id)">
             <span class="act-icon"><span class="i-lucide-piggy-bank" /></span>
             <span class="act-name">存钱罐</span>
