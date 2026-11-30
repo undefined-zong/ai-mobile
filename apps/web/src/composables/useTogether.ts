@@ -134,7 +134,10 @@ export function useTogether(
 
   const sceneDef = (id: SceneId) => SCENES.find((s) => s.id === id)!;
   const rank = (id: SceneId) => (COMMON.includes(id) ? COMMON.indexOf(id) : COMMON.length);
-  /** 她世界里能做的活动（常用的排前面）+ 打电话、共同的家、心跳、平行时空、共同存钱罐、出逃（后六个一直在） */
+  /**
+   * 她世界里能做的活动（常用的排前面）+ 打电话、共同的家、心跳、戳戳乐、共同存钱罐、出逃。
+   * 平行时空和戳戳乐换了位置：平行时空排在戳戳乐原来那格，戳戳乐挪到心跳后面。
+   */
   const tiles = computed((): TogetherTile[] => {
     const c = who.value;
     if (!c) return [];
@@ -143,21 +146,24 @@ export function useTogether(
     const heart = sceneDef('heart');
     const escape = sceneDef('escape');
     const unread = parallel.unreadOf(c.id);
+    const sceneTile = (s: (typeof scenes)[number]): TogetherTile => ({
+      key: s.id,
+      name: s.name,
+      icon: s.icon,
+      tint: s.tint,
+      where: defaultPlace(s.id)?.name ?? '',
+      scene: s.id,
+      near: !!here.value?.activities.some((a) => a.sceneId === s.id),
+      run: () => goScene(s.id),
+    });
+    const parallelTile: TogetherTile = { key: 'parallel', name: '平行时空', icon: 'i-lucide-orbit', tint: '#9fb4e8', where: unread ? `${unread} 条新留言` : `和${c.name}`, run: goParallel };
+    const poke = scenes.find((s) => s.id === 'poke');
     return [
-      ...scenes.map((s) => ({
-        key: s.id,
-        name: s.name,
-        icon: s.icon,
-        tint: s.tint,
-        where: defaultPlace(s.id)?.name ?? '',
-        scene: s.id,
-        near: !!here.value?.activities.some((a) => a.sceneId === s.id),
-        run: () => goScene(s.id),
-      })),
+      ...scenes.map((s) => (s.id === 'poke' ? parallelTile : sceneTile(s))),
       { key: 'call', name: '打电话', icon: 'i-lucide-phone', tint: '#e8c26a', where: `给${c.name}`, run: goCall },
       { key: 'home', name: home.name, icon: home.icon, tint: home.tint, where: '你的家', run: goHome },
       { key: 'heart', name: heart.name, icon: heart.icon, tint: heart.tint, where: `和${c.name}`, run: goHeart },
-      { key: 'parallel', name: '平行时空', icon: 'i-lucide-orbit', tint: '#9fb4e8', where: unread ? `${unread} 条新留言` : `和${c.name}`, run: goParallel },
+      ...(poke ? [sceneTile(poke)] : [parallelTile]),
       { key: 'piggy', name: '存钱罐', icon: 'i-lucide-piggy-bank', tint: '#f2b8c6', where: piggy.tileWhere(c.id, c.name), run: goPiggy },
       { key: 'escape', name: escape.name, icon: escape.icon, tint: escape.tint, where: `带${c.name}去远方`, run: goEscape },
     ];
