@@ -3,7 +3,7 @@ import type { Character, Persona, PromptCardFields } from './character.ts';
 import type { Chat, Message } from './chat.ts';
 import type { Lorebook } from './lorebook.ts';
 import type { Preset } from './preset.ts';
-import type { ProactiveRule, Touchpoint, NotificationPreview } from './proactive.ts';
+import type { ProactiveAgenda, ProactiveRule, Touchpoint, NotificationPreview } from './proactive.ts';
 import type { EnvironmentSettings } from './settings.ts';
 import type { TextObfuscationSettings } from './obfuscation.ts';
 import type { World } from '../locations.ts';
@@ -54,6 +54,8 @@ export interface ProactiveContext {
   rules: ProactiveRule[];
   /** An active study/sleep session is refreshed by the client and expires if it disappears. */
   busyUntil: number;
+  /** 今天的安排（你那边没做完的、她的节律）：排"你的事快开始了""Ta要去做事了"；旧版 App 没有 */
+  agenda?: ProactiveAgenda | null;
   preview: NotificationPreview;
 }
 

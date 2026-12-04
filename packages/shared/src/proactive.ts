@@ -2,7 +2,7 @@ import { anniversaryTitle, nextAnniversary } from './anniversary.ts';
 import { shiftDate, zonedDateKey, zonedInstant, zonedParts } from './timezone.ts';
 import type { Character, ProactivePersonality, Relationship } from './types/character.ts';
 import type { HHMM, ISODate } from './types/common.ts';
-import type { ProactiveRule, ProactiveTriggerId, Touchpoint } from './types/proactive.ts';
+import type { ProactiveAgenda, ProactiveAgendaItem, ProactiveRule, ProactiveTriggerId, Touchpoint } from './types/proactive.ts';
 import type { EnvironmentSettings } from './types/settings.ts';
 
 /**
@@ -12,6 +12,8 @@ import type { EnvironmentSettings } from './types/settings.ts';
  * 同一天、同一个角色排出来的总是同一份（时间的偏移和概率都按 日期 + 角色 + 规则 算），
  * 所以 App 展示和 Worker 排期使用同一个函数、同一个时区，结果一致。
  * 纪念日那天排一次（回忆页里记的纪念日）；天气变化、运动夸夸、学习打卡由事件触发，不按时间排。
+ * 跟着今天的安排（agenda，手机上传）排的两种每天都不一样：你的事开始前几分钟轻轻提一句（plan-start），
+ * 她换去做下一件事之前跟你说一声（her-start）；这两种来的那一阵，附近的久坐、想你就不来了，免得挤在一起。
  */
 
 export interface ProactivePlanInput {
@@ -24,10 +26,23 @@ export interface ProactivePlanInput {
   date?: string;
   /** 这个角色记着的待跟进的事（到期时间在这一天的会排进去） */
   followups?: { id: string; content: string; dueAt: number }[];
+  /** 今天的安排（节律日和 date 一样才用） */
+  agenda?: ProactiveAgenda | null;
 }
 
 /** 按时间排的触发器（其余由事件触发） */
-export const TIMED_TRIGGERS: ProactiveTriggerId[] = ['wake-call', 'morning', 'breakfast', 'lunch', 'dinner', 'sedentary', 'miss-you', 'bedtime', 'followup', 'anniversary'];
+export const TIMED_TRIGGERS: ProactiveTriggerId[] = ['wake-call', 'morning', 'breakfast', 'lunch', 'dinner', 'sedentary', 'miss-you', 'bedtime', 'followup', 'anniversary', 'plan-start', 'her-start'];
+
+/** 你的事快开始了：一天最多几条、两条至少隔多久（分钟） */
+const PLAN_MAX = 5;
+const PLAN_GAP = 60;
+/** Ta要去做事了：一天最多几条、两段至少隔多久 */
+const HER_MAX = 3;
+const HER_GAP = 120;
+/** 跟着安排来的那一阵（前后这么多分钟）里，久坐、想你不来 */
+const AGENDA_QUIET = 60;
+/** 有了跟着安排来的消息，这几种就让一让 */
+const SOFT_TRIGGERS: ProactiveTriggerId[] = ['sedentary', 'miss-you'];
 
 /** 性格决定频率：粘人的更常来，独立的只在重要时刻 */
 const PERSONALITY_FACTOR: Record<ProactivePersonality, number> = { clingy: 1.2, balanced: 1, independent: 0.7 };
@@ -43,7 +58,23 @@ export const PROACTIVE_HINTS: Partial<Record<ProactiveTriggerId, string>> = {
   sedentary: '{{user}}可能坐了很久：拉{{user}}起来走走、喝口水',
   'miss-you': '有一阵没聊了：说想{{user}}了，或者分享身边的一件小事',
   bedtime: '过了睡觉时间：催{{user}}去睡觉',
+  'plan-start': '{{user}}今天安排里的一件事快开始了：像顺口提一句那样说，不催',
+  'her-start': '你要去做下一件事了：跟{{user}}说一声你要去干嘛',
 };
+
+/** 你的事快开始了：怎么提（没压力） */
+function planHint(it: ProactiveAgendaItem): string {
+  return `{{user}}今天安排里的「${it.title}」${hhmmOf(it.start)} 开始，快到了：像顺口提一句那样告诉{{user}}，一两句，没有压力——不催，不说"该去了""要加油""别偷懒"；可以说累了就挪一挪、少做一点也没关系`;
+}
+
+/** Ta要去做事了：怎么说 */
+function herHint(it: ProactiveAgendaItem): string {
+  return `你 ${hhmmOf(it.start)} 要${herWhat(it)}了：去之前跟{{user}}说一声你要去做什么，像随口报备一样，一两句；{{user}}这会儿的事对得上就顺口提一句，对不上就不提`;
+}
+/** "去咖啡馆画稿"：名字里已经有地点的不再写一遍 */
+function herWhat(it: ProactiveAgendaItem): string {
+  return it.place && !it.title.includes(it.place) ? `${it.title}（在${it.place}）` : it.title;
+}
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -99,6 +130,8 @@ interface Draft {
   minute: number;
   action: Touchpoint['action'];
   hint: string;
+  /** 跟着安排排的：是哪一项 */
+  ref?: string;
 }
 
 export function planTouchpoints(input: ProactivePlanInput): Touchpoint[] {
@@ -154,6 +187,41 @@ export function planTouchpoints(input: ProactivePlanInput): Touchpoint[] {
     if (titles.length) add('anniversary', wake + 30 + Math.round(90 * jitter('anniversary')), 'message', `今天是${titles.join('，也是')}：记着这个日子，跟{{user}}说说`);
   }
 
+  // 跟着今天的安排：时间每天都不一样
+  const agenda = input.agenda && input.agenda.date === date ? input.agenda : null;
+  const planned: Draft[] = [];
+  if (agenda && on('plan-start')) {
+    let last = -Infinity;
+    // 吃饭有早饭、午饭、晚饭那几条，不重复
+    for (const it of agenda.mine.filter((x) => x.kind !== 'meal').sort((a, b) => a.start - b.start)) {
+      // 开始前 5–15 分钟（每天、每件不一样）
+      const minute = it.start - 5 - Math.round(10 * jitter(`plan:${it.key}`));
+      if (minute < wake || minute > sleep || minute - last < PLAN_GAP) continue;
+      planned.push({ ruleId: 'plan-start', key: `plan:${it.key}`, minute, action: 'message', hint: planHint(it), ref: it.key });
+      last = minute;
+      if (planned.length >= PLAN_MAX) break;
+    }
+  }
+  if (agenda && on('her-start')) {
+    // 她醒着、你也醒着时开始的那几段（睡觉的不算），每天按日期挑几段，隔开一点
+    const order = (it: ProactiveAgendaItem) => hashUnit(`${date}|${c.id}|her|${it.key}`);
+    const pool = agenda.her.filter((x) => x.start >= wake + 40 && x.start <= sleep - 30 && !x.title.includes('睡')).sort((a, b) => order(a) - order(b));
+    const picked: ProactiveAgendaItem[] = [];
+    for (const it of pool) {
+      if (picked.some((p) => Math.abs(p.start - it.start) < HER_GAP)) continue;
+      picked.push(it);
+      if (picked.length >= HER_MAX) break;
+    }
+    for (const it of picked) {
+      const minute = it.start - 2 - Math.round(8 * jitter(`her:${it.key}`));
+      // 和你那边快开始的那条挨着：并成一条说
+      const near = planned.find((d) => d.ruleId === 'plan-start' && Math.abs(d.minute - minute) <= 30);
+      if (near) near.hint += `；另外你自己 ${hhmmOf(it.start)} 也要${herWhat(it)}了，可以顺便说一句`;
+      else planned.push({ ruleId: 'her-start', key: `her:${it.key}`, minute, action: 'message', hint: herHint(it), ref: it.key });
+    }
+  }
+  drafts.push(...planned);
+
   drafts.sort((a, b) => a.minute - b.minute);
   // 没有条数上限：来几次只看打开了哪些时段和性格（粘人的每个时段几乎都来，独立的随缘）
   const factor = PERSONALITY_FACTOR[p.personality] ?? 1;
@@ -175,6 +243,12 @@ export function planTouchpoints(input: ProactivePlanInput): Touchpoint[] {
   if (!drafts.some((d) => !reason.has(d)) && lucky.length) {
     reason.delete(lucky.sort((a, b) => a.miss - b.miss)[0]!.d);
   }
+  // 跟着安排来的那一阵，久坐、想你让一让
+  const coming = drafts.filter((d) => d.ref && !reason.has(d));
+  for (const d of drafts) {
+    if (reason.has(d) || !SOFT_TRIGGERS.includes(d.ruleId)) continue;
+    if (coming.some((x) => Math.abs(x.minute - d.minute) < AGENDA_QUIET)) reason.set(d, '跟着今天安排来的消息就在这附近，这次不来');
+  }
   return drafts.map((d): Touchpoint => {
     const skipReason = reason.get(d);
     return {
@@ -188,6 +262,7 @@ export function planTouchpoints(input: ProactivePlanInput): Touchpoint[] {
       dueAt: zonedInstant(date, d.minute, timeZone),
       action: d.action,
       hint: d.hint,
+      ...(d.ref ? { ref: d.ref } : {}),
       status: skipReason ? 'skipped' : 'planned',
       ...(skipReason ? { skipReason } : {}),
     };

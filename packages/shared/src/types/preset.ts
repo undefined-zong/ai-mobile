@@ -419,7 +419,10 @@ export type PlannerTask = keyof typeof PLANNER_TASKS;
  * - parallel-reply 回你的留言：你留了言、或者在留言下面回了她；
  * - parallel-request 你请她改日程：她决定答不答应，答应了写出改成什么样（只改今天的）；
  * - parallel-plan 整理你的一天：每天到点把日程计划、家务、健康计划整理成平行时空里你的一份计划（"平行时空 · 整理你的一天"预设）；
- * - parallel-capture AI 记一件事：你随口说一句，整理成要做的事，避开这几天已有的安排排进去（"平行时空 · AI 记一件事"预设）。
+ * - parallel-capture AI 记一件事：你随口说一句，整理成要做的事，避开这几天已有的安排排进去（"平行时空 · AI 记一件事"预设）；
+ * - parallel-cheer 勾掉时回一句：你在平行时空里勾掉一件事，她马上在那一项下面回一句；
+ * - parallel-checkin 陪你看今天：每天第一次打开 App 时她说一句开场，陪你看一眼今天的安排；
+ * - parallel-adjust 照你说的改今天：看今天的安排时你说了想怎么改，她回你，并写出要挪的、今天不做的、挪到明天的、要加的。
  */
 export const PARALLEL_TASKS = {
   'parallel-post': 'Ta给你留言',
@@ -427,6 +430,9 @@ export const PARALLEL_TASKS = {
   'parallel-request': '你请Ta改日程',
   'parallel-plan': '整理你的一天',
   'parallel-capture': 'AI 记一件事',
+  'parallel-cheer': '勾掉时回一句',
+  'parallel-checkin': '陪你看今天',
+  'parallel-adjust': '照你说的改今天',
 } as const;
 export type ParallelTask = keyof typeof PARALLEL_TASKS;
 

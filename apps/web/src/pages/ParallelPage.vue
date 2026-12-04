@@ -7,10 +7,13 @@ import { useRoute } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
 import PersonaAvatar from '@/components/common/PersonaAvatar.vue';
 import Segmented from '@/components/common/Segmented.vue';
+import PlaylistMusic from '@/components/scene/PlaylistMusic.vue';
 import PageHeader from '@/layouts/PageHeader.vue';
 import {
   arrangeDay,
   arrangedState,
+  cheerDone,
+  cheerState,
   decideRequest,
   editEntry,
   hiddenEntries,
@@ -28,11 +31,15 @@ import {
   sendNote,
   toggleCheck,
   toggleEntry,
+  uncheer,
   userReply,
   type EntryEdit,
 } from '@/services/parallel';
+import { showCheckIn } from '@/services/parallelCheckIn';
 import { calendarState, linkToCalendar, syncItemCalendar, unlinkCalendar } from '@/services/calendarSync';
 import { applyCapture, captureStatus, draftCapture, type CaptureResult } from '@/services/parallelCapture';
+import { parallelMusic } from '@/services/musicPlayer';
+import { parallelSearches } from '@/services/playlistSearches';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useEnvironmentStore } from '@/stores/environment';
@@ -74,7 +81,11 @@ let timer: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
   timer = setInterval(() => (tick.value = Date.now()), 60_000);
 });
-onBeforeUnmount(() => clearInterval(timer));
+onBeforeUnmount(() => {
+  clearInterval(timer);
+  // 离开平行时空音乐就停（同各个模块的音乐）
+  parallelMusic.stop();
+});
 const nowMin = computed(() => (void tick.value, nowDayMinute(Date.now(), env.settings.timezone)));
 
 const her = computed(() => (void tick.value, character.value ? herTimeline(character.value.id) : []));
@@ -111,12 +122,22 @@ function noteMinute(n: ParallelNote): number {
   const p = zonedParts(n.at, env.settings.timezone);
   return dayMinute(p.hour * 60 + p.minute);
 }
+/** 你勾掉一件事时她在那一项下面回的那一句：挂在那一项下面，不另排进时间线（那一项拿掉了的照常排） */
+const cheers = computed(() => {
+  const keys = new Set(mine.value.map((e) => e.key));
+  const map = new Map<string, ParallelNote>();
+  for (const n of todayNotes.value) if (n.cheer && n.about?.side === 'me' && keys.has(n.about.key)) map.set(n.about.key, n);
+  return map;
+});
+const attached = computed(() => new Set([...cheers.value.values()].map((n) => n.id)));
 const rows = computed(() => {
   const now = nowMin.value;
   const list: Row[] = [
     ...her.value.map((e): Row => ({ id: e.key, side: 'her', min: e.start, past: (e.end ?? e.start ?? 0) <= now, entry: e })),
     ...mine.value.map((e): Row => ({ id: e.key, side: 'me', min: e.start, past: e.start !== null && (e.end ?? e.start) <= now, entry: e })),
-    ...todayNotes.value.map((n): Row => ({ id: n.id, side: n.authorId === PARALLEL_USER ? 'me' : 'her', min: noteMinute(n), past: true, note: n })),
+    ...todayNotes.value
+      .filter((n) => !attached.value.has(n.id))
+      .map((n): Row => ({ id: n.id, side: n.authorId === PARALLEL_USER ? 'me' : 'her', min: noteMinute(n), past: true, note: n })),
   ];
   return {
     untimed: list.filter((r) => r.min === null),
@@ -143,6 +164,11 @@ function keepPast(r: Row, now: number): boolean {
   if ((r.min as number) >= now - RECENT_MIN) return true;
   const e = r.entry;
   if (!e) return false;
+  // 刚勾掉、她正在回或者一小时内刚回过的也留着，看得到她在下面说的那句
+  if (r.side === 'me' && e.done && character.value) {
+    const cheer = cheers.value.get(e.key);
+    if (cheerState(character.value.id, e.key).busy || (cheer && noteMinute(cheer) >= now - RECENT_MIN)) return true;
+  }
   return !!e.now || (r.side === 'me' && !e.done && e.end !== null && now < e.end);
 }
 const split = computed(() => {
@@ -277,8 +303,33 @@ function clockOf(min: number): string {
 // —— 勾 ——
 
 function toggle(e: ParallelEntry) {
+  const was = e.done;
   const why = toggleEntry(persona.value, e);
-  if (why) showToast(why);
+  if (why) return showToast(why);
+  const c = character.value;
+  if (!c || e.side !== 'me') return;
+  if (was) return uncheer(c.id, e.key);
+  // 她马上在这一项下面回一句；不定时的那一项收在"随时"里，展开让你看得到
+  if (e.start === null) anytimeOpen.value = true;
+  void cheerDone(c.id, e);
+}
+/** 这一项下面她回的那一句（在写、没写成） */
+function cheerFor(e: ParallelEntry): { note?: ParallelNote; busy: boolean; failure?: string } | null {
+  const c = character.value;
+  if (!c || e.side !== 'me') return null;
+  const note = cheers.value.get(e.key);
+  if (note) return { note, busy: false };
+  if (!e.done) return null;
+  const st = cheerState(c.id, e.key);
+  return st.busy || st.failure ? st : null;
+}
+/** 模板里用：有就是一项的数组（v-for 拿到一个本地变量），没有就是空的 */
+function cheerSlot(e: ParallelEntry) {
+  const v = cheerFor(e);
+  return v ? [{ key: e.key, ...v }] : [];
+}
+function retryCheer(e: ParallelEntry) {
+  if (character.value) void cheerDone(character.value.id, e);
 }
 function tapNode(r: Row) {
   if (r.note) return openThread(r.note);
@@ -512,6 +563,11 @@ const thread = ref<ParallelNote | null>(null);
 const replyText = ref('');
 const threadNote = computed(() => (thread.value ? (parallel.noteById(thread.value.id) ?? null) : null));
 function openThread(n: ParallelNote) {
+  // 早上陪你看今天的那一条：打开"看一眼今天"，接着跟她说、照你说的改
+  if (n.checkIn && n.date === today.value && n.authorId !== PARALLEL_USER) {
+    n.unread = false;
+    return showCheckIn(n.characterId);
+  }
   thread.value = n;
   replyText.value = '';
   n.unread = false;
@@ -548,6 +604,11 @@ function stampOf(at: number): string {
   return new Intl.DateTimeFormat('zh-CN', { timeZone: env.settings.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
 }
 
+// —— 音乐（网易云的歌单，播放器 parallelMusic，播放列表单独存） ——
+
+const musicOpen = ref(false);
+const musicPlaying = computed(() => parallelMusic.state.playing && !parallelMusic.state.fading);
+
 // —— 设置 ——
 
 const settingsOpen = ref(false);
@@ -555,6 +616,11 @@ const charSettings = computed(() => (character.value ? parallel.characterSetting
 /** 每天几点整理你的一天：写对了才存 */
 function setPlanAt(v: string) {
   if (toMinutes(v) !== null) parallel.settings.planAt = v;
+}
+function openCheckInNow() {
+  if (!character.value) return;
+  settingsOpen.value = false;
+  showCheckIn(character.value.id);
 }
 async function askNow() {
   const c = character.value;
@@ -577,14 +643,24 @@ watch(
   },
   { immediate: true },
 );
-/** 钉在此刻卡片下面的：她今天最近的一条留言 */
-const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.authorId !== PARALLEL_USER) ?? null);
+/** 钉在此刻卡片下面的：她今天最近的一条留言（挂在某一项下面的那几句不算） */
+const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.authorId !== PARALLEL_USER && !attached.value.has(n.id)) ?? null);
 </script>
 
 <template>
   <div class="page" data-page="parallel">
     <PageHeader title="平行时空" :subtitle="character ? `${character.name}和${persona.name}的今天 · ${dateText}` : ''" :fallback="app.mapPath">
       <template #right>
+        <button
+          v-if="character"
+          class="icon-btn"
+          :class="{ 'text-accent-ink': musicPlaying }"
+          :aria-label="musicPlaying ? `音乐：${parallelMusic.current()?.title ?? '正在播放'}` : '音乐'"
+          data-testid="parallel-music-btn"
+          @click="musicOpen = true"
+        >
+          <span class="text-[20px]" :class="parallelMusic.state.loading ? 'i-lucide-loader-circle spin' : musicPlaying ? 'i-lucide-disc-3 spin-slow' : 'i-lucide-music'" />
+        </button>
         <button v-if="character" class="icon-btn" aria-label="平行时空设置" data-testid="parallel-settings" @click="settingsOpen = true"><span class="i-lucide-settings-2 text-[20px]" /></button>
       </template>
     </PageHeader>
@@ -689,6 +765,19 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
                 <span>{{ c.text }}</span>
               </label>
             </div>
+            <!-- 你勾掉以后她在这一项下面回的那一句 -->
+            <div v-for="ch in cheerSlot(r.entry!)" :key="ch.key" class="cheer">
+              <button v-if="ch.note" type="button" class="cheer-note" data-testid="parallel-cheer" @click="openThread(ch.note)">
+                <Avatar :character="character" :size="18" />
+                <span class="cheer-text">{{ ch.note.text }}</span>
+                <span v-if="ch.note.replies.length" class="cheer-count num"><span class="i-lucide-message-circle" />{{ ch.note.replies.length }}</span>
+              </button>
+              <div v-else-if="ch.busy" class="cheer-note pending-line"><van-loading size="12px" />{{ character.name }}看到了…</div>
+              <div v-else class="cheer-note pending-line">
+                <span class="min-w-0 flex-1">{{ character.name }}没回上：{{ ch.failure }}</span>
+                <button type="button" class="cheer-retry" @click="retryCheer(r.entry!)">再试</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -737,6 +826,19 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
                       <input type="checkbox" :checked="c.done" @change="toggleCheck(persona, it.row.entry, c.key)" />
                       <span>{{ c.text }}</span>
                     </label>
+                  </div>
+                  <!-- 你勾掉以后她在这一项下面回的那一句 -->
+                  <div v-for="ch in cheerSlot(it.row.entry)" :key="ch.key" class="cheer">
+                    <button v-if="ch.note" type="button" class="cheer-note" data-testid="parallel-cheer" @click="openThread(ch.note)">
+                      <Avatar :character="character" :size="18" />
+                      <span class="cheer-text">{{ ch.note.text }}</span>
+                      <span v-if="ch.note.replies.length" class="cheer-count num"><span class="i-lucide-message-circle" />{{ ch.note.replies.length }}</span>
+                    </button>
+                    <div v-else-if="ch.busy" class="cheer-note pending-line"><van-loading size="12px" />{{ character.name }}看到了…</div>
+                    <div v-else class="cheer-note pending-line">
+                      <span class="min-w-0 flex-1">{{ character.name }}没回上：{{ ch.failure }}</span>
+                      <button type="button" class="cheer-retry" @click="retryCheer(it.row.entry)">再试</button>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -981,6 +1083,15 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
       </div>
     </van-popup>
 
+    <!-- 音乐：离开平行时空就停 -->
+    <van-popup v-model:show="musicOpen" position="bottom" round teleport="body" :style="{ maxHeight: '80%' }">
+      <div v-if="musicOpen" class="sheet" data-sheet="parallel-music">
+        <div class="sheet-title">音乐</div>
+        <p class="sheet-note mt-1">做事的时候放着听；离开平行时空就停。</p>
+        <PlaylistMusic :player="parallelMusic" :searches="parallelSearches" test-id="parallel-music" />
+      </div>
+    </van-popup>
+
     <!-- 设置 -->
     <van-popup v-model:show="settingsOpen" position="bottom" round teleport="body" :style="{ maxHeight: '90%' }">
       <div v-if="settingsOpen && character && charSettings" class="sheet" data-sheet="parallel-settings">
@@ -996,6 +1107,17 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
               <van-stepper :model-value="charSettings.perDay" :min="1" :max="PARALLEL_PER_DAY_MAX" integer @update:model-value="(v: string | number) => parallel.setCharacter(character!.id, { perDay: Number(v) })" />
             </template>
           </van-cell>
+          <van-cell center :title="`勾掉时${pronoun}回一句`" :label="`你在这里勾掉一件事，${pronoun}马上在那一项下面回你一句`">
+            <template #right-icon>
+              <van-switch v-model="parallel.settings.cheer" size="22" data-testid="parallel-cheer-setting" />
+            </template>
+          </van-cell>
+          <van-cell center title="每天第一次打开时看一眼今天" :label="`凌晨 4 点以后第一次打开 App，${character.name}陪你看一眼今天的安排；想改哪里直接跟${pronoun}说`">
+            <template #right-icon>
+              <van-switch v-model="parallel.settings.checkIn" size="22" data-testid="parallel-checkin-setting" />
+            </template>
+          </van-cell>
+          <van-cell is-link center :title="`现在跟${pronoun}看一眼今天`" data-testid="parallel-checkin-now" @click="openCheckInNow" />
           <van-cell center title="写进聊天" :label="`你在平行时空里自己记的事、拿掉的事，聊天、通话、主动消息里${pronoun}都知道`">
             <template #right-icon>
               <van-switch v-model="parallel.settings.inChat" size="22" />
@@ -1556,6 +1678,62 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
   text-decoration: line-through;
 }
 
+/* —— 你勾掉以后她在下面回的那一句 —— */
+.cheer {
+  margin-top: 6px;
+}
+.cheer-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 4px 12px 12px 12px;
+  background: color-mix(in srgb, var(--her) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--her) 30%, transparent);
+  text-align: left;
+  animation: cheer-in 0.35s ease-out;
+}
+.cheer-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  word-break: break-word;
+}
+.cheer-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.cheer-note.pending-line {
+  align-items: center;
+  font-size: 12px;
+  color: var(--ink-3);
+  background: transparent;
+  border-style: dashed;
+}
+.cheer-retry {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--accent-ink);
+}
+@keyframes cheer-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* —— 留言 —— */
 .note-card {
   display: block;
@@ -1675,6 +1853,17 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
 }
 
 /* —— 面板 —— */
+.spin {
+  animation: spin 1s linear infinite;
+}
+.spin-slow {
+  animation: spin 4s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .sheet-note {
   margin: 8px 0 0;
   font-size: 12px;

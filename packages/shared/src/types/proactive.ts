@@ -13,7 +13,9 @@ export type ProactiveTriggerId =
   | 'bedtime'
   | 'workout-praise'
   | 'study-checkin'
-  | 'anniversary';
+  | 'anniversary'
+  | 'plan-start'
+  | 'her-start';
 
 export interface ProactiveRule {
   id: ProactiveTriggerId;
@@ -44,7 +46,37 @@ export const DEFAULT_PROACTIVE_RULES: ProactiveRule[] = [
   { id: 'workout-praise', label: '运动夸夸', desc: '发现新的运动记录就夸你', enabled: true, cooldownMin: 60, probability: 1, canCall: false },
   { id: 'study-checkin', label: '学习打卡', desc: '连续学习的日子会记得夸你', enabled: false, cooldownMin: 720, probability: 0.7, canCall: false },
   { id: 'anniversary', label: '纪念日', desc: '回忆里记下的纪念日当天来找你', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
+  { id: 'plan-start', label: '你的事快开始了', desc: '跟着你今天的安排：一件事开始前几分钟轻轻提一句，不催', enabled: true, cooldownMin: 50, probability: 1, canCall: false },
+  { id: 'her-start', label: 'Ta要去做事了', desc: '跟着Ta今天的节律：换去做下一件事之前跟你说一声', enabled: true, cooldownMin: 100, probability: 0.85, canCall: false },
 ];
+
+/** 后来加的触发器：已经有的角色第一次读到时打开一次（之后你关掉就一直关着） */
+export const ADDED_PROACTIVE_TRIGGERS: ProactiveTriggerId[] = ['plan-start', 'her-start'];
+
+/** 今天安排里的一项（排"你的事快开始了""Ta要去做事了"用）：开始时间是节律日的分钟（凌晨 4 点前的加 1440） */
+export interface ProactiveAgendaItem {
+  /** 时间线上的 key（你的 plan:…、item:…，她的 slot:07:00） */
+  key: string;
+  start: number;
+  title: string;
+  /** 她那一段在哪 */
+  place?: string;
+  /** 你那一项是什么（meal：吃饭有三餐的提醒，不重复） */
+  kind?: string;
+}
+
+/**
+ * 主动消息跟着今天的安排排（手机上传，云端排期用）：你那一边还没做完、写了时间的，她今天的节律一段段。
+ * 手机好久没开、上传的不是今天的时，云端用自己排的她的节律和日程计划
+ */
+export interface ProactiveAgenda {
+  /** 节律日 */
+  date: ISODate;
+  /** 你用的人设（云端找日程计划用） */
+  personaId?: string;
+  mine: ProactiveAgendaItem[];
+  her: ProactiveAgendaItem[];
+}
 
 /**
  * 一天的主动消息计划（"先规划、再触发"）：
@@ -62,6 +94,8 @@ export interface Touchpoint extends SyncMeta {
   action: 'message' | 'voice' | 'call' | 'image';
   /** 给主动消息智能体的提示，例如"暗示该吃晚饭了，别直接说" */
   hint: string;
+  /** 跟着今天的安排排的那几条：是哪一项（ProactiveAgendaItem.key）。到点时那一项做完了、拿掉了就不发 */
+  ref?: string;
   status: 'planned' | 'fired' | 'skipped' | 'delivered' | 'opened';
   messageId?: string;
   /** 例如"你 20 分钟内刚聊过"、"勿扰时段"、"今天已达上限" */

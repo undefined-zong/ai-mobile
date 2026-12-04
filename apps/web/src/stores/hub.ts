@@ -11,7 +11,7 @@ import { economyFills, homeBlock, lifeFlags } from '@/services/homeBlock';
 import { settleSyncJobs } from '@/services/hubSync';
 import { communityCloudContext, receiveHubPosts } from '@/services/community';
 import { receiveHubMoments, socialCloudContext } from '@/services/social';
-import { parallelCloudContext, parallelPlanCloudContexts, receiveHubNotes } from '@/services/parallel';
+import { parallelCloudContext, parallelPlanCloudContexts, proactiveAgendaOf, receiveHubNotes } from '@/services/parallel';
 import { diaryCloudContext, receiveHubDiaries } from '@/services/diary';
 import { ledgerCloudContext, receiveHubLedgers } from '@/services/ledger';
 import { useAiStore } from './ai';
@@ -367,6 +367,8 @@ export const useHubStore = defineStore('hub', () => {
         environment: useEnvironmentStore().settings, rules: DEFAULT_PROACTIVE_RULES,
         // 正陪着你学习、哄睡、休息时不来打扰
         busyUntil: ['study', 'sleep', 'rest'].includes(chat.currentScene ?? '') ? chat.lastMessageAt + 4 * 3_600_000 : 0,
+        // 今天的安排：你的事快开始时、她要去做下一件事时来找你（时间跟着每天的安排变）
+        agenda: proactiveAgendaOf(character.id),
         preview: config.preview })];
     });
   }

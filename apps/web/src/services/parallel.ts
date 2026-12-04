@@ -15,6 +15,7 @@ import {
   parallelNames,
   parallelNoteMemory,
   parallelNoteText,
+  parallelAgenda,
   parallelSources,
   parallelSourcesBasis,
   parseParallelPlan,
@@ -38,6 +39,7 @@ import {
   type ParallelRef,
   type Persona,
   type Preset,
+  type ProactiveAgenda,
 } from '@app/shared';
 import { awakeOf, dayOf as socialDayOfCharacter, memoriesText } from './social';
 import { MissingPresetError } from './prompt';
@@ -389,6 +391,14 @@ export function herTimeline(characterId: string): ParallelEntry[] {
   });
 }
 
+/** 主动消息跟着今天的安排排要的（上传云端、主动消息页显示）：你那边没做完、写了时间的，她今天的节律 */
+export function proactiveAgendaOf(characterId: string): ProactiveAgenda | null {
+  if (!useParallelStore().ready) return null;
+  const persona = personaFor(characterId);
+  const agenda = parallelAgenda(parallelToday(), myEntries(persona), herTimeline(characterId), persona.id);
+  return agenda.mine.length || agenda.her.length ? agenda : null;
+}
+
 // —— 写进提示词 ——
 
 /** 最近的留言写成文字：今天和昨天的最后几条；except：正在回的那条不算 */
@@ -588,7 +598,7 @@ export function startParallelSchedule() {
 // —— 你留言、你回她、你请她改日程 ——
 
 /** 回你时的共同输入：角色、现在、两边今天的安排、记忆、最近的聊天和留言 */
-function baseFills(c: Character, opts: { except?: string; ids?: boolean } = {}) {
+export function baseFills(c: Character, opts: { except?: string; ids?: boolean } = {}) {
   const persona = personaFor(c.id);
   const timeZone = useEnvironmentStore().settings.timezone;
   const chat = useChatStore().chatOfCharacter(c.id);
@@ -613,7 +623,7 @@ function baseFills(c: Character, opts: { except?: string; ids?: boolean } = {}) 
 }
 
 /** 说的是哪一项写成编号（"[C3] 15:00–17:00 写论文"），对不上时只写名字 */
-function aboutText(about: ParallelRef | undefined, her: ParallelEntry[], mine: ParallelEntry[]): string {
+export function aboutText(about: ParallelRef | undefined, her: ParallelEntry[], mine: ParallelEntry[]): string {
   if (!about) return '';
   const list = about.side === 'her' ? her : mine;
   const i = list.findIndex((e) => e.key === about.key);
@@ -686,6 +696,77 @@ export async function replyTo(noteId: string): Promise<void> {
   } finally {
     delete parallel.busy[key];
   }
+}
+
+// —— 你勾掉一件事：她马上在那一项下面回一句 ——
+
+/** 预设里有没有这件任务那一块（复制的旧预设可能没有：退回到差不多的那件） */
+export function hasTask(preset: Preset, task: string): boolean {
+  return preset.blocks.some((b) => b.enabled && b.triggers?.includes(task));
+}
+
+const cheerKey = (characterId: string, entryKey: string) => `cheer:${characterId}:${entryKey}`;
+
+/** 今天她在这一项下面回的那一句 */
+export function cheerOf(characterId: string, entryKey: string): ParallelNote | undefined {
+  return useParallelStore().notesOf(characterId, parallelToday()).find((n) => n.cheer && n.about?.key === entryKey);
+}
+
+/** 她还在写这一项下面那一句、上次没写成的原因 */
+export function cheerState(characterId: string, entryKey: string): { busy: boolean; failure?: string } {
+  const parallel = useParallelStore();
+  const key = cheerKey(characterId, entryKey);
+  return { busy: !!parallel.busy[key], failure: parallel.failures[key] };
+}
+
+/**
+ * 你在平行时空里勾掉了这一项：她马上在这一项下面回一句（今天回过这一项的不再回；设置里关了、API 没接通时不回）。
+ * 她写的时候你又取消了勾，写好的就不放了
+ */
+export async function cheerDone(characterId: string, e: ParallelEntry): Promise<void> {
+  const parallel = useParallelStore();
+  const c = useCharacterStore().byId(characterId);
+  if (!c || e.side !== 'me' || !parallel.settings.cheer || cheerOf(characterId, e.key)) return;
+  const key = cheerKey(characterId, e.key);
+  if (parallel.busy[key] || !parallelStatus(c).ok) return;
+  const preset = parallelPreset(c)!;
+  const { persona, her, mine, fills } = baseFills(c);
+  const ref: ParallelRef = { side: 'me', key: e.key, label: entryLabel(e) };
+  const what = aboutText(ref, her, mine);
+  parallel.busy[key] = true;
+  delete parallel.failures[key];
+  try {
+    const { value, result } = await useAiStore().system.json(
+      'parallel',
+      {
+        messages: buildParallelMessages({
+          task: hasTask(preset, 'parallel-cheer') ? 'parallel-cheer' : 'parallel-reply',
+          characterName: c.name, pronoun: c.pronoun, userName: persona.name, now: new Date(), timeZone: useEnvironmentStore().settings.timezone,
+          fills: { ...fills, parallelAsk: `这一次：${persona.name}刚在平行时空里把 ${what} 勾掉了（做完了），${c.name}在这一项下面回一句（1–2 句，只说这一件，不提别的没做的）。` },
+        }, preset),
+        ...samplerRequest(preset.sampler),
+      },
+      parseParallelReply,
+    );
+    if (!myEntries(persona).find((x) => x.key === e.key)?.done || cheerOf(characterId, e.key)) return;
+    const now = Date.now();
+    parallel.addNote({
+      id: uid('pnote'), characterId, date: parallelToday(), authorId: c.id, text: value.text, kind: 'note',
+      about: ref, replies: [], at: now, updatedAt: now, source: 'device', model: result.model, cheer: true,
+    });
+  } catch (err) {
+    if (!isAbortError(err)) parallel.failures[key] = errorText(err);
+  } finally {
+    delete parallel.busy[key];
+  }
+}
+
+/** 你又取消了勾：她在下面回的那一句还没人回过就拿掉 */
+export function uncheer(characterId: string, entryKey: string) {
+  const parallel = useParallelStore();
+  delete parallel.failures[cheerKey(characterId, entryKey)];
+  const n = cheerOf(characterId, entryKey);
+  if (n && !n.replies.length) parallel.removeNote(n.id);
 }
 
 /** 你请她改今天的日程：写进来，然后她决定（在后面慢慢来） */

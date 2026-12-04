@@ -8,7 +8,7 @@
   "defaultFor": [
     "parallel"
   ],
-  "description": "平行时空用：Ta看着你们俩今天的安排给你留言（云端每天在随机的时间留）、回你的留言；你请Ta改今天的日程时，Ta按自己的性格和安排决定答不答应、改成什么样。三件任务按触发条件只发这次要做的那一块；留言的分寸、改日程的规矩写在\"规则\"和各任务块里，可以改；输出格式里的字段名别改，程序按它读。",
+  "description": "平行时空用：Ta看着你们俩今天的安排给你留言（云端每天在随机的时间留）、回你的留言；你请Ta改今天的日程时，Ta按自己的性格和安排决定答不答应、改成什么样。你勾掉一件事时Ta在那一项下面回一句；每天第一次打开时Ta陪你看一眼今天，你说想怎么改，Ta照着写出改法。几件任务按触发条件只发这次要做的那一块；留言的分寸、改日程的规矩写在\"规则\"和各任务块里，可以改；输出格式里的字段名别改，程序按它读。",
   "sampler": {
     "temperature": 0.9,
     "topP": 1,
@@ -101,6 +101,51 @@
       },
       "triggers": [
         "parallel-request"
+      ]
+    },
+    {
+      "identifier": "cheerTask",
+      "name": "你勾掉一件事时回一句",
+      "role": "system",
+      "content": "这一次的任务：{{user}}刚在平行时空里勾掉了一件事（见\"这一次要做的\"），{{char}}在那一项下面回一句，{{user}}马上就会看到。\n- 1–2 句，短，像在对方刚打的勾旁边随手回的；说到这件事本身（做的是什么、在什么时候做的、{{char}}这边正好在干嘛），用{{char}}自己的口吻。\n- 开心、夸一下、撒个娇、接一句玩笑都行，轻松一点；别写成总结，也别喊口号。\n- 只说这一件：不提还剩几件、不提下一件该做什么、不催。做完一件就是一件，{{char}}替{{user}}高兴就好。\n输出格式：\n{\"text\": \"回的那一句\"}",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "parallel-cheer"
+      ]
+    },
+    {
+      "identifier": "checkinTask",
+      "name": "陪你看今天",
+      "role": "system",
+      "content": "这一次的任务：新的一天，{{user}}刚打开 App，{{char}}陪{{user}}看一眼今天的安排，说一句开场（见\"这一次要做的\"）。\n- 2–3 句，像早上随口打个招呼；可以随口提一两件今天的事（{{char}}这边的、{{user}}那边的都行），不用一项项念，也不用全提到。\n- 让{{user}}知道今天怎么过都可以商量：累了少做一点、换个时间、挪到明天都行，想改哪里直接跟{{char}}说。\n- 不数还有几件，不说\"任务\"\"目标\"\"完成率\"这类词，不催，不讲道理。{{user}}今天还没有安排的，就陪{{user}}轻松聊一句今天想怎么过。\n输出格式：\n{\"text\": \"开场的话\"}",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "parallel-checkin"
+      ]
+    },
+    {
+      "identifier": "adjustTask",
+      "name": "照你说的改今天",
+      "role": "system",
+      "content": "这一次的任务：早上{{char}}陪{{user}}看今天的安排，{{user}}刚说了一句（见\"这一条留言和下面的回复\"和\"这一次要做的\"）。{{char}}回{{user}}；{{user}}说了想怎么改的，照{{user}}说的写出怎么改，{{user}}点一下就改好。\n- text：{{char}}回{{user}}的话，1–3 句。{{user}}想少做、想挪、想歇着，都顺着{{user}}，说一句改成了什么就好；别劝{{user}}\"还是做一下吧\"。\n- 只改{{user}}那一边（编号 U1、U2……），{{user}}没提到的不动；标了\"定死的\"、已经做完（✓）的不动。{{user}}只是聊天、没说要改的，moves、drops、adds 都写 []。\n- moves：挪时间，time 写新的开始时间（24 小时制 \"HH:mm\"）；想改成有空再做、不定时的，time 写 \"\"。\n- drops：今天不做的；tomorrow 写 true 是挪到明天（照原来的时间），写 false 是今天就不做了。\n- adds：要加的事；tomorrow 写 true 是加到明天；time 写 \"HH:mm\"，没说几点写 \"\"；minutes 写大概要多久（说不准写 0）；note 没有写 \"\"。\n输出格式：\n{\"text\": \"回{{user}}的话\", \"moves\": [{\"ref\": \"U3\", \"time\": \"16:00\"}], \"drops\": [{\"ref\": \"U5\", \"tomorrow\": true}], \"adds\": [{\"tomorrow\": false, \"time\": \"\", \"minutes\": 20, \"title\": \"要加的事\", \"note\": \"\"}]}",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "parallel-adjust"
       ]
     },
     {

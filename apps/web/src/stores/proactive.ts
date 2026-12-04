@@ -26,6 +26,7 @@ import { useEnvironmentStore } from './environment';
 import { useHubStore } from './hub';
 import { services } from '@/services';
 import { assembleForChat, personaOf, storeRegex, toLLMMessages } from '@/services/prompt';
+import { proactiveAgendaOf } from '@/services/parallel';
 
 /** 自动排期、检测和生成由 Cloudflare 执行；本机仅展示计划和手动试一试。 */
 
@@ -64,7 +65,7 @@ export const useProactiveStore = defineStore('proactive', () => {
     if (!c) return [];
     const env = useEnvironmentStore().settings;
     const cloud = new Map(useHubStore().points.map((t) => [t.id, t]));
-    return planTouchpoints({ character: c, rules, env, day, followups: followupsOf(c.id) }).map((t) => {
+    return planTouchpoints({ character: c, rules, env, day, followups: followupsOf(c.id), agenda: proactiveAgendaOf(c.id) }).map((t) => {
       const remote = cloud.get(t.id);
       if (!remote) return { ...t, synced: false };
       const reason = remote.lastError || remote.pushError || remote.skipReason;

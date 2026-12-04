@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import AccentScope from '@/layouts/AccentScope.vue';
 import InAppBanner from '@/layouts/InAppBanner.vue';
 import ImageViewer from '@/components/common/ImageViewer.vue';
+import DailyCheckIn from '@/components/parallel/DailyCheckIn.vue';
 import { useAppStore } from '@/stores/app';
 import { useAppearanceStore } from '@/stores/appearance';
 import { useRealWorldStore } from '@/stores/realworld';
@@ -52,6 +53,7 @@ const reload = () => window.location.reload();
       <RouterView />
       <InAppBanner />
       <ImageViewer />
+      <DailyCheckIn />
     </template>
     <section v-else-if="notice" class="startup-status" role="status" aria-live="polite">
       <h1>{{ notice.title }}</h1>

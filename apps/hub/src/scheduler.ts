@@ -1,16 +1,20 @@
-import { estimateTokens, inWindow, planTouchpoints, shiftDate, zonedDateKey, zonedParts,
-  type Message, type ProactiveContext, type ProactiveCredentials, type Touchpoint } from '@app/shared';
+import { estimateTokens, herEntries, inWindow, myDayEntries, parallelAgenda, planTouchpoints, rhythmDate, shiftDate, zonedDateKey, zonedParts,
+  type Message, type PlannerRunResult, type ProactiveAgenda, type ProactiveContext, type ProactiveCredentials, type Touchpoint } from '@app/shared';
 import { AiError } from '@app/ai';
 import { unseal } from './crypto.ts';
 import type { Env } from './env.ts';
 import { generateMessage, proactivePrompt } from './generate.ts';
 import { deliverPending, notificationFor } from './push.ts';
+import { todayOf } from './social.ts';
 
 export type Generator = typeof generateMessage;
 interface ContextRow { character_id: string; data: string; revision: number; updated_at: number }
 interface PointRow { id: string; data: string; attempts: number }
 const LEASE_MS = 180_000;
 const CATCH_UP_MS = 3 * 3_600_000;
+/** 跟着安排排的（你的事快开始了、Ta要去做事了）晚了这么久就不发了：过了那件事开始的时候再说"快开始了"不对 */
+const AGENDA_LATE_MS = 20 * 60_000;
+const AGENDA_RULES: Touchpoint['ruleId'][] = ['plan-start', 'her-start'];
 
 export async function setMeta(env: Env, key: string, value: unknown) {
   await env.DB.prepare('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, JSON.stringify(value)).run();
@@ -20,14 +24,39 @@ export async function getMeta<T>(env: Env, key: string, fallback: T): Promise<T>
   return row ? JSON.parse(row.value) as T : fallback;
 }
 
+/**
+ * 今天的安排（排"你的事快开始了""Ta要去做事了"）：手机上传的是今天的就用它；
+ * 不是（手机今天还没打开）时用云端自己排的——她今天的节律、你今天的日程计划（只有计划，不知道做没做）
+ */
+async function agendaOf(env: Env, context: ProactiveContext, now: number): Promise<ProactiveAgenda | null> {
+  const p = context.character.proactive;
+  if (!AGENDA_RULES.some((id) => p.triggers.includes(id))) return null;
+  const date = rhythmDate(new Date(now), context.environment.timezone);
+  if (context.agenda?.date === date) return context.agenda;
+  const personaId = context.agenda?.personaId;
+  const [her, plan] = await Promise.all([
+    p.triggers.includes('her-start') ? todayOf(env, { character: { id: context.character.id }, timezone: context.environment.timezone, day: null }, now) : null,
+    p.triggers.includes('plan-start') && personaId
+      ? env.DB.prepare('SELECT result FROM planner_jobs WHERE persona_id = ? AND date = ? AND result IS NOT NULL').bind(personaId, date).first<{ result: string }>()
+      : null,
+  ]);
+  const day = plan ? (JSON.parse(plan.result) as PlannerRunResult).day : undefined;
+  const mine = day ? myDayEntries({ plan: day, planDone: new Set(), chores: [], health: null, workedOut: false, fitTime: null, day: null, env: context.environment }) : [];
+  const herList = her ? herEntries({ schedule: her.schedule, meals: her.meals, nowMin: null }) : [];
+  return mine.length || herList.length ? parallelAgenda(date, mine, herList, personaId) : null;
+}
+
 export async function planContext(env: Env, row: ContextRow, now: number) {
   const context = JSON.parse(row.data) as ProactiveContext;
   if (!context.character.proactive.enabled) return;
   const today = zonedDateKey(now, context.environment.timezone);
+  // 云端读不到她的节律、日程计划时（旧版 Worker 的表还没有）也照常排别的
+  const agenda = await agendaOf(env, context, now).catch(() => context.agenda ?? null);
   const points = [-1, 0, 1].flatMap((offset) => planTouchpoints({
     character: context.character, rules: context.rules, env: context.environment,
     day: new Date(now), date: shiftDate(today, offset),
     followups: context.memories.filter((m) => m.type === 'followup' && m.dueAt).map((m) => ({ ...m, dueAt: m.dueAt! })),
+    agenda,
   }));
   // Dates are materialized by Cron itself, including after several days without any client.
   // A timezone change also moves overdue, unclaimed work. Completed IDs are never resurrected.
@@ -48,6 +77,13 @@ export function gate(context: ProactiveContext, t: Touchpoint, now: number): str
   if (!p.enabled || !p.triggers.includes(t.ruleId) || !rule?.enabled) return '该角色或规则已关闭';
   if (t.action === 'call' && !p.allowCalls) return '没有允许主动来电';
   if (now - t.dueAt > CATCH_UP_MS) return '超过 3 小时补发窗口';
+  if (t.ref && AGENDA_RULES.includes(t.ruleId)) {
+    if (now - t.dueAt > AGENDA_LATE_MS) return '已经过了那件事开始的时候';
+    // 手机上传了今天的安排：那一项做完了、拿掉了就不发（改了时间的会按新时间重新排）
+    const a = context.agenda;
+    const list = t.ruleId === 'plan-start' ? a?.mine : a?.her;
+    if (a && a.date === t.date && !list?.some((x) => x.key === t.ref)) return '那件事做完了、拿掉了或者改了时间';
+  }
   const time = zonedParts(now, context.environment.timezone);
   if (t.ruleId !== 'wake-call' && inWindow(time.hour * 60 + time.minute, p.quietHours.start, p.quietHours.end)) return '勿扰时段';
   const lastUser = context.history.filter((m) => m.role === 'user' && !m.deleted).reduce((n, m) => Math.max(n, m.createdAt), 0);
