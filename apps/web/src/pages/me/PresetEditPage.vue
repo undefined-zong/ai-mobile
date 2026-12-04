@@ -7,6 +7,8 @@ import {
   PARALLEL_TASKS,
   SOCIAL_TASKS,
   COMMUNITY_TASKS,
+  DEFAULT_PROACTIVE_RULES,
+  substituteMacros,
   COMMUNITY_IMAGE_MOMENTS,
   IMAGE_MODES,
   IMAGE_MOMENTS,
@@ -244,6 +246,8 @@ function setPosition(b: PromptBlock, absolute: boolean) {
 }
 /** 角色扮演预设里按开关发送的块：你人设里开着的系统，还有心跳里"连着玩具、她自己写指令" */
 const ROLEPLAY_FLAGS: Record<string, string> = { ...LIFE_FLAGS, [DEVICE_INLINE_FLAG]: '心跳：连着玩具、Ta自己写指令' };
+/** 主动消息预设里按规则发送的块：触发条件就是规则 id（手机和云端拼主动消息时都带上这一次的规则 id） */
+const PROACTIVE_RULE_TRIGGERS: Record<string, string> = Object.fromEntries(DEFAULT_PROACTIVE_RULES.map((r) => [r.id, substituteMacros(r.label, { char: 'Ta', user: '你' })]));
 /** 触发条件的中文名：画什么、场景里的时刻、节律的任务、真心话大冒险的尺度；别的（一起做事的场景任务名）原样显示 */
 const SPRITE_TRIGGERS: Record<string, string> = { ...SPRITE_TASKS, [SPRITE_DRAW]: '画法', [SPRITE_NEGATIVE]: '负面' };
 function triggerLabel(t: string): string {
@@ -254,7 +258,7 @@ function triggerLabel(t: string): string {
   if (t.startsWith(SPRITE_POSE)) return `动作"${t.slice(SPRITE_POSE.length)}"`;
   if (SPRITE_TRIGGERS[t]) return SPRITE_TRIGGERS[t];
   return IMAGE_MODES[t as keyof typeof IMAGE_MODES] ?? momentLabel(t) ?? RHYTHM_TASKS[t as keyof typeof RHYTHM_TASKS] ?? HEALTH_TASKS[t as keyof typeof HEALTH_TASKS] ?? PLANNER_TASKS[t as keyof typeof PLANNER_TASKS] ?? PARALLEL_TASKS[t as keyof typeof PARALLEL_TASKS] ?? SOCIAL_TASKS[t as keyof typeof SOCIAL_TASKS] ?? COMMUNITY_TASKS[t as keyof typeof COMMUNITY_TASKS]
-    ?? COMMUNITY_IMAGE_MOMENTS[t as keyof typeof COMMUNITY_IMAGE_MOMENTS] ?? ROLEPLAY_FLAGS[t] ?? CARD_FLAGS[t] ?? t;
+    ?? COMMUNITY_IMAGE_MOMENTS[t as keyof typeof COMMUNITY_IMAGE_MOMENTS] ?? ROLEPLAY_FLAGS[t] ?? CARD_FLAGS[t] ?? PROACTIVE_RULE_TRIGGERS[t] ?? t;
 }
 /** 尺度：真心话大冒险、海龟汤、戳戳乐的预设里，块上能填"…的尺度"（名字写进触发条件 前缀名字） */
 const LEVEL_FIELDS = [
@@ -612,6 +616,12 @@ const HINT: Record<PresetCategory, string> = {
           <div class="flex flex-wrap gap-1.5">
             <button v-for="(label, t) in ROLEPLAY_FLAGS" :key="t" type="button" class="opt" :class="{ on: editing.triggers?.includes(t) }" @click="toggleTrigger(editing, t)">{{ label }}</button>
           </div>
+          <template v-if="preset.category === 'proactive'">
+            <div class="text-[12px] text-ink-3 mt-2.5 mb-1.5">主动消息的规则（选了就只在这条规则来找你时发送）</div>
+            <div class="flex flex-wrap gap-1.5">
+              <button v-for="(label, t) in PROACTIVE_RULE_TRIGGERS" :key="t" type="button" class="opt" :class="{ on: editing.triggers?.includes(t) }" @click="toggleTrigger(editing, t)">{{ label }}</button>
+            </div>
+          </template>
           <template v-if="forSecondary">
             <div class="text-[12px] text-ink-3 mt-2.5 mb-1.5">主动卡片（按本轮标签发送对应提示块）</div>
             <div class="flex flex-wrap gap-1.5">

@@ -46,7 +46,7 @@ export function proactivePrompt(context: ProactiveContext, t: Touchpoint, now: n
     // 调度器会合入手机上次同步以后产生的云端消息；它们也计入世界书计时。
     chatLength: context.chatLength === undefined ? undefined
       : context.chatLength + live.filter(({ m }) => m.createdAt > chat.lastMessageAt).length,
-    type: 'quiet', now: date, timeZone, vars: chat.vars, loreState: chat.loreState, dryRun: true, model, flags: context.flags,
+    type: 'quiet', now: date, timeZone, vars: chat.vars, loreState: chat.loreState, dryRun: true, model, flags: [...(context.flags ?? []), t.ruleId],
   });
   return fromOpenAIBody(buildChatRequest(result, preset, model));
 }

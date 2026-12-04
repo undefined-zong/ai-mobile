@@ -1,5 +1,5 @@
 import { AgentSystem, discoverOAuth, exchangeOAuthCode, openMcpSession, registerOAuthClient } from '@app/ai';
-import { communitySettingsValid, type DiaryContext, type DiaryEntry, type LedgerContext, type LedgerEntry, normalizeMcpServer, WEREAD_HEADERS, normalizePlanner, PARALLEL_PER_DAY_MAX, shiftDate, SOCIAL_PER_DAY_MAX, zonedParts, type CommunityContext, type ParallelContext, type ParallelNote, type ParallelPlan, type ParallelPlanContext, type HealthPlanContext, type HealthRunResult, type McpOAuthToken, type McpServerSecret, type PlannerContext, type PlannerRunResult, type CommunityPost, type MemoryConsolidationContext, type MemoryJobResult, type Moment, type ProactiveContext, type ProactiveCredentials, type RhythmContext, type SocialContext, type Touchpoint } from '@app/shared';
+import { AGENDA_MAX_ITEMS, communitySettingsValid, type DiaryContext, type DiaryEntry, type LedgerContext, type LedgerEntry, normalizeMcpServer, WEREAD_HEADERS, normalizePlanner, PARALLEL_PER_DAY_MAX, shiftDate, SOCIAL_PER_DAY_MAX, zonedParts, type CommunityContext, type ParallelContext, type ParallelNote, type ParallelPlan, type ParallelPlanContext, type HealthPlanContext, type HealthRunResult, type McpOAuthToken, type McpServerSecret, type PlannerContext, type PlannerRunResult, type CommunityPost, type MemoryConsolidationContext, type MemoryJobResult, type Moment, type ProactiveContext, type ProactiveCredentials, type RhythmContext, type SocialContext, type Touchpoint } from '@app/shared';
 import { digest, equalSecret, seal } from './crypto.ts';
 import { assert, HttpError, json, readJson } from './http.ts';
 import { syncApi, syncStatus } from './sync.ts';
@@ -62,6 +62,13 @@ function validateContext(c: ProactiveContext, id: string) {
   const times = [c.environment.wakeTime, c.environment.sleepTime, c.character.proactive.quietHours.start, c.character.proactive.quietHours.end,
     ...Object.values(c.environment.meals).flatMap((w) => [w.start, w.end])];
   assert(times.every((t) => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)), '作息时间须为 HH:mm');
+  // 今天的安排（新版 App 才有）：排"你的事快开始了""Ta要去做事了"
+  const a = c.agenda;
+  if (a) {
+    const items = (list: unknown) => Array.isArray(list) && list.length <= AGENDA_MAX_ITEMS
+      && list.every((x) => x && typeof x.key === 'string' && typeof x.title === 'string' && Number.isFinite(x.start));
+    assert(/^\d{4}-\d{2}-\d{2}$/.test(a.date) && items(a.mine) && items(a.her), '今天的安排无效');
+  }
 }
 
 async function api(request: Request, env: Env): Promise<Response> {

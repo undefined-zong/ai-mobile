@@ -892,6 +892,9 @@ export const heartMusic = createMusicPlayer({ storageKey: 'ai-mobile:heart:music
 /** 约会时的音乐：播放列表单独存，默认小声一点，当背景音乐 */
 export const dateMusic = createMusicPlayer({ storageKey: 'ai-mobile:date:music:v1', lyrics: false, volume: 0.5 });
 
+/** 平行时空里的音乐（看着今天的安排、做事的时候听）：播放列表单独存，默认小声一点 */
+export const parallelMusic = createMusicPlayer({ storageKey: 'ai-mobile:parallel:music:v1', lyrics: false, volume: 0.6 });
+
 /** 一件事自带的几个歌单（components/scene/PlaylistMusic.vue）：按这些词去网易云搜，搜到的歌就是这个歌单 */
 export interface PlaylistSearch {
   name: string;

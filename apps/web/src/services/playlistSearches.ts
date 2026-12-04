@@ -165,6 +165,15 @@ export const heartSearches = playlistSearches('ai-mobile:heart:searches:v1', [
   { name: '爵士', keyword: '深夜 爵士', icon: 'i-lucide-music-2' },
 ]);
 
+/** 平行时空：做事、过日子时放着的几个（不抢注意力） */
+export const parallelSearches = playlistSearches('ai-mobile:parallel:searches:v1', [
+  { name: '专注', keyword: '专注 学习 纯音乐', icon: 'i-lucide-target' },
+  { name: 'Lo-fi', keyword: 'lofi 学习 放松', icon: 'i-lucide-headphones' },
+  { name: '轻快', keyword: '轻快 治愈 日常', icon: 'i-lucide-sun' },
+  { name: '钢琴', keyword: '安静 钢琴 轻音乐', icon: 'i-lucide-piano' },
+  { name: '咖啡馆', keyword: '咖啡馆 爵士 bossa nova', icon: 'i-lucide-coffee' },
+]);
+
 /** 约会：甜甜的、心动的几个 */
 export const dateSearches = playlistSearches('ai-mobile:date:searches:v1', [
   { name: '心动', keyword: '心动 恋爱 歌单', icon: 'i-lucide-heart' },

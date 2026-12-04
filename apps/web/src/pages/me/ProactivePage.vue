@@ -50,6 +50,8 @@ const env = useEnvironmentStore();
 const preview = computed({ get: () => hub.config.preview, set: (v) => { hub.config.preview = v; } });
 
 const RULE_LABEL = Object.fromEntries(proactive.rules.map((r) => [r.id, r.label])) as Record<ProactiveTriggerId, string>;
+/** 规则表里的名字、说明可以带宏（{{char}}、{{user}}），显示时换成名字，同计划里的提示 */
+const macro = (text: string) => substituteMacros(text, { char: c.value?.name ?? '', user: me.value.name });
 
 /** 一条计划现在的状态：发了 / 没发（为什么）/ 等着 */
 function stateOf(t: PlannedTouchpoint): { label: string; cls: string; note: string } {
@@ -128,7 +130,7 @@ function toggleRule(id: ProactiveTriggerId, on: boolean) {
               <span class="dot" />
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-1.5">
-                  <span class="text-[14px]">{{ RULE_LABEL[t.ruleId] ?? t.ruleId }}</span>
+                  <span class="text-[14px]">{{ macro(RULE_LABEL[t.ruleId] ?? t.ruleId) }}</span>
                   <span v-if="t.action === 'call'" class="tag"><span class="i-lucide-phone" />来电</span>
                   <span class="tag ml-auto" :class="stateOf(t).cls">{{ stateOf(t).label }}</span>
                 </div>
@@ -144,11 +146,11 @@ function toggleRule(id: ProactiveTriggerId, on: boolean) {
           <van-cell
             v-for="r in ruleRows"
             :key="r.id"
-            :title="r.label"
-            :label="`${r.desc}${r.window ? ` · ${r.window.start}-${r.window.end}` : ''}${r.canCall ? ' · 可以打电话' : ''}${r.timed ? '' : ' · 要等事件触发，还没接'}`"
+            :title="macro(r.label)"
+            :label="`${macro(r.desc)}${r.window ? ` · ${r.window.start}-${r.window.end}` : ''}${r.canCall ? ' · 可以打电话' : ''}${r.timed ? '' : ' · 要等事件触发，还没接'}`"
             center
           >
-            <template #right-icon><van-switch :model-value="r.on" size="20px" :aria-label="r.label" @update:model-value="(v: boolean) => toggleRule(r.id, v)" /></template>
+            <template #right-icon><van-switch :model-value="r.on" size="20px" :aria-label="macro(r.label)" @update:model-value="(v: boolean) => toggleRule(r.id, v)" /></template>
           </van-cell>
         </van-cell-group>
       </template>

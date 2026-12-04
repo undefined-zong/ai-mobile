@@ -22,6 +22,8 @@ import {
   type ParallelSide,
 } from './types/parallel.ts';
 import type { PlannerDayPlan } from './types/planner.ts';
+import { AGENDA_MAX_ITEMS, type ProactiveAgenda, type ProactiveAgendaItem } from './types/proactive.ts';
+import type { ISODate } from './types/common.ts';
 import type { RhythmMeals, RhythmSlot, RhythmTemplate } from './types/rhythm.ts';
 
 /**
@@ -479,6 +481,29 @@ export function herEntries(input: { schedule: HerSlot[]; meals?: RhythmMeals | n
   });
 }
 
+/**
+ * 主动消息跟着今天的安排排要的那一份（手机上传；云端拿不到手机今天的那份时用自己排的拼）：
+ * 你那边没做完、写了时间的，她今天的节律一段段（只要 key、开始、名字、在哪）
+ */
+export function parallelAgenda(date: ISODate, mine: ParallelEntry[], her: ParallelEntry[], personaId?: string): ProactiveAgenda {
+  const item = (e: ParallelEntry): ProactiveAgendaItem => {
+    const kind = e.kind === 'merged' ? e.via : e.kind;
+    return {
+      key: e.key,
+      start: e.start as number,
+      title: e.title,
+      ...(e.side === 'her' && e.place ? { place: e.place } : {}),
+      ...(e.side === 'me' && kind ? { kind } : {}),
+    };
+  };
+  return {
+    date,
+    ...(personaId ? { personaId } : {}),
+    mine: mine.filter((e) => !e.done && e.start !== null).slice(0, AGENDA_MAX_ITEMS).map(item),
+    her: her.filter((e) => e.start !== null).slice(0, AGENDA_MAX_ITEMS).map(item),
+  };
+}
+
 // —— 编号和写成文字 ——
 
 /** 写进提示词的编号：她的 C1、C2…，你的 U1、U2… */
@@ -541,8 +566,12 @@ export function parallelNoteText(n: ParallelNote, names: (id: string) => string,
   const her = names(n.characterId);
   const head = n.kind === 'request'
     ? `${shortStamp(n.at, timeZone)} ${names(n.authorId)}请${her}改今天的日程：「${n.text}」`
-    : `${shortStamp(n.at, timeZone)} ${names(n.authorId)}留言：「${n.text}」`;
-  const about = n.about ? `（说的是：${n.about.label}）` : '';
+    : n.cheer
+      ? `${shortStamp(n.at, timeZone)} ${names(PARALLEL_USER)}勾掉了「${n.about?.label ?? '一件事'}」，${her}在下面回：「${n.text}」`
+      : n.checkIn
+        ? `${shortStamp(n.at, timeZone)} ${her}陪${names(PARALLEL_USER)}看今天的安排：「${n.text}」`
+        : `${shortStamp(n.at, timeZone)} ${names(n.authorId)}留言：「${n.text}」`;
+  const about = n.about && !n.cheer ? `（说的是：${n.about.label}）` : '';
   const result = !n.request ? '' : n.request.status === 'accepted'
     ? ` → ${her}答应了${n.request.changes.length ? `，改成：${n.request.changes.join('；')}` : ''}`
     : ` → ${her}没答应`;
@@ -554,7 +583,11 @@ export function parallelNoteText(n: ParallelNote, names: (id: string) => string,
 export function parallelNoteMemory(n: ParallelNote, names: (id: string) => string, timeZone?: string): string {
   const her = names(n.characterId);
   const who = names(n.authorId);
-  const head = n.kind === 'request' ? `${who}在平行时空里请${her}改日程：「${n.text.slice(0, 120)}」` : `${who}在平行时空里留言：「${n.text.slice(0, 120)}」`;
+  const head = n.kind === 'request'
+    ? `${who}在平行时空里请${her}改日程：「${n.text.slice(0, 120)}」`
+    : n.checkIn
+      ? `${her}陪${names(PARALLEL_USER)}看今天的安排，${her}说：「${n.text.slice(0, 120)}」`
+      : `${who}在平行时空里留言：「${n.text.slice(0, 120)}」`;
   const result = !n.request ? '' : n.request.status === 'accepted' ? `，${her}答应了${n.request.changes[0] ? `（${n.request.changes.join('；').slice(0, 120)}）` : ''}` : `，${her}没答应`;
   const talk = n.replies.slice(-4).map((r) => `${names(r.authorId)}：${r.text.slice(0, 80)}`);
   return `${shortDay(n.at, timeZone)} ${head}${result}${talk.length ? `；来回说了 ${talk.join('；')}` : ''}`;
@@ -598,6 +631,60 @@ export function parseParallelRequest(v: unknown): ParallelRequestDraft | null {
   if (!text) return null;
   const accept = v.accept === true || v.accept === 'true';
   return { accept, text: text.slice(0, 800), schedule: accept ? slotsFrom(v.schedule).slice(0, 12) : [] };
+}
+
+/**
+ * 每天第一次打开、看今天的安排时你说了想怎么改（parallel-adjust）：她回你的话；要挪的（你那边的编号 U3、挪到几点，"" 是改成不定时）、
+ * 今天不做的（tomorrow：挪到明天）、要新加的（今天或明天）。你只是聊天、没说要改时三样都是空的
+ */
+export interface ParallelAdjustDraft {
+  text: string;
+  moves: { ref: string; time: string }[];
+  drops: { ref: string; tomorrow: boolean }[];
+  adds: { tomorrow: boolean; time: string; minutes: number; title: string; note: string }[];
+}
+
+/** "9:30" "09:30" → "09:30"；认不出为 null（空的是 ""：改成不定时） */
+function adjustTime(v: unknown): string | null {
+  const t = str(v);
+  if (!t) return '';
+  const m = /(\d{1,2})[:：](\d{2})/.exec(t);
+  const min = m ? toMinutes(`${m[1]}:${m[2]}`) : null;
+  return min !== null ? toHHMM(min % DAY) : null;
+}
+
+export function parseParallelAdjust(v: unknown): ParallelAdjustDraft | null {
+  if (!isObj(v)) return null;
+  const text = str(v.text ?? v.reply);
+  if (!text) return null;
+  const refOf = (x: unknown) => /U\s*(\d{1,3})/i.exec(str(x))?.[1];
+  const moves: ParallelAdjustDraft['moves'] = [];
+  for (const m of Array.isArray(v.moves) ? v.moves : []) {
+    if (!isObj(m)) continue;
+    const n = refOf(m.ref);
+    const time = adjustTime(m.time);
+    if (n && time !== null) moves.push({ ref: `U${Number(n)}`, time });
+  }
+  const drops: ParallelAdjustDraft['drops'] = [];
+  for (const d of Array.isArray(v.drops) ? v.drops : []) {
+    const n = refOf(isObj(d) ? d.ref : d);
+    if (n) drops.push({ ref: `U${Number(n)}`, tomorrow: isObj(d) && (d.tomorrow === true || d.tomorrow === 'true') });
+  }
+  const adds: ParallelAdjustDraft['adds'] = [];
+  for (const a of Array.isArray(v.adds) ? v.adds : []) {
+    if (!isObj(a)) continue;
+    const title = str(a.title);
+    if (!title) continue;
+    adds.push({
+      tomorrow: a.tomorrow === true || a.tomorrow === 'true',
+      time: adjustTime(a.time) ?? '',
+      minutes: Math.max(0, Math.round(Number(a.minutes) || 0)),
+      title,
+      note: str(a.note),
+    });
+  }
+  // 条数、长短不截：改法会一条条列给你看，你点"照这样改"才改
+  return { text, moves, drops, adds };
 }
 
 // —— 你请她改日程 ——

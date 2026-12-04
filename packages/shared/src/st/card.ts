@@ -1,4 +1,4 @@
-import { DEFAULT_PROACTIVE_RULES } from '../types/proactive.ts';
+import { ADDED_PROACTIVE_TRIGGERS, DEFAULT_PROACTIVE_RULES } from '../types/proactive.ts';
 import type { Character, StCardFields } from '../types/character.ts';
 import type { Lorebook } from '../types/lorebook.ts';
 import { base64Decode, base64Encode, utf8Decode, utf8Encode } from './bytes.ts';
@@ -158,6 +158,7 @@ export function characterFromCard(
       personality: 'balanced',
       quietHours: { start: '00:30', end: '07:30' },
       triggers: DEFAULT_PROACTIVE_RULES.filter((r) => r.enabled).map((r) => r.id),
+      addedTriggers: [...ADDED_PROACTIVE_TRIGGERS],
       allowCalls: false,
       allowSelfies: false,
     },

@@ -26,6 +26,7 @@ import { useEnvironmentStore } from './environment';
 import { useHubStore } from './hub';
 import { services } from '@/services';
 import { assembleForChat, personaOf, storeRegex, toLLMMessages } from '@/services/prompt';
+import { proactiveAgendaOf } from '@/services/parallel';
 
 /** 自动排期、检测和生成由 Cloudflare 执行；本机仅展示计划和手动试一试。 */
 
@@ -64,7 +65,7 @@ export const useProactiveStore = defineStore('proactive', () => {
     if (!c) return [];
     const env = useEnvironmentStore().settings;
     const cloud = new Map(useHubStore().points.map((t) => [t.id, t]));
-    return planTouchpoints({ character: c, rules, env, day, followups: followupsOf(c.id) }).map((t) => {
+    return planTouchpoints({ character: c, rules, env, day, followups: followupsOf(c.id), agenda: proactiveAgendaOf(c.id) }).map((t) => {
       const remote = cloud.get(t.id);
       if (!remote) return { ...t, synced: false };
       const reason = remote.lastError || remote.pushError || remote.skipReason;
@@ -95,7 +96,7 @@ export const useProactiveStore = defineStore('proactive', () => {
    * 接通了"主动消息"的 API：按"主动消息"预设（或跟随她的对话预设）、角色卡、世界书、记忆和聊天记录，用她的口吻写。
    * 程序只告诉她现在几点、这一次要做什么；怎么写（长短、口吻）由预设里的块说
    */
-  async function writeWithModel(c: Character, ch: Chat, t: Pick<Touchpoint, 'hint'>) {
+  async function writeWithModel(c: Character, ch: Chat, t: Pick<Touchpoint, 'hint' | 'ruleId'>) {
     const chat = useChatStore();
     const persona = personaOf(ch);
     const now = new Date();
@@ -104,7 +105,8 @@ export const useProactiveStore = defineStore('proactive', () => {
     const hint = substituteMacros(t.hint, macros);
     const time = substituteMacros('{{isodate}} {{time}}', macros);
     const quiet = `【主动消息】现在是 ${time}（${timeZone}），${persona.name}还没有来找你，由${c.name}先开口。这一次要做的事：${hint}。`;
-    const prompt = assembleForChat(ch, c, chat.list(ch.id), { type: 'quiet', dryRun: true, quiet, agent: 'proactive', now });
+    // 规则 id 当触发条件：预设里写给这条规则的块（怎么说）只在这一条发送，同云端
+    const prompt = assembleForChat(ch, c, chat.list(ch.id), { type: 'quiet', dryRun: true, quiet, agent: 'proactive', now, flags: [t.ruleId] });
     const r = await services.llm.chat({
       agent: 'proactive',
       messages: toLLMMessages(prompt),

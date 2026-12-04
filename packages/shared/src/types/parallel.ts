@@ -178,6 +178,10 @@ export interface ParallelNote {
   unread?: boolean;
   /** 写进她记忆的那一条（来回多了改同一条） */
   memoryId?: string;
+  /** 你在平行时空里勾掉一件事时她回的那一句：显示在那一项下面（about 是那一项） */
+  cheer?: boolean;
+  /** 每天第一次打开 App 时她陪你看今天的安排：她开场的那句，下面的回复是你们来回说的（你说想怎么改、她照着改） */
+  checkIn?: boolean;
 }
 
 /** 一个角色会不会自己给你留言、每天最多几条 */
@@ -195,11 +199,17 @@ export interface ParallelSettings {
   characters: Record<string, ParallelCharacterSettings>;
   /** 新记的事（自己填的、AI 记的）同步写进 Google 日历（人设的日程系统里接了 Google 日历时才有用） */
   calendarSync: boolean;
+  /** 你在平行时空里勾掉一件事时，她马上在那一项下面回一句 */
+  cheer: boolean;
+  /** 每天（凌晨 4 点以后）第一次打开 App 时，她陪你看一眼今天的安排，能跟她说着改 */
+  checkIn: boolean;
+  /** 上一次弹出"看一眼今天"是哪一天（节律日）：一天只弹一次 */
+  checkedIn?: ISODate;
 }
 
 export const PARALLEL_PER_DAY_MAX = 4;
 export const DEFAULT_PARALLEL_CHARACTER: ParallelCharacterSettings = { enabled: true, perDay: 2 };
-export const DEFAULT_PARALLEL_SETTINGS: ParallelSettings = { inChat: true, planAt: '05:00', characters: {}, calendarSync: true };
+export const DEFAULT_PARALLEL_SETTINGS: ParallelSettings = { inChat: true, planAt: '05:00', characters: {}, calendarSync: true, cheer: true, checkIn: true };
 
 // —— 你的一份计划：每天到点（planAt）用"平行时空 · 整理你的一天"预设，把日程计划、家务、健康计划（有几份用几份）整理成一份 ——
 

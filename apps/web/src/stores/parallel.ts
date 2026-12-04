@@ -93,6 +93,9 @@ export const useParallelStore = defineStore('parallel', () => {
     if (saved?.settings) {
       if (typeof saved.settings.inChat === 'boolean') settings.inChat = saved.settings.inChat;
       if (typeof saved.settings.calendarSync === 'boolean') settings.calendarSync = saved.settings.calendarSync;
+      if (typeof saved.settings.cheer === 'boolean') settings.cheer = saved.settings.cheer;
+      if (typeof saved.settings.checkIn === 'boolean') settings.checkIn = saved.settings.checkIn;
+      if (typeof saved.settings.checkedIn === 'string') settings.checkedIn = saved.settings.checkedIn;
       if (typeof saved.settings.planAt === 'string' && toMinutes(saved.settings.planAt) !== null) settings.planAt = saved.settings.planAt;
       if (saved.settings.characters && typeof saved.settings.characters === 'object') settings.characters = saved.settings.characters;
     }

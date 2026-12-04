@@ -2,7 +2,7 @@ import { anniversaryTitle, nextAnniversary } from './anniversary.ts';
 import { shiftDate, zonedDateKey, zonedInstant, zonedParts } from './timezone.ts';
 import type { Character, ProactivePersonality, Relationship } from './types/character.ts';
 import type { HHMM, ISODate } from './types/common.ts';
-import type { ProactiveRule, ProactiveTriggerId, Touchpoint } from './types/proactive.ts';
+import type { ProactiveAgenda, ProactiveAgendaItem, ProactiveRule, ProactiveTriggerId, Touchpoint } from './types/proactive.ts';
 import type { EnvironmentSettings } from './types/settings.ts';
 
 /**
@@ -12,6 +12,9 @@ import type { EnvironmentSettings } from './types/settings.ts';
  * 同一天、同一个角色排出来的总是同一份（时间的偏移和概率都按 日期 + 角色 + 规则 算），
  * 所以 App 展示和 Worker 排期使用同一个函数、同一个时区，结果一致。
  * 纪念日那天排一次（回忆页里记的纪念日）；天气变化、运动夸夸、学习打卡由事件触发，不按时间排。
+ * 跟着今天的安排（agenda，手机上传）排的两种每天都不一样：你的事开始前（plan-start）、她换去做下一件事之前（her-start）。
+ * 提前多久、两条至少隔多久都在规则表里（lead、cooldownMin），同别的时段一样没有条数上限；
+ * 计划里只写是哪一件事（时间、名字、地点），怎么说写在主动消息预设里按规则触发的块里。
  */
 
 export interface ProactivePlanInput {
@@ -24,10 +27,12 @@ export interface ProactivePlanInput {
   date?: string;
   /** 这个角色记着的待跟进的事（到期时间在这一天的会排进去） */
   followups?: { id: string; content: string; dueAt: number }[];
+  /** 今天的安排（节律日和 date 一样才用） */
+  agenda?: ProactiveAgenda | null;
 }
 
 /** 按时间排的触发器（其余由事件触发） */
-export const TIMED_TRIGGERS: ProactiveTriggerId[] = ['wake-call', 'morning', 'breakfast', 'lunch', 'dinner', 'sedentary', 'miss-you', 'bedtime', 'followup', 'anniversary'];
+export const TIMED_TRIGGERS: ProactiveTriggerId[] = ['wake-call', 'morning', 'breakfast', 'lunch', 'dinner', 'sedentary', 'miss-you', 'bedtime', 'followup', 'anniversary', 'plan-start', 'her-start'];
 
 /** 性格决定频率：粘人的更常来，独立的只在重要时刻 */
 const PERSONALITY_FACTOR: Record<ProactivePersonality, number> = { clingy: 1.2, balanced: 1, independent: 0.7 };
@@ -44,6 +49,12 @@ export const PROACTIVE_HINTS: Partial<Record<ProactiveTriggerId, string>> = {
   'miss-you': '有一阵没聊了：说想{{user}}了，或者分享身边的一件小事',
   bedtime: '过了睡觉时间：催{{user}}去睡觉',
 };
+
+/** 跟着今天的安排排的那一条是哪件事（只写事实；怎么说在主动消息预设里按规则触发的块里） */
+function agendaHint(ruleId: ProactiveTriggerId, it: ProactiveAgendaItem): string {
+  const what = [hhmmOf(it.start), it.title, it.place].filter(Boolean).join(' · ');
+  return ruleId === 'plan-start' ? `{{user}}今天的安排：${what}` : `{{char}}今天的节律：${what}`;
+}
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -99,6 +110,8 @@ interface Draft {
   minute: number;
   action: Touchpoint['action'];
   hint: string;
+  /** 跟着安排排的：是哪一项 */
+  ref?: string;
 }
 
 export function planTouchpoints(input: ProactivePlanInput): Touchpoint[] {
@@ -154,6 +167,26 @@ export function planTouchpoints(input: ProactivePlanInput): Touchpoint[] {
     if (titles.length) add('anniversary', wake + 30 + Math.round(90 * jitter('anniversary')), 'message', `今天是${titles.join('，也是')}：记着这个日子，跟{{user}}说说`);
   }
 
+  // 跟着今天的安排：时间每天都不一样。提前多久（lead）、同一条规则排出来的几条至少隔多久（cooldownMin）都看规则表
+  const agenda = input.agenda && input.agenda.date === date ? input.agenda : null;
+  const planned: Draft[] = [];
+  const fromAgenda = (ruleId: ProactiveTriggerId, list: ProactiveAgendaItem[], prefix: string) => {
+    const r = rules.get(ruleId);
+    if (!agenda || !r || !on(ruleId)) return;
+    const [lo, hi] = r.lead ?? [0, 0];
+    for (const it of list) {
+      const key = `${prefix}:${it.key}`;
+      const minute = it.start - lo - Math.round((hi - lo) * jitter(key));
+      if (minute < wake || minute > sleep || planned.some((d) => d.ruleId === ruleId && Math.abs(d.minute - minute) < r.cooldownMin)) continue;
+      planned.push({ ruleId, key, minute, action: 'message', hint: agendaHint(ruleId, it), ref: it.key });
+    }
+  };
+  // 你那边按时间先后；吃饭有早饭、午饭、晚饭那几条规则，不重复
+  if (agenda) fromAgenda('plan-start', agenda.mine.filter((x) => x.kind !== 'meal').sort((a, b) => a.start - b.start), 'plan');
+  // 她那边每天按日期换着挑
+  if (agenda) fromAgenda('her-start', agenda.her.slice().sort((a, b) => hashUnit(`${date}|${c.id}|her|${a.key}`) - hashUnit(`${date}|${c.id}|her|${b.key}`)), 'her');
+  drafts.push(...planned);
+
   drafts.sort((a, b) => a.minute - b.minute);
   // 没有条数上限：来几次只看打开了哪些时段和性格（粘人的每个时段几乎都来，独立的随缘）
   const factor = PERSONALITY_FACTOR[p.personality] ?? 1;
@@ -188,6 +221,7 @@ export function planTouchpoints(input: ProactivePlanInput): Touchpoint[] {
       dueAt: zonedInstant(date, d.minute, timeZone),
       action: d.action,
       hint: d.hint,
+      ...(d.ref ? { ref: d.ref } : {}),
       status: skipReason ? 'skipped' : 'planned',
       ...(skipReason ? { skipReason } : {}),
     };

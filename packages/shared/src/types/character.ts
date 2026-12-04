@@ -75,6 +75,8 @@ export interface CharacterProactive {
   allowCalls: boolean;
   /** 允许 AI 主动发"自拍"（走 NovelAI） */
   allowSelfies: boolean;
+  /** 后来加的触发器里已经替这个角色打开过的（ADDED_PROACTIVE_TRIGGERS）：只打开一次，之后你关掉就一直关着 */
+  addedTriggers?: string[];
 }
 
 /** 由总结智能体维护的关系状态 */
