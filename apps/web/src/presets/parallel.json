@@ -149,6 +149,21 @@
       ]
     },
     {
+      "identifier": "checkinQuick",
+      "name": "看一眼今天 · 快捷按钮（每行一个，不发给模型）",
+      "role": "user",
+      "content": "今天想轻松一点\n帮我往后挪一挪\n有件事想加上",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "parallel-quick"
+      ]
+    },
+    {
       "identifier": "parallelCharacter",
       "name": "角色（名字、描述、性格、场景）",
       "role": "user",

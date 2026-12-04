@@ -6,7 +6,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
 import { calendarState, linkToCalendar, syncItemCalendar, unlinkCalendar } from '@/services/calendarSync';
-import { editEntry, myEntries, parallelToday, removeEntry, type EntryEdit } from '@/services/parallel';
+import { editEntry, myEntries, parallelPreset, parallelToday, removeEntry, type EntryEdit } from '@/services/parallel';
 import {
   applyProposal,
   checkInDue,
@@ -32,7 +32,7 @@ import { startup } from '@/startup';
 /**
  * 每天第一次打开 App 时"看一眼今天"（services/parallelCheckIn.ts）：
  * 她说一句开场，下面是你今天的安排（不数件数、不标红）。想改可以自己点开一项改时间、名字，删掉，或者自己加一项（和平行时空页存到同样的地方）；
- * 也可以跟她说，她写出改法，你点"照这样改"才改；
+ * 也可以跟她说（下面有预设里写的几个快捷按钮），她写出改法，你点"照这样改"才改；
  * 点"好，就这样"、点外面都是关上，一天只自己弹一次。她说的话都是模型照预设写的，这里不替她写。
  */
 const route = useRoute();
@@ -168,6 +168,16 @@ async function deleteEdit() {
   editingKey.value = null;
   if (linked) void unlinkCalendar(p, linked).catch((err: unknown) => showToast({ message: `Google 日历里那一条没删掉：${errorText(err)}`, duration: 3500 }));
 }
+
+/** 快捷按钮：平行时空预设里"看一眼今天的快捷按钮"那一块，每行一个，点了就当你说了这句（没有这一块、关掉了就不显示） */
+const quick = computed(() => {
+  const preset = checkInView.open && character.value ? parallelPreset(character.value) : undefined;
+  return (preset?.blocks ?? [])
+    .filter((b) => b.enabled && b.triggers?.includes('parallel-quick'))
+    .flatMap((b) => b.content.split('\n'))
+    .map((l) => l.trim())
+    .filter(Boolean);
+});
 
 const state = computed(() => (note.value ? checkInState(note.value.id) : { busy: false }));
 const waiting = computed(() => {
@@ -365,6 +375,9 @@ watch(() => route.meta.busy, check);
 
       <div class="ci-foot">
         <template v-if="note">
+          <div v-if="!note.replies.length && quick.length" class="quick" data-testid="daily-checkin-quick">
+            <button v-for="q in quick" :key="q" type="button" class="quick-chip" :disabled="state.busy" @click="send(q)">{{ q }}</button>
+          </div>
           <form class="say" @submit.prevent="send()">
             <input v-model="text" class="input flex-1" :placeholder="`想怎么改，跟${character.pronoun}说`" enterkeyhint="send" data-testid="daily-checkin-input" />
             <button type="submit" class="send" :disabled="!text.trim() || state.busy" aria-label="发送"><span class="i-lucide-send" /></button>
@@ -664,6 +677,35 @@ watch(() => route.meta.busy, check);
   flex-shrink: 0;
   padding: 8px 16px calc(var(--safe-bottom) + 14px);
   border-top: 1px solid var(--border);
+}
+.quick {
+  display: flex;
+  gap: 6px;
+  margin: 0 -16px 8px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.quick::-webkit-scrollbar {
+  display: none;
+}
+.quick-chip {
+  flex-shrink: 0;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 99px;
+  border: 1px solid color-mix(in srgb, var(--her) 26%, var(--border));
+  background: color-mix(in srgb, var(--her) 10%, var(--surface));
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+  transition: background 0.15s;
+}
+.quick-chip:active {
+  background: color-mix(in srgb, var(--her) 22%, var(--surface));
+}
+.quick-chip:disabled {
+  opacity: 0.5;
 }
 .say {
   display: flex;
