@@ -84,8 +84,9 @@ export const routes: RouteRecordRaw[] = [
   { path: '/community/:id', component: CommunityPage, meta: { title: '社群' } },
   { path: '/chat/:id', component: ChatPage, meta: { title: '聊天' } },
   { path: '/chat/:id/inspect', component: PromptInspectorPage, meta: { title: '查看提示词' } },
-  { path: '/call/:charId', component: CallPage, meta: { title: '语音通话' } },
-  { path: '/scene/:sceneId', component: ScenePage, meta: { title: '场景' } },
+  // busy：正在通话、在场景里、在导入的页面，别的弹窗（每天"看一眼今天"）不在这里弹出来
+  { path: '/call/:charId', component: CallPage, meta: { title: '语音通话', busy: true } },
+  { path: '/scene/:sceneId', component: ScenePage, meta: { title: '场景', busy: true } },
   // 平行时空：她今天的节律和你今天的安排一左一右（地图上她的世界"一起做点什么"里紧挨着心跳）
   { path: '/parallel/:charId', component: ParallelPage, meta: { title: '平行时空' } },
   // 共同存钱罐：你和她一起攒钱（地图上她的世界"一起做点什么"里、"我的 → 我的人设 → 经济系统"里）
@@ -124,7 +125,7 @@ export const routes: RouteRecordRaw[] = [
   // 随主程序加载，避免发布后旧页面请求已被替换的助手分块而打不开。
   { path: '/me/assistant', component: AssistantPage, meta: { title: '助手' } },
   { path: '/me/backgrounds', component: () => import('@/pages/me/BackgroundLibraryPage.vue'), meta: { title: '场景素材库' } },
-  { path: '/import', component: ImportPage, meta: { title: '导入' } },
+  { path: '/import', component: ImportPage, meta: { title: '导入', busy: true } },
   { path: '/:pathMatch(.*)*', redirect: () => useAppStore().homePath },
 ];
 

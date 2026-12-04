@@ -850,6 +850,12 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     added: ['rhythmEconomy', 'rhythmEconomyRules'],
   },
   {
+    // 主动消息跟着今天的安排（你的事快开始了、Ta要去做事了）：怎么说写在这两块里，按规则触发，加上就开着；别的内容一个字不动
+    id: 'proactive:agenda',
+    file: 'proactive.json',
+    added: ['planStart', 'herStart'],
+  },
+  {
     // 平行时空：你勾掉一件事时Ta在那一项下面回一句、每天第一次打开时陪你看今天、照你说的改今天，加上就开着；说明还是旧的时跟着换
     id: 'parallel:cheer-checkin',
     file: 'parallel.json',

@@ -12,9 +12,6 @@ interface ContextRow { character_id: string; data: string; revision: number; upd
 interface PointRow { id: string; data: string; attempts: number }
 const LEASE_MS = 180_000;
 const CATCH_UP_MS = 3 * 3_600_000;
-/** 跟着安排排的（你的事快开始了、Ta要去做事了）晚了这么久就不发了：过了那件事开始的时候再说"快开始了"不对 */
-const AGENDA_LATE_MS = 20 * 60_000;
-const AGENDA_RULES: Touchpoint['ruleId'][] = ['plan-start', 'her-start'];
 
 export async function setMeta(env: Env, key: string, value: unknown) {
   await env.DB.prepare('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, JSON.stringify(value)).run();
@@ -30,7 +27,8 @@ export async function getMeta<T>(env: Env, key: string, fallback: T): Promise<T>
  */
 async function agendaOf(env: Env, context: ProactiveContext, now: number): Promise<ProactiveAgenda | null> {
   const p = context.character.proactive;
-  if (!AGENDA_RULES.some((id) => p.triggers.includes(id))) return null;
+  // 跟着今天的安排排的规则（规则表里写了提前多久的）一条都没开就不用读
+  if (!context.rules.some((r) => r.lead && p.triggers.includes(r.id))) return null;
   const date = rhythmDate(new Date(now), context.environment.timezone);
   if (context.agenda?.date === date) return context.agenda;
   const personaId = context.agenda?.personaId;
@@ -77,8 +75,10 @@ export function gate(context: ProactiveContext, t: Touchpoint, now: number): str
   if (!p.enabled || !p.triggers.includes(t.ruleId) || !rule?.enabled) return '该角色或规则已关闭';
   if (t.action === 'call' && !p.allowCalls) return '没有允许主动来电';
   if (now - t.dueAt > CATCH_UP_MS) return '超过 3 小时补发窗口';
-  if (t.ref && AGENDA_RULES.includes(t.ruleId)) {
-    if (now - t.dueAt > AGENDA_LATE_MS) return '已经过了那件事开始的时候';
+  if (t.ref) {
+    // 跟着今天的安排排的：晚了多久不发看规则表；预设里没有这条规则的块（怎么说）就不发
+    if (rule.lateMin !== undefined && now - t.dueAt > rule.lateMin * 60_000) return '已经过了那件事开始的时候';
+    if (!context.preset?.blocks.some((b) => b.enabled && b.triggers?.includes(t.ruleId))) return '主动消息预设里没有这条规则的块';
     // 手机上传了今天的安排：那一项做完了、拿掉了就不发（改了时间的会按新时间重新排）
     const a = context.agenda;
     const list = t.ruleId === 'plan-start' ? a?.mine : a?.her;

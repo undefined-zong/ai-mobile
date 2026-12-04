@@ -705,6 +705,11 @@ export function hasTask(preset: Preset, task: string): boolean {
   return preset.blocks.some((b) => b.enabled && b.triggers?.includes(task));
 }
 
+/** 预设里没有这件事的块时的原因（这件事怎么写只在预设里，没有就不做） */
+export function missingTask(task: string): string {
+  return `平行时空预设里没有触发条件是 ${task} 的块`;
+}
+
 const cheerKey = (characterId: string, entryKey: string) => `cheer:${characterId}:${entryKey}`;
 
 /** 今天她在这一项下面回的那一句 */
@@ -721,6 +726,7 @@ export function cheerState(characterId: string, entryKey: string): { busy: boole
 
 /**
  * 你在平行时空里勾掉了这一项：她马上在这一项下面回一句（今天回过这一项的不再回；设置里关了、API 没接通时不回）。
+ * 程序只把是哪一项填进"这一次要做的"，怎么回写在平行时空预设的 parallel-cheer 块里（没有这一块就不回）。
  * 她写的时候你又取消了勾，写好的就不放了
  */
 export async function cheerDone(characterId: string, e: ParallelEntry): Promise<void> {
@@ -730,6 +736,10 @@ export async function cheerDone(characterId: string, e: ParallelEntry): Promise<
   const key = cheerKey(characterId, e.key);
   if (parallel.busy[key] || !parallelStatus(c).ok) return;
   const preset = parallelPreset(c)!;
+  if (!hasTask(preset, 'parallel-cheer')) {
+    parallel.failures[key] = missingTask('parallel-cheer');
+    return;
+  }
   const { persona, her, mine, fills } = baseFills(c);
   const ref: ParallelRef = { side: 'me', key: e.key, label: entryLabel(e) };
   const what = aboutText(ref, her, mine);
@@ -740,9 +750,9 @@ export async function cheerDone(characterId: string, e: ParallelEntry): Promise<
       'parallel',
       {
         messages: buildParallelMessages({
-          task: hasTask(preset, 'parallel-cheer') ? 'parallel-cheer' : 'parallel-reply',
+          task: 'parallel-cheer',
           characterName: c.name, pronoun: c.pronoun, userName: persona.name, now: new Date(), timeZone: useEnvironmentStore().settings.timezone,
-          fills: { ...fills, parallelAsk: `这一次：${persona.name}刚在平行时空里把 ${what} 勾掉了（做完了），${c.name}在这一项下面回一句（1–2 句，只说这一件，不提别的没做的）。` },
+          fills: { ...fills, parallelAsk: what },
         }, preset),
         ...samplerRequest(preset.sampler),
       },

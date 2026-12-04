@@ -29,6 +29,10 @@ export interface ProactiveRule {
   probability: number;
   /** 这个触发器可以升级成来电 */
   canCall: boolean;
+  /** 跟着今天的安排排的：比那件事开始早几到几分钟（每天、每件按日期在这中间挑） */
+  lead?: [number, number];
+  /** 跟着今天的安排排的：排好的时间过了这么多分钟还没发出去就不发 */
+  lateMin?: number;
 }
 
 /** 默认规则表（Worker 的 Cron 每 5 分钟按它判定） */
@@ -46,8 +50,8 @@ export const DEFAULT_PROACTIVE_RULES: ProactiveRule[] = [
   { id: 'workout-praise', label: '运动夸夸', desc: '发现新的运动记录就夸你', enabled: true, cooldownMin: 60, probability: 1, canCall: false },
   { id: 'study-checkin', label: '学习打卡', desc: '连续学习的日子会记得夸你', enabled: false, cooldownMin: 720, probability: 0.7, canCall: false },
   { id: 'anniversary', label: '纪念日', desc: '回忆里记下的纪念日当天来找你', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
-  { id: 'plan-start', label: '你的事快开始了', desc: '跟着你今天的安排：一件事开始前几分钟轻轻提一句，不催', enabled: true, cooldownMin: 50, probability: 1, canCall: false },
-  { id: 'her-start', label: 'Ta要去做事了', desc: '跟着Ta今天的节律：换去做下一件事之前跟你说一声', enabled: true, cooldownMin: 100, probability: 0.85, canCall: false },
+  { id: 'plan-start', label: '你的事快开始了', desc: '跟着你今天的安排：一件事开始前几分钟提一句', enabled: true, cooldownMin: 50, probability: 1, canCall: false, lead: [5, 15], lateMin: 20 },
+  { id: 'her-start', label: '{{char}}要去做事了', desc: '跟着{{char}}今天的节律：换去做下一件事之前跟你说一声', enabled: true, cooldownMin: 100, probability: 0.85, canCall: false, lead: [2, 10], lateMin: 20 },
 ];
 
 /** 后来加的触发器：已经有的角色第一次读到时打开一次（之后你关掉就一直关着） */
@@ -69,6 +73,9 @@ export interface ProactiveAgendaItem {
  * 主动消息跟着今天的安排排（手机上传，云端排期用）：你那一边还没做完、写了时间的，她今天的节律一段段。
  * 手机好久没开、上传的不是今天的时，云端用自己排的她的节律和日程计划
  */
+/** 上传的今天的安排每一边最多几项（手机按它截、Worker 按它查） */
+export const AGENDA_MAX_ITEMS = 60;
+
 export interface ProactiveAgenda {
   /** 节律日 */
   date: ISODate;

@@ -5,12 +5,10 @@ import {
   entryLabel,
   nowDayMinute,
   PARALLEL_USER,
-  parallelEnvMinutes,
   parallelNames,
   parallelNoteText,
   parseParallelAdjust,
   parseParallelReply,
-  RHYTHM_DAY_START_HOUR,
   settleCapture,
   shiftDate,
   type CaptureDay,
@@ -26,7 +24,7 @@ import {
 } from '@app/shared';
 import { reactive } from 'vue';
 import { calendarState, unlinkCalendar } from './calendarSync';
-import { baseFills, editEntry, hasTask, myEntriesOn, parallelPreset, parallelStatus, parallelToday, personaFor, rememberNote, removeEntry } from './parallel';
+import { baseFills, editEntry, hasTask, missingTask, myEntriesOn, parallelPreset, parallelStatus, parallelToday, personaFor, rememberNote, removeEntry } from './parallel';
 import { applyCapture } from './parallelCapture';
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
@@ -37,17 +35,19 @@ import { uid } from '@/utils/id';
 
 /**
  * 每天第一次打开 App 时"看一眼今天"（设计文档 §9.16）：
- * - 凌晨 4 点以后（也不早于起床前两小时、不晚于睡觉前一小时）第一次打开，弹一次（components/parallel/DailyCheckIn.vue）；一天只弹一次；
+ * - 凌晨 4 点（节律日开始）以后第一次打开，弹一次（components/parallel/DailyCheckIn.vue）；一天只弹一次；
  * - 她（正陪着你的那个角色）用自己的口吻说一句开场，陪你看一眼今天的安排；
  * - 你跟她说想怎么改（"今天好累，健身挪到明天""下午加个取快递"），她回你，并写出要挪的、今天不做的、挪到明天的、要加的；
  *   程序再查一遍冲突（同 AI 记一件事），你点一下"照这样改"才改；
  * - 来回说的话是平行时空里她的一条留言（开场那句）和下面的回复，有你参与的写进她的记忆。
- * 提示词在"平行时空"预设里（陪你看今天 parallel-checkin、照你说的改今天 parallel-adjust），调"平行时空"的 API。
+ * 提示词只在"平行时空"预设里（陪你看今天 parallel-checkin、照你说的改今天 parallel-adjust），程序只填数据；
+ * 预设里没有这两块就不开场、不回，弹窗里写明缺哪一块。调"平行时空"的 API。
  */
 
-const START = RHYTHM_DAY_START_HOUR * 60;
+/** 看一眼今天要用的预设块 */
+const CHECKIN_TASKS = ['parallel-checkin', 'parallel-adjust'] as const;
 
-/** 弹窗开着没有、陪你看的是哪个角色（App.vue 里的 DailyCheckIn 看着它；平行时空里点开早上那条、设置里"现在看一眼"也打开它） */
+/** 弹窗开着没有、陪你看的是哪个角色（App.vue 里的 DailyCheckIn 看着它；平行时空里点开今天开场那条、设置里"现在看一眼"也打开它） */
 export const checkInView = reactive<{ open: boolean; characterId: string }>({ open: false, characterId: '' });
 
 /** 打开"看一眼今天"（自己点开的：不管今天弹没弹过） */
@@ -59,16 +59,11 @@ export function showCheckIn(characterId: string) {
 /** 她写出的改法（按她那一句回复的 id）：这次打开 App 期间关了弹窗再打开还在 */
 export const checkInProposals = reactive<Record<string, CheckInProposal>>({});
 
-/** 现在要不要弹：设置开着、今天还没弹过、在今天醒着的时候；弹给正陪着你的那个角色（没有角色时为空） */
-export function checkInDue(now = Date.now()): Character | null {
+/** 现在要不要弹：设置开着、这个节律日（凌晨 4 点起算）还没弹过；弹给正陪着你的那个角色（没有角色时为空） */
+export function checkInDue(): Character | null {
   const parallel = useParallelStore();
   if (!parallel.ready || !parallel.settings.checkIn) return null;
   if (parallel.settings.checkedIn === parallelToday()) return null;
-  const env = useEnvironmentStore().settings;
-  const minute = nowDayMinute(now, env.timezone);
-  const e = parallelEnvMinutes(env);
-  // 凌晨 4 点以后、起床前两小时以后才算新的一天开始了；快睡觉了就不弹
-  if (minute < Math.max(START, e.wake - 120) || minute >= e.sleep - 60) return null;
   const chars = useCharacterStore();
   return chars.byId(useAppStore().activeCharacterId) ?? chars.list[0] ?? null;
 }
@@ -78,9 +73,13 @@ export function markCheckedIn() {
   useParallelStore().settings.checkedIn = parallelToday();
 }
 
-/** 能不能跟她说（API 接通了、有平行时空预设）；不能时只看安排 */
-export function checkInStatus(c: Character) {
-  return parallelStatus(c);
+/** 能不能跟她说（API 接通了、平行时空预设里有开场和改今天的块）；不能时只看安排 */
+export function checkInStatus(c: Character): { ok: true } | { ok: false; reason: string } {
+  const status = parallelStatus(c);
+  if (!status.ok) return status;
+  const preset = parallelPreset(c)!;
+  const lack = CHECKIN_TASKS.find((t) => !hasTask(preset, t));
+  return lack ? { ok: false, reason: missingTask(lack) } : { ok: true };
 }
 
 /** 今天开场的那一条（今天已经开过场的就用它） */
@@ -95,7 +94,7 @@ export async function openCheckIn(c: Character): Promise<{ ok: true; note: Paral
   const parallel = useParallelStore();
   const had = checkInNoteOf(c.id);
   if (had) return { ok: true, note: had };
-  const status = parallelStatus(c);
+  const status = checkInStatus(c);
   if (!status.ok) return status;
   const key = busyKey(c.id);
   if (parallel.busy[key]) return { ok: false, reason: `${c.name}正在写` };
@@ -108,9 +107,10 @@ export async function openCheckIn(c: Character): Promise<{ ok: true; note: Paral
       'parallel',
       {
         messages: buildParallelMessages({
-          task: hasTask(preset, 'parallel-checkin') ? 'parallel-checkin' : 'parallel-post',
+          task: 'parallel-checkin',
           characterName: c.name, pronoun: c.pronoun, userName: persona.name, now: new Date(), timeZone: useEnvironmentStore().settings.timezone,
-          fills: { ...fills, parallelAsk: `这一次：新的一天，${persona.name}刚打开 App，${c.name}陪${persona.name}看一眼今天的安排，说一句开场（轻松、没压力，让${persona.name}知道想改哪里都可以跟${c.name}说）。` },
+          // 要用的都在两边今天的安排、现在几点里；这一次没有别的数据
+          fills,
         }, preset),
         ...samplerRequest(preset.sampler),
       },
@@ -182,7 +182,7 @@ export async function replyCheckIn(noteId: string): Promise<{ replyId: string; p
   if (!n || !c || said?.authorId !== PARALLEL_USER) return null;
   const key = busyKey(noteId);
   if (parallel.busy[key]) return null;
-  const status = parallelStatus(c);
+  const status = checkInStatus(c);
   if (!status.ok) {
     parallel.failures[key] = status.reason;
     return null;
@@ -190,9 +190,7 @@ export async function replyCheckIn(noteId: string): Promise<{ replyId: string; p
   const preset = parallelPreset(c)!;
   const env = useEnvironmentStore().settings;
   const { persona, mine, fills } = baseFills(c, { except: noteId });
-  const today = parallelToday();
   const names = parallelNames(persona.name, (id) => useCharacterStore().byId(id)?.name ?? '已删除的角色');
-  const canAdjust = hasTask(preset, 'parallel-adjust');
   parallel.busy[key] = true;
   delete parallel.failures[key];
   try {
@@ -200,21 +198,14 @@ export async function replyCheckIn(noteId: string): Promise<{ replyId: string; p
       'parallel',
       {
         messages: buildParallelMessages({
-          task: canAdjust ? 'parallel-adjust' : 'parallel-reply',
+          task: 'parallel-adjust',
           characterName: c.name, pronoun: c.pronoun, userName: persona.name, now: new Date(), timeZone: env.timezone,
-          fills: {
-            ...fills,
-            parallelThread: `早上${c.name}陪${persona.name}看今天的安排，来回说的：\n${parallelNoteText(n, names, env.timezone, { replies: 16 })}`,
-            parallelAsk: `这一次：${persona.name}在看今天（${today}）的安排，刚说了「${said.text}」。${c.name}回这一句；${persona.name}说了想怎么改的，写出怎么改（${persona.name}那边的编号 U1、U2……；明天是 ${shiftDate(today, 1)}）。`,
-          },
+          // 来回说的那一串、你刚说的那一句：只有数据，怎么回、怎么改写在预设的 parallel-adjust 块里
+          fills: { ...fills, parallelThread: parallelNoteText(n, names, env.timezone, { replies: 16 }), parallelAsk: said.text },
         }, preset),
         ...samplerRequest(preset.sampler),
       },
-      (v): ParallelAdjustDraft | null => {
-        if (canAdjust) return parseParallelAdjust(v);
-        const r = parseParallelReply(v);
-        return r ? { text: r.text, moves: [], drops: [], adds: [] } : null;
-      },
+      parseParallelAdjust,
     );
     if (!parallel.noteById(noteId)) return null;
     const reply = parallel.addReply(noteId, c.id, value.text);
@@ -285,14 +276,15 @@ function buildProposal(persona: Persona, mine: ParallelEntry[], draft: ParallelA
     else skipped.push(`${entryLabel(e)}：已经开始或者过了，没挪`);
   }
 
-  // 要加的：挪到明天的照原来的时间放到明天，新加的放在说的那天
+  // 要加的：挪到明天的照原来的时间放到明天（排在最前面，前 moved 件就是它们），新加的放在说的那天
+  const carried = drops.filter((d) => d.tomorrow);
   const items: CaptureItemDraft[] = [
-    ...drops.filter((d) => d.tomorrow).map((d): CaptureItemDraft => ({
+    ...carried.map((d): CaptureItemDraft => ({
       date: tomorrow,
       time: d.entry.start !== null ? clockOf(d.entry.start) : '',
       minutes: d.entry.start !== null && d.entry.end !== null ? Math.max(0, d.entry.end - d.entry.start) : 0,
-      title: d.entry.title.slice(0, 60),
-      note: '从今天挪过来的',
+      title: d.entry.title,
+      note: '',
       checklist: (d.entry.checklist ?? []).filter((x) => !x.done).map((x) => x.text),
       why: '',
     })),
@@ -301,12 +293,14 @@ function buildProposal(persona: Persona, mine: ParallelEntry[], draft: ParallelA
     })),
   ];
   const plan = settleCapture({ items, moves, summary: '' }, days, refs, clock, env);
+  // settleCapture 一件对一件、顺序不变：前 carried.length 件是挪到明天的（上面已经写了"挪到明天"）
+  const added = plan.items.slice(carried.length);
 
   const lines = [
     ...plan.moves.map((m) => `${m.ref.entry.title}：${m.ref.entry.time} → ${m.time}${m.shifted ? `（${m.shifted}）` : ''}`),
     ...untimed.map((e) => `${e.title}：改成不定时`),
     ...drops.map((d) => `${d.entry.title}：${d.tomorrow ? '挪到明天' : '今天不做了'}`),
-    ...plan.items.filter((it) => it.note !== '从今天挪过来的' || it.date !== tomorrow).map((it) =>
+    ...added.map((it) =>
       `加上：${dayWord(it.date, today)} ${it.time || '不定时'} ${it.title}${it.shifted ? `（${it.shifted}）` : ''}${it.conflict ? `（${it.conflict}）` : ''}`),
   ];
   skipped.push(...plan.dropped);

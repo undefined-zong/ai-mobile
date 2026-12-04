@@ -582,7 +582,7 @@ const thread = ref<ParallelNote | null>(null);
 const replyText = ref('');
 const threadNote = computed(() => (thread.value ? (parallel.noteById(thread.value.id) ?? null) : null));
 function openThread(n: ParallelNote) {
-  // 早上陪你看今天的那一条：打开"看一眼今天"，接着跟她说、照你说的改
+  // 陪你看今天的那一条：打开"看一眼今天"，接着跟她说、照你说的改
   if (n.checkIn && n.date === today.value && n.authorId !== PARALLEL_USER) {
     n.unread = false;
     return showCheckIn(n.characterId);
@@ -791,7 +791,7 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
                 <span class="cheer-text">{{ ch.note.text }}</span>
                 <span v-if="ch.note.replies.length" class="cheer-count num"><span class="i-lucide-message-circle" />{{ ch.note.replies.length }}</span>
               </button>
-              <div v-else-if="ch.busy" class="cheer-note pending-line"><van-loading size="12px" />{{ character.name }}看到了…</div>
+              <div v-else-if="ch.busy" class="cheer-note pending-line"><van-loading size="12px" />{{ character.name }}在写…</div>
               <div v-else class="cheer-note pending-line">
                 <span class="min-w-0 flex-1">{{ character.name }}没回上：{{ ch.failure }}</span>
                 <button type="button" class="cheer-retry" @click="retryCheer(r.entry!)">再试</button>
@@ -853,7 +853,7 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
                       <span class="cheer-text">{{ ch.note.text }}</span>
                       <span v-if="ch.note.replies.length" class="cheer-count num"><span class="i-lucide-message-circle" />{{ ch.note.replies.length }}</span>
                     </button>
-                    <div v-else-if="ch.busy" class="cheer-note pending-line"><van-loading size="12px" />{{ character.name }}看到了…</div>
+                    <div v-else-if="ch.busy" class="cheer-note pending-line"><van-loading size="12px" />{{ character.name }}在写…</div>
                     <div v-else class="cheer-note pending-line">
                       <span class="min-w-0 flex-1">{{ character.name }}没回上：{{ ch.failure }}</span>
                       <button type="button" class="cheer-retry" @click="retryCheer(it.row.entry)">再试</button>

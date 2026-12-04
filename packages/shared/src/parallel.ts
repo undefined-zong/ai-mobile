@@ -22,7 +22,7 @@ import {
   type ParallelSide,
 } from './types/parallel.ts';
 import type { PlannerDayPlan } from './types/planner.ts';
-import type { ProactiveAgenda, ProactiveAgendaItem } from './types/proactive.ts';
+import { AGENDA_MAX_ITEMS, type ProactiveAgenda, type ProactiveAgendaItem } from './types/proactive.ts';
 import type { ISODate } from './types/common.ts';
 import type { RhythmMeals, RhythmSlot, RhythmTemplate } from './types/rhythm.ts';
 
@@ -491,16 +491,16 @@ export function parallelAgenda(date: ISODate, mine: ParallelEntry[], her: Parall
     return {
       key: e.key,
       start: e.start as number,
-      title: e.title.slice(0, 40),
-      ...(e.side === 'her' && e.place ? { place: e.place.slice(0, 30) } : {}),
+      title: e.title,
+      ...(e.side === 'her' && e.place ? { place: e.place } : {}),
       ...(e.side === 'me' && kind ? { kind } : {}),
     };
   };
   return {
     date,
     ...(personaId ? { personaId } : {}),
-    mine: mine.filter((e) => !e.done && e.start !== null).slice(0, 60).map(item),
-    her: her.filter((e) => e.start !== null).slice(0, 60).map(item),
+    mine: mine.filter((e) => !e.done && e.start !== null).slice(0, AGENDA_MAX_ITEMS).map(item),
+    her: her.filter((e) => e.start !== null).slice(0, AGENDA_MAX_ITEMS).map(item),
   };
 }
 
@@ -569,7 +569,7 @@ export function parallelNoteText(n: ParallelNote, names: (id: string) => string,
     : n.cheer
       ? `${shortStamp(n.at, timeZone)} ${names(PARALLEL_USER)}勾掉了「${n.about?.label ?? '一件事'}」，${her}在下面回：「${n.text}」`
       : n.checkIn
-        ? `${shortStamp(n.at, timeZone)} 早上${her}陪${names(PARALLEL_USER)}看今天的安排：「${n.text}」`
+        ? `${shortStamp(n.at, timeZone)} ${her}陪${names(PARALLEL_USER)}看今天的安排：「${n.text}」`
         : `${shortStamp(n.at, timeZone)} ${names(n.authorId)}留言：「${n.text}」`;
   const about = n.about && !n.cheer ? `（说的是：${n.about.label}）` : '';
   const result = !n.request ? '' : n.request.status === 'accepted'
@@ -586,7 +586,7 @@ export function parallelNoteMemory(n: ParallelNote, names: (id: string) => strin
   const head = n.kind === 'request'
     ? `${who}在平行时空里请${her}改日程：「${n.text.slice(0, 120)}」`
     : n.checkIn
-      ? `早上${her}陪${names(PARALLEL_USER)}看今天的安排，${her}说：「${n.text.slice(0, 120)}」`
+      ? `${her}陪${names(PARALLEL_USER)}看今天的安排，${her}说：「${n.text.slice(0, 120)}」`
       : `${who}在平行时空里留言：「${n.text.slice(0, 120)}」`;
   const result = !n.request ? '' : n.request.status === 'accepted' ? `，${her}答应了${n.request.changes[0] ? `（${n.request.changes.join('；').slice(0, 120)}）` : ''}` : `，${her}没答应`;
   const talk = n.replies.slice(-4).map((r) => `${names(r.authorId)}：${r.text.slice(0, 80)}`);
@@ -634,7 +634,7 @@ export function parseParallelRequest(v: unknown): ParallelRequestDraft | null {
 }
 
 /**
- * 早上看今天的安排时你说了想怎么改（parallel-adjust）：她回你的话；要挪的（你那边的编号 U3、挪到几点，"" 是改成不定时）、
+ * 每天第一次打开、看今天的安排时你说了想怎么改（parallel-adjust）：她回你的话；要挪的（你那边的编号 U3、挪到几点，"" 是改成不定时）、
  * 今天不做的（tomorrow：挪到明天）、要新加的（今天或明天）。你只是聊天、没说要改时三样都是空的
  */
 export interface ParallelAdjustDraft {
@@ -673,17 +673,18 @@ export function parseParallelAdjust(v: unknown): ParallelAdjustDraft | null {
   const adds: ParallelAdjustDraft['adds'] = [];
   for (const a of Array.isArray(v.adds) ? v.adds : []) {
     if (!isObj(a)) continue;
-    const title = str(a.title).slice(0, 60);
+    const title = str(a.title);
     if (!title) continue;
     adds.push({
-      tomorrow: a.tomorrow === true || a.tomorrow === 'true' || /明天|tomorrow/i.test(str(a.day)),
+      tomorrow: a.tomorrow === true || a.tomorrow === 'true',
       time: adjustTime(a.time) ?? '',
-      minutes: Math.min(720, Math.max(0, Math.round(Number(a.minutes) || 0))),
+      minutes: Math.max(0, Math.round(Number(a.minutes) || 0)),
       title,
-      note: str(a.note).slice(0, 120),
+      note: str(a.note),
     });
   }
-  return { text: text.slice(0, 800), moves: moves.slice(0, 12), drops: drops.slice(0, 12), adds: adds.slice(0, 8) };
+  // 条数、长短不截：改法会一条条列给你看，你点"照这样改"才改
+  return { text, moves, drops, adds };
 }
 
 // —— 你请她改日程 ——
