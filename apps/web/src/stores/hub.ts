@@ -1,6 +1,6 @@
 import type { McpCallResult, McpOAuthDiscovery } from '@app/ai';
 import { AGENT_META, apiKeyId, DEFAULT_PROACTIVE_RULES, packProactiveContext, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout, type HubCommunityPosts, type HubHealthResults, type HubParallelNotes, type HubParallelPlans, type HubPlannerResults, type McpOAuthConfig, type McpOAuthToken, type McpServerConfig, type McpToolInfo, type PlannerRunResult, type HubInbox, type HubMemoryResults, type HubMoments, type HubStatus, type HubTouchpoint,
-  type Character, type HubDiaries, type HubLedgers, type HubRhythms, type Message, type NotificationPreview, type ProactiveContext, type ProactiveCredentials, type VideoHit, type VideoPage, type BiliFavFolder } from '@app/shared';
+  type Character, type HubDiaries, type HubLedgers, type HubRhythms, type Message, type NotificationPreview, type ProactiveContext, type ProactiveCredentials, type VideoHit, type VideoPage, type BiliFavFolder, type BiliVideoInfo } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
 import { getOne, msgKey, write } from '@/db/idb';
@@ -115,6 +115,7 @@ export const useHubStore = defineStore('hub', () => {
   const supportsWeread = computed(() => status.value?.weread === true);
   /** 云端的 B 站搜索能换一批、能读 B 站收藏夹 */
   const supportsVideoBrowse = computed(() => status.value?.videoBrowse === true);
+  const supportsVideoInfo = computed(() => status.value?.videoInfo === true);
   /** 云端能用存着的登录信息调日历的单个工具（平行时空把记的事同步进 Google 日历） */
   const supportsMcpCall = computed(() => status.value?.mcpCall === true);
   /** 云端有多设备同步（聊天、朋友圈、社群、记忆、角色、设置……连着同一个 Worker 的设备都一样） */
@@ -1151,6 +1152,12 @@ export const useHubStore = defineStore('hub', () => {
     if (!connected.value) throw new Error('还没连云端 Hub');
     return request<{ aid: number; cid: number }>(`/v1/video/ids?id=${encodeURIComponent(id)}&p=${page}`);
   }
+  /** 一起观影换 P：让 Hub 查 B 站视频的标题、简介和每一 P（id 是 BV 号或 av 号） */
+  async function videoInfo(id: string): Promise<BiliVideoInfo> {
+    if (!connected.value) throw new Error('还没连云端 Hub');
+    if (!supportsVideoInfo.value) throw new Error('云端 Hub 是旧版，查不了分 P：部署最新 main 的 Hub');
+    return request<BiliVideoInfo>(`/v1/video/info?id=${encodeURIComponent(id)}`);
+  }
   /** 直接连 Hub 上的一个端点（例如内置的微信读书 MCP）：地址和登录用的请求头 */
   function endpoint(path: string): { url: string; headers: Record<string, string> } | null {
     return connected.value ? { url: `${config.url}${path}`, headers: { Authorization: `Bearer ${token.value}` } } : null;
@@ -1193,6 +1200,6 @@ export const useHubStore = defineStore('hub', () => {
       clearTimeout(debounce); debounce = setTimeout(() => void syncNow(), 500);
     }, { deep: true });
   }
-  return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, ledgerErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsLedger, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsSync, supportsIngest, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, endpoint,
+  return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, ledgerErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsLedger, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsVideoInfo, supportsSync, supportsIngest, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, videoInfo, endpoint,
     ensureStatus, pushMcpSecret, syncPlannerNow, runPlanner, mcpCall, plannerTools, oauthDiscover, oauthRegister, oauthToken, pullWatchWorkouts, createIngestToken, revokeIngestToken, start };
 });

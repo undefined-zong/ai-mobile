@@ -17,7 +17,7 @@ import { runLedgerScheduled } from './ledger.ts';
 import { runParallelPlanScheduled } from './parallelPlan.ts';
 import { runHealthScheduled } from './health.ts';
 import { mcpSecret, runPlannerNow, runPlannerScheduled, saveMcpSecret } from './planner.ts';
-import { bilibiliFavFolders, bilibiliFavVideos, bilibiliIds, searchBilibili, VIDEO_BATCH_MAX } from './video.ts';
+import { bilibiliFavFolders, bilibiliFavVideos, bilibiliIds, bilibiliInfo, searchBilibili, VIDEO_BATCH_MAX } from './video.ts';
 import { wereadMcp } from './weread.ts';
 import { publicPage } from './publicPages.ts';
 import { INGEST_POST_PATHS, ingestApi, ingestPost, ingestStatus } from './ingest.ts';
@@ -145,6 +145,17 @@ async function api(request: Request, env: Env): Promise<Response> {
     }
   }
 
+  // 一起观影：B 站视频的标题、简介和每一 P（分 P 的视频换 P 用，每一 P 带着 cid，iOS 上的嵌入播放器靠它放）
+  if (path === '/v1/video/info' && request.method === 'GET') {
+    const id = url.searchParams.get('id') ?? '';
+    assert(/^(BV[0-9A-Za-z]{10}|av\d{1,20})$/.test(id), 'id 要是 BV 号或 av 号');
+    try {
+      return json(await bilibiliInfo(id));
+    } catch (e) {
+      throw new HttpError(502, e instanceof Error ? e.message : String(e));
+    }
+  }
+
   // 一起看书：内置的微信读书 MCP（书架、笔记和章节正文；微信读书的登录信息在请求头里，Hub 不存）
   if (path === '/v1/weread/mcp') return wereadMcp(request);
 
@@ -183,7 +194,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       memoryConfigured: !!memoryConfigured, lastMemoryError, socialConfigured: !!socialConfigured, lastSocialError, lastCommunityError,
       plannerConfigured: !!plannerConfigured, lastPlannerError, plannerMcp: plannerMcp.results.map((r) => r.server_id),
       parallelConfigured: !!parallelConfigured, lastParallelError, lastParallelPlanError, healthConfigured: !!healthConfigured, lastHealthError, mapsConfigured: !!mapsConfigured, economyConfigured: !!economyConfigured, lastLedgerError, diaryConfigured: !!diaryConfigured, lastDiaryError,
-      weread: true, mcpCall: true, videoBrowse: true, ...ingest, ...syncStatus(env), vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null, channels: channels.results });
+      weread: true, mcpCall: true, videoBrowse: true, videoInfo: true, ...ingest, ...syncStatus(env), vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null, channels: channels.results });
   }
   if (path === '/v1/proactive/enabled' && request.method === 'PUT') {
     const { enabled } = await body<{ enabled: boolean }>(request);

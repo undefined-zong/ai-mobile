@@ -4,7 +4,7 @@ import { computed, onMounted, ref } from 'vue';
 import { BILI_CATEGORIES, biliFavFolders, biliFavVideos, biliList, searchBili, type BiliCategory } from '@/services/bilibili';
 
 /**
- * 一起观影里的"逛 B 站"：每小时更新的分类片单 + 搜索 + 我的收藏夹，点一个就选它（移植自 siios 的 Bilibili App）。
+ * 一起观影里的"逛 B 站"：每小时更新的分类片单 + 搜索 + 我的收藏夹，点一个就直接放（移植自 siios 的 Bilibili App）。
  * 刷新：分类重新取片单；搜索换下一批（翻到底回到第一批）；收藏夹重新读（B 站那边新收藏的也能看到）。
  */
 const props = defineProps<{ query?: string }>();

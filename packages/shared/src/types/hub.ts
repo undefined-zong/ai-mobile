@@ -123,6 +123,8 @@ export interface HubStatus {
   mcpCall?: boolean;
   /** B 站搜索能换一批（/v1/video/search 带 page）、能读 B 站收藏夹（/v1/video/fav/*）；旧版 Worker 没有这个字段 */
   videoBrowse?: boolean;
+  /** 能查 B 站视频的分 P（/v1/video/info）；旧版 Worker 没有这个字段 */
+  videoInfo?: boolean;
   /** 有多设备同步（/v1/sync/*）；旧版 Worker 没有这个字段 */
   sync?: boolean;
   /** 能收手表的运动数据（快捷指令、Health Auto Export 推到 /v1/ingest/*）；旧版 Worker 没有这个字段 */
@@ -162,6 +164,29 @@ export interface VideoHit {
   cover: string;
   plays: number;
   url: string;
+  /** 一共几 P（片单、收藏夹给得出；搜索结果没有） */
+  pages?: number;
+}
+
+/** B 站视频的一 P（/v1/video/info） */
+export interface BiliPart {
+  /** 第几 P，从 1 开始 */
+  page: number;
+  cid: number;
+  /** 这一 P 的标题 */
+  part: string;
+  /** 秒 */
+  duration: number;
+}
+
+/** 一个 B 站视频的信息和每一 P（/v1/video/info）：一起观影换 P 用 */
+export interface BiliVideoInfo {
+  aid: number;
+  title: string;
+  author: string;
+  /** 简介 */
+  desc: string;
+  pages: BiliPart[];
 }
 
 /** 一批 B 站视频（搜索的第 page 批、收藏夹的第 page 页）；more：后面还有 */
