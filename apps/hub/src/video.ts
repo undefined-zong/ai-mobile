@@ -4,7 +4,7 @@
  * B 站的搜索要 buvid3 Cookie 和 WBI 签名：优先用用户的 buvid，缺少时再取（/x/frontend/finger/spi），全程带同一套 Cookie。
  * 参考 siios 的 scripts/update_bilibili.py（同一个搜索接口）。
  */
-import type { BiliFavFolder, VideoHit, VideoPage } from '@app/shared';
+import type { BiliFavFolder, BiliVideoInfo, VideoHit, VideoPage } from '@app/shared';
 import { connect } from 'cloudflare:sockets';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
@@ -240,9 +240,29 @@ export async function bilibiliFavVideos(userCookie: string, folderId: number, pa
         cover: https(m.cover),
         plays: Number(cnt?.play) || 0,
         url: videoUrl(m.bvid as string, Number(m.id) || 0, Number(ugc?.first_cid) || 0),
+        ...(Number(m.page) > 0 ? { pages: Number(m.page) } : {}),
       };
     });
   return { hits, more: d?.has_more === true };
+}
+
+/** 视频信息接口（BV 号或 av 号）：aid、标题、UP 主、简介和每一 P */
+async function view(id: string): Promise<BiliVideoInfo> {
+  const s = await session('');
+  const query = id.startsWith('BV') ? `bvid=${id}` : `aid=${id.replace(/^av/i, '')}`;
+  const data = await getJson(`https://api.bilibili.com/x/web-interface/view?${query}`, { Cookie: s.cookie });
+  const d = data.data as { aid?: unknown; title?: unknown; desc?: unknown; owner?: { name?: unknown }; pages?: { page?: unknown; cid?: unknown; part?: unknown; duration?: unknown }[] } | undefined;
+  const aid = Number(d?.aid) || 0;
+  if (data.code !== 0 || !aid) throw new Error(`B 站没给这个视频的信息（${String(data.code)} ${plain(data.message)}）`);
+  return {
+    aid,
+    title: plain(d?.title),
+    author: plain(d?.owner?.name),
+    desc: plain(d?.desc).slice(0, 600),
+    pages: (d?.pages ?? [])
+      .map((p, i) => ({ page: Number(p.page) || i + 1, cid: Number(p.cid) || 0, part: plain(p.part), duration: Number(p.duration) || 0 }))
+      .filter((p) => p.cid),
+  };
 }
 
 /**
@@ -250,12 +270,13 @@ export async function bilibiliFavVideos(userCookie: string, folderId: number, pa
  * 嵌入播放器带上它们就不用请求视频信息接口（iOS 上那个请求没有 Cookie，B 站回 412、显示失效）。
  */
 export async function bilibiliIds(id: string, page = 1): Promise<{ aid: number; cid: number }> {
-  const s = await session('');
-  const query = id.startsWith('BV') ? `bvid=${id}` : `aid=${id.replace(/^av/i, '')}`;
-  const data = await getJson(`https://api.bilibili.com/x/web-interface/view?${query}`, { Cookie: s.cookie });
-  const d = data.data as { aid?: unknown; pages?: { cid?: unknown }[] } | undefined;
-  const aid = Number(d?.aid) || 0;
-  const cid = Number(d?.pages?.[page - 1]?.cid) || 0;
-  if (data.code !== 0 || !aid || !cid) throw new Error(`B 站没给这个视频的信息（${String(data.code)} ${plain(data.message)}）`);
-  return { aid, cid };
+  const v = await view(id);
+  const cid = v.pages.find((p) => p.page === page)?.cid ?? v.pages[page - 1]?.cid ?? 0;
+  if (!cid) throw new Error(`这个视频没有第 ${page} P`);
+  return { aid: v.aid, cid };
+}
+
+/** 一起观影换 P：一个 B 站视频的标题、UP 主、简介和每一 P（标题、cid、时长） */
+export async function bilibiliInfo(id: string): Promise<BiliVideoInfo> {
+  return view(id);
 }

@@ -44,6 +44,8 @@ interface RawVideo {
   duration: number;
   owner: string;
   tag: string;
+  /** 一共几 P（旧的片单没有） */
+  pages?: number;
 }
 
 const cache = new Map<BiliCategory, Promise<BiliList>>();
@@ -75,6 +77,7 @@ export function biliList(id: BiliCategory, fresh = false): Promise<BiliList> {
           // 带上 aid + cid：iOS 上嵌入播放器靠它们才放得了（见 utils/videoLink.ts）
           url: `https://www.bilibili.com/video/${v.bvid}${v.aid && v.cid ? `?aid=${v.aid}&cid=${v.cid}` : ''}`,
           tag: v.tag,
+          ...(v.pages ? { pages: v.pages } : {}),
         })),
       };
     })();

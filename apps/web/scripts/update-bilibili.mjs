@@ -52,6 +52,8 @@ const videos = (items) =>
       views: v.stat?.view ?? 0,
       danmu: v.stat?.danmaku ?? 0,
       duration: v.duration ?? 0,
+      // 一共几 P：分 P 的视频一起观影时能换 P（接口没给就不写）
+      ...(v.videos > 0 ? { pages: v.videos } : {}),
       owner: v.owner?.name ?? '',
       tag: v.tname ?? '',
     }));

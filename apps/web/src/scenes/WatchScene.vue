@@ -8,7 +8,10 @@ import BiliBrowser from '@/components/scene/watch/BiliBrowser.vue';
 import FlyingDanmaku from '@/components/scene/FlyingDanmaku.vue';
 import SceneShell from '@/components/scene/SceneShell.vue';
 import { useBiliEmbed } from '@/composables/useBiliEmbed';
+import { useBiliParts } from '@/composables/useBiliParts';
+import { useFrameTap } from '@/composables/useFrameTap';
 import { isHandheld, useTheater } from '@/composables/useTheater';
+import { platform } from '@/pwa';
 import { personaOf } from '@/services/prompt';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
@@ -20,11 +23,15 @@ import { fetchYouTubeMeta, parseVideoLink, PLATFORM_LABEL, trackYouTube, youTube
 /**
  * 一起观影（设计文档 §9.9）。AI 不直接看视频，看法有三种：
  * - 在这里放本地视频：视频不上传，时间读播放器的；
+ * - 逛 B 站（移植自 siios 的 Bilibili App，排第一个、默认打开）：每小时更新的推荐 / 番剧 / 热门 / 游戏片单、搜索和收藏夹，
+ *   点一个就直接放（不再经过填片名的那一页）；看的时候"返回 B 站"回到片单接着挑，原来翻到哪还在哪，
+ *   一起看了多久、她说过的话留到"看完了"一起散场；
  * - 贴链接（参考 siios 的 co-watch）：B 站 / YouTube 用官方嵌入播放器，视频文件链接用 App 自己的播放器。
- *   YouTube 和视频文件读得到播放时间；B 站的嵌入播放器读不到，靠你点"开始计时"。
- *   有字幕文件就照字幕走；没有时她只知道片名、作者、你贴的简介和播到哪了，按话量隔一会儿随口说一句，不编剧情；
+ *   YouTube 和视频文件读得到播放时间；B 站的嵌入播放器读不到：点开就自动播、自动计时，
+ *   点一下播放器（暂停了、放完了的时候）也会接着计时（composables/useFrameTap.ts），不用手动点"开始计时"；
+ *   分 P 的视频能换 P（连着 Hub 时列出每一 P 的标题和时长，composables/useBiliParts.ts），放到这一 P 的时长就停下等你点下一 P。
+ *   有字幕文件就照字幕走；没有时她只知道片名、作者、简介和播到哪了，按话量隔一会儿随口说一句，不编剧情；
  * - 在别处看（电视、电影院、别的 App）：只用字幕文件，听到哪句点哪句对时，也能手动前后调。
- * - 逛 B 站（移植自 siios 的 Bilibili App）：每小时更新的推荐 / 番剧 / 热门 / 游戏片单和搜索，点一个就当作贴了它的链接。
  * 有字幕时：字幕按片内时间排好，她读的是接下来一段的字幕，提前批量写好要说的话，每句挂在一条字幕上，播到那一条才出现
  * （出现时存进聊天）。拖进度条就作废重写，晚到 3 秒以上的不出。
  * 你发弹幕她马上回；暂停时可以多聊两句；电影院模式下她不出声，散场后一次翻看她写在"票根背面"的话。
@@ -62,7 +69,7 @@ const userName = computed(() => personaOf(chat.chatById(chatId.value)).name);
 
 // —— 选片 ——
 const phase = ref<Phase>('pick');
-const source = ref<Source>('link');
+const source = ref<Source>('bili');
 const title = ref('');
 const videoUrl = ref('');
 const videoName = ref('');
@@ -105,7 +112,7 @@ const embedSrc = useBiliEmbed(link);
 function defaultTitle(): string {
   const l = link.value;
   if (!l) return '';
-  if (l.platform === 'bilibili') return `B 站视频 ${l.id}${l.page && l.page > 1 ? ` P${l.page}` : ''}`;
+  if (l.platform === 'bilibili') return `B 站视频 ${l.id}`;
   if (l.platform === 'youtube') return 'YouTube 视频';
   return l.title || '视频';
 }
@@ -118,12 +125,32 @@ if (typeof route.query.link === 'string' && route.query.link.trim()) {
 // 逛 B 站：?q= 带着关键词进来（聊天里看片邀请的"在片单里挑"）就先搜它
 const biliQuery = typeof route.query.q === 'string' ? route.query.q.trim().slice(0, 60) : '';
 if (biliQuery && !linkText.value) source.value = 'bili';
-/** 在 B 站片单里挑了一个：当作贴了它的链接，片名用视频标题 */
+/** 逛 B 站时翻到哪了（面板滚动的位置）：返回 B 站时回到这里 */
+const pickEl = ref<HTMLElement | null>(null);
+let pickScroll = 0;
+const panelOf = () => pickEl.value?.closest<HTMLElement>('.panel') ?? null;
+/** 在 B 站片单里点了一个：直接放，片名、UP 主用这个视频的，不再经过填片名的那一页 */
 function onBiliPick(v: VideoHit) {
+  pickScroll = panelOf()?.scrollTop ?? 0;
   linkText.value = v.url;
   title.value = v.title.slice(0, 80);
+  titleGuessed = false;
   author.value = v.author;
+  notes.value = '';
+  // 字幕是给别的片选的，对不上这一个
+  cues.value = [];
+  subName.value = '';
+  subError.value = '';
+  knownParts.value = v.pages ?? 0;
+  hitSeconds = seconds(v.duration);
   source.value = 'link';
+  // 同步调用：手机上进放映厅（系统全屏）要在这次点击里
+  void start();
+}
+/** "12:34" / "1:02:03" → 秒 */
+function seconds(text: string): number {
+  const n = text.split(':').map(Number);
+  return n.length > 1 && n.every((x) => Number.isFinite(x)) ? n.reduce((a, x) => a * 60 + x, 0) : 0;
 }
 
 const stem = (name: string) => name.replace(/\.[^.]+$/, '');
@@ -175,6 +202,8 @@ const clockKind = computed<'video' | 'youtube' | 'manual'>(() => {
   }
   return 'manual';
 });
+/** B 站的视频（逛 B 站点的、贴的 B 站链接）：嵌入播放器读不到进度，点开就自动计时 */
+const isBili = computed(() => source.value === 'link' && link.value?.platform === 'bilibili');
 const videoSrc = computed(() => (source.value === 'link' ? (link.value?.src ?? '') : videoUrl.value));
 const videoEl = ref<HTMLVideoElement | null>(null);
 const frameEl = ref<HTMLIFrameElement | null>(null);
@@ -209,6 +238,13 @@ function startLoop() {
       baseSec = 0;
       startedAt = now;
       playing.value = false;
+    }
+    // B 站：算着放到这一 P 的时长了就停下，等你点下一 P（不自己换：你可能在播放器里暂停过，算的时间比实际快）
+    if (isBili.value && playing.value && videoDuration.value > 0 && clockNow() >= videoDuration.value + 2) {
+      baseSec = videoDuration.value;
+      playing.value = false;
+      t.value = baseSec;
+      if (inTheater.value) pokeBar();
     }
     planAhead();
     fire();
@@ -260,6 +296,98 @@ function playPause() {
     playing.value = true;
   }
 }
+// —— B 站自动计时 ——
+/** iPhone 不让嵌入的播放器有声音地自动播，要你点一下播放器才开始 */
+const ios = platform() === 'ios';
+/** 播放器（重新）加载好的时间；加载好以后点过播放器没有 */
+let frameLoadedAt = 0;
+let tapped = false;
+/** B 站：从 sec 秒开始放，马上开始计时（嵌入播放器带 autoplay=1 自己会播） */
+function autoClock(sec: number) {
+  tapped = false;
+  frameLoadedAt = Date.now();
+  baseSec = Math.max(0, sec);
+  startedAt = Date.now();
+  playing.value = true;
+  t.value = baseSec;
+  onSeek();
+}
+/** 播放器加载好（开始、换 P、补上 cid 重新加载）就是从头放：从这一刻重新计时 */
+function onFrameLoad() {
+  if (phase.value === 'watching' && isBili.value) autoClock(link.value?.start ?? 0);
+}
+/** 这一 P 算着已经放完了 */
+const atEnd = computed(() => isBili.value && !playing.value && videoDuration.value > 0 && t.value >= videoDuration.value - 0.5);
+/** 点了一下 B 站播放器：没在计时就接着计时（放完了再点多半是重播，从头算）；iPhone 上开始后不久点的那一下才是真的开始播，从这一刻重新计时 */
+useFrameTap(frameEl, () => {
+  if (phase.value !== 'watching' || !isBili.value) return;
+  const now = Date.now();
+  if (!playing.value) {
+    if (atEnd.value) {
+      baseSec = 0;
+      onSeek();
+    }
+    startedAt = now;
+    playing.value = true;
+  } else if (ios && !tapped && now - frameLoadedAt < 15_000) {
+    baseSec = link.value?.start ?? 0;
+    startedAt = now;
+    onSeek();
+  }
+  tapped = true;
+});
+/** 手机切到别的 App、锁屏：播放器也停了，计时跟着停；回来点一下播放器接着计时 */
+function onVisibility() {
+  if (document.visibilityState !== 'hidden' || !handheld || phase.value !== 'watching' || !isBili.value || !playing.value) return;
+  baseSec = clockNow();
+  playing.value = false;
+}
+document.addEventListener('visibilitychange', onVisibility);
+
+// —— 分 P ——
+const { info: biliInfo, note: partsNote } = useBiliParts(link);
+/** 片单、收藏夹给的 P 数（查不到每一 P 时用） */
+const knownParts = ref(0);
+/** 片单、收藏夹给的时长（秒）：不知道每一 P 多长时，单 P 的视频用它 */
+let hitSeconds = 0;
+/** 片名是"B 站视频 BV…"这样凑的：查到视频标题时换掉 */
+let titleGuessed = false;
+const page = computed(() => link.value?.page ?? 1);
+const partCount = computed(() => biliInfo.value?.pages.length || knownParts.value);
+/** 每一 P：查到了有标题和时长，只知道 P 数时只有编号 */
+const partList = computed(() => biliInfo.value?.pages ?? Array.from({ length: knownParts.value }, (_, i) => ({ page: i + 1, part: '', duration: 0, cid: 0 })));
+const curPart = computed(() => biliInfo.value?.pages.find((p) => p.page === page.value) ?? null);
+/** 不知道有几 P（没连 Hub、搜索结果）：换 P 只能一 P 一 P 地试 */
+const partsUnknown = computed(() => isBili.value && !partCount.value);
+const hasNextPart = computed(() => isBili.value && (partsUnknown.value || page.value < partCount.value));
+/** 片名后面带上第几 P（分 P 的视频） */
+const shownTitle = computed(() => (isBili.value && (partCount.value > 1 || page.value > 1) ? `${title.value} · P${page.value}` : title.value));
+watch(biliInfo, (v) => {
+  if (!v) return;
+  if (v.title && (!title.value.trim() || titleGuessed)) {
+    title.value = v.title.slice(0, 80);
+    titleGuessed = false;
+  }
+  if (v.author && !author.value) author.value = v.author;
+});
+// 片长：查到的这一 P 的时长；不知道时单 P 的视频用片单给的
+watch([curPart, isBili, partCount], () => {
+  if (isBili.value) videoDuration.value = curPart.value?.duration || (page.value === 1 && partCount.value <= 1 ? hitSeconds : 0);
+});
+const partsEl = ref<HTMLElement | null>(null);
+/** 换到第 n P：换播放器地址（查到了 cid 就带上，iOS 上靠它放），从头计时；她说过的话、前情提要留着（还是这一部） */
+async function goPart(n: number) {
+  const l = link.value;
+  if (!l || l.platform !== 'bilibili' || !l.id || n < 1 || n === page.value || (partCount.value && n > partCount.value)) return;
+  const p = biliInfo.value?.pages.find((x) => x.page === n);
+  const aid = biliInfo.value?.aid;
+  linkText.value = `https://www.bilibili.com/video/${l.id}?p=${n}${aid && p ? `&aid=${aid}&cid=${p.cid}` : ''}`;
+  autoClock(0);
+  pokeBar();
+  await nextTick();
+  partsEl.value?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
 /** 自己计时时：把时钟拨到某一秒（点字幕对时、前后调） */
 function setClock(sec: number) {
   baseSec = Math.max(0, sec);
@@ -287,7 +415,13 @@ let reactions: Reaction[] = [];
 const requested = new Set<number>();
 let generation = 0;
 let summary = '';
+/** 她说过的话：herSaid 是这一个视频的（写进给她的输入），allSaid 是这一场的（散场、票根背面用） */
 const herSaid: string[] = [];
+const allSaid: string[] = [];
+function said(text: string) {
+  herSaid.push(text);
+  allSaid.push(text);
+}
 const lastCueEnd = computed(() => cues.value.at(-1)?.end ?? 0);
 
 function planAhead() {
@@ -314,10 +448,13 @@ function parseBatch(valid: Set<number>) {
 function linkLines(): string[] {
   const l = link.value;
   if (source.value !== 'link' || !l) return [];
+  const part = curPart.value;
   return [
     l.platform === 'direct' ? '平台：视频文件链接' : `平台：${PLATFORM_LABEL[l.platform]}（${l.watchUrl}）`,
     author.value ? `作者 / 频道：${author.value}` : '',
+    isBili.value && (partCount.value > 1 || page.value > 1) ? `分 P：现在看第 ${page.value} P${part?.part ? `「${part.part}」` : ''}${partCount.value ? `（一共 ${partCount.value} P）` : ''}` : '',
     notes.value.trim() ? `${userName.value}贴的内容（简介 / 字幕 / 重点）：\n${notes.value.trim().slice(0, 2000)}` : '',
+    !notes.value.trim() && biliInfo.value?.desc ? `视频简介：${biliInfo.value.desc}` : '',
   ].filter(Boolean);
 }
 
@@ -368,7 +505,7 @@ function fire() {
     const c = cues.value[r.cue];
     const label = c ? `${mediaClock(c.start)}「${c.text.slice(0, 24)}」` : mediaClock(r.at);
     chat.push(chatId.value, 'assistant', [{ type: 'text', text: r.text }], { meta: { scene: 'watch', cue: label, agent: 'companion' }, expression: r.expr ?? null });
-    herSaid.push(r.text);
+    said(r.text);
     if (r.expr) chars.setExpression(her.value.id, r.expr);
     if (!cinema.value) pushDanmaku('her', r.text);
   }
@@ -398,7 +535,8 @@ function chatterGap(): number {
 function whereLine(): string {
   const now = clockNow();
   if (clockKind.value === 'manual') {
-    return playing.value || baseSec > 0 ? `大概播到 ${mediaClock(now)}（${userName.value}点"开始计时"算的）` : `你们已经一起看了约 ${mediaClock(watchedSec)}`;
+    const how = isBili.value ? '从开始放算的，不一定准' : `${userName.value}点"开始计时"算的`;
+    return playing.value || baseSec > 0 ? `大概播到 ${mediaClock(now)}（${how}）` : `你们已经一起看了约 ${mediaClock(watchedSec)}`;
   }
   return `现在播到 ${mediaClock(now)}${playing.value ? '' : '（暂停中）'}`;
 }
@@ -426,7 +564,7 @@ async function chatter() {
     return;
   }
   chatterError.value = '';
-  herSaid.push(r.message.text);
+  said(r.message.text);
   if (!cinema.value) pushDanmaku('her', r.message.text);
 }
 
@@ -463,20 +601,25 @@ const boxStyle = computed(() => (theaterRotated.value ? { width: `${theaterSize.
  * 播放器自己的全屏会盖住弹幕：手机上把它关掉（YouTube 加 fs=0，iframe 不给全屏权限，视频不显示全屏按钮），全屏用放映厅。
  * 电脑上照旧
  */
-const frameSrc = computed(() => (handheld && link.value?.platform === 'youtube' ? `${embedSrc.value}&fs=0` : embedSrc.value));
+const frameSrc = computed(() => {
+  const src = embedSrc.value;
+  // B 站：点开就放（App 里开始一起看的那一下点击让嵌入的播放器能自动播；iPhone 上还是要点一下播放器）
+  if (link.value?.platform === 'bilibili') return src.replace('autoplay=0', 'autoplay=1');
+  return handheld && link.value?.platform === 'youtube' ? `${src}&fs=0` : src;
+});
 const frameAllow = handheld ? 'autoplay; encrypted-media; picture-in-picture' : 'autoplay; fullscreen; encrypted-media; picture-in-picture';
 // 视频放不了：出来看原因
 watch(videoError, (e) => e && exitTheater());
 
 /**
  * 顶上那一条按钮：进来时和点过以后露 4 秒，然后收成左上角一个小按钮；
- * 在打字、等你点"开始计时"时一直露着；她没接通、这句没说出来时露 4 秒让你看到
+ * 在打字、等你点"开始计时"（读不到 YouTube 进度时）、这一 P 放完了等你点下一 P 时一直露着；她没接通、这句没说出来时露 4 秒让你看到
  */
 const barShown = ref(true);
 const typingOpen = ref(false);
 const theaterInput = ref<HTMLInputElement | null>(null);
 let barTimer: ReturnType<typeof setTimeout> | undefined;
-const barVisible = computed(() => barShown.value || typingOpen.value || (clockKind.value === 'manual' && !playing.value));
+const barVisible = computed(() => barShown.value || typingOpen.value || (clockKind.value === 'manual' && !playing.value && !isBili.value) || (atEnd.value && hasNextPart.value));
 function pokeBar() {
   barShown.value = true;
   clearTimeout(barTimer);
@@ -537,7 +680,7 @@ async function send() {
     else showToast(r.reason);
     return;
   }
-  herSaid.push(r.message.text);
+  said(r.message.text);
   if (!cinema.value) pushDanmaku('her', r.message.text);
 }
 
@@ -546,7 +689,10 @@ async function start() {
   if (!canStart.value) return;
   // 手机上：开始就横屏全屏。系统全屏只认这一次点击，要在任何 await 之前进
   if (handheld && canTheater.value) enterTheater();
-  if (source.value === 'link' && !title.value.trim()) title.value = defaultTitle();
+  if (source.value === 'link' && !title.value.trim()) {
+    title.value = defaultTitle();
+    titleGuessed = true;
+  }
   phase.value = 'watching';
   t.value = 0;
   baseSec = source.value === 'link' ? (link.value?.start ?? 0) : 0;
@@ -554,6 +700,8 @@ async function start() {
   ytAt = 0;
   playing.value = false;
   watchStartAt = Date.now();
+  // B 站：点开就放、马上计时，不用再点"开始计时"；播放器加载好时再从头对一次
+  if (isBili.value) autoClock(baseSec);
   startLoop();
   await nextTick();
   if (clockKind.value === 'video') void videoEl.value?.play().catch(() => undefined);
@@ -565,7 +713,23 @@ const herReview = ref('');
 const herScore = ref(0);
 const posted = ref(false);
 const backOfTicket = ref<string[]>([]);
-function stopWatching() {
+/** 这一场一起看了的（逛 B 站时可以看好几个）：看完一个、返回 B 站时记下 */
+const watched = ref<{ key: string; title: string; link?: string }[]>([]);
+function noteWatched() {
+  const name = title.value.trim();
+  if (!name) return;
+  const l = source.value === 'link' ? link.value : null;
+  const key = l ? `${l.platform}:${l.id ?? l.watchUrl}` : `${source.value}:${name}`;
+  if (!watched.value.some((w) => w.key === key)) watched.value.push({ key, title: name, ...(l ? { link: l.watchUrl } : {}) });
+}
+/** 这一场的片名：看了好几个时"第一个 等 N 个视频" */
+const sessionTitle = computed(() => {
+  const w = watched.value;
+  if (w.length > 1) return `${w[0]!.title} 等 ${w.length} 个视频`;
+  return w[0]?.title ?? title.value.trim();
+});
+/** 停下正在看的：出放映厅、暂停播放器、停计时 */
+function halt() {
   exitTheater();
   videoEl.value?.pause();
   yt?.command('pauseVideo');
@@ -573,15 +737,57 @@ function stopWatching() {
   yt = null;
   playing.value = false;
   clearInterval(loop);
+}
+function stopWatching() {
+  if (phase.value === 'watching') {
+    noteWatched();
+    halt();
+  }
   phase.value = 'ended';
-  backOfTicket.value = [...herSaid];
+  backOfTicket.value = [...allSaid];
+}
+/** 返回 B 站：这一个不看了，回到片单（翻到哪还在哪）接着挑；一起看了多久、她说过的话留到散场 */
+async function backToBili() {
+  noteWatched();
+  halt();
+  generation += 1;
+  reactions = [];
+  requested.clear();
+  summary = '';
+  herSaid.length = 0;
+  lastChatterAt = -1;
+  chatterError.value = '';
+  danmaku.value = [];
+  videoDuration.value = 0;
+  videoError.value = '';
+  ytHeard.value = false;
+  ytGaveUp.value = false;
+  ytError.value = '';
+  linkText.value = '';
+  title.value = '';
+  titleGuessed = false;
+  author.value = '';
+  notes.value = '';
+  cues.value = [];
+  subName.value = '';
+  subError.value = '';
+  knownParts.value = 0;
+  hitSeconds = 0;
+  t.value = 0;
+  source.value = 'bili';
+  phase.value = 'pick';
+  await nextTick();
+  const panel = panelOf();
+  if (panel) panel.scrollTop = pickScroll;
 }
 async function leaveTheater() {
   if (!chatId.value || posted.value) return;
   const minutes = Math.max(1, Math.round(watchedSec / 60));
+  const several = watched.value.length > 1;
+  const names = watched.value.map((w) => `《${w.title}》`).join('、');
   const r = await chat.sceneReply(chatId.value, {
     task: 'watch-end',
-    input: [`片名：${title.value}`, ...linkLines(), `前情提要：${summary || '（没有）'}`, `一起看了 ${minutes} 分钟`].join('\n'),
+    input: [several ? `一起逛 B 站看了 ${watched.value.length} 个视频：${names}` : `片名：${sessionTitle.value}`, ...linkLines(), `前情提要：${summary || '（没有）'}`, `一起看了 ${minutes} 分钟`].join('\n'),
     userText: yourScore.value ? `我打 ${yourScore.value}/5${yourWords.value.trim() ? `：${yourWords.value.trim()}` : ''}` : yourWords.value.trim() || '看完了',
     cue: '散场',
   });
@@ -591,33 +797,34 @@ async function leaveTheater() {
     herReview.value = r.message.text.replace(/\n?.*评分[:：].*$/m, '').trim();
   } else if (r.notConnected) notConnected.value = r.reason;
   else showToast(r.reason);
-  const spread = herSaid.length <= 3 ? herSaid : [herSaid[0], herSaid[Math.floor(herSaid.length / 2)], herSaid.at(-1)];
+  const spread = allSaid.length <= 3 ? allSaid : [allSaid[0], allSaid[Math.floor(allSaid.length / 2)], allSaid.at(-1)];
   const card: MessagePart = {
     type: 'watch',
     logId: uid('watch'),
-    title: title.value.trim(),
+    title: sessionTitle.value,
     minutes,
     ...(yourScore.value ? { yourScore: yourScore.value } : {}),
     ...(herScore.value ? { herScore: herScore.value } : {}),
     ...(herReview.value ? { review: herReview.value } : {}),
     highlights: spread.filter((x): x is string => !!x),
-    ...(source.value === 'link' && link.value ? { link: link.value.watchUrl } : {}),
+    ...(!several && watched.value[0]?.link ? { link: watched.value[0].link } : {}),
   };
   chat.postCard(chatId.value, 'user', card);
-  chat.leaveScene(her.value.id, `一起看了《${title.value.trim()}》`);
+  chat.leaveScene(her.value.id, several ? `一起逛 B 站看了${names}` : `一起看了《${sessionTitle.value}》`);
   posted.value = true;
 }
 
 onBeforeUnmount(() => {
   clearInterval(loop);
   clearTimeout(barTimer);
+  document.removeEventListener('visibilitychange', onVisibility);
   yt?.destroy();
   if (videoUrl.value) URL.revokeObjectURL(videoUrl.value);
 });
 </script>
 
 <template>
-  <SceneShell class="watch-shell" scene-id="watch" :hide-figure="phase === 'watching'" :title="phase === 'watching' ? `《${title}》` : undefined" pose="sit" :line="phase === 'ended' ? herReview : ''" :typing="replying && phase === 'ended'" :layout="{ left: 78, bottom: 56, height: 30 }">
+  <SceneShell class="watch-shell" scene-id="watch" :hide-figure="phase === 'watching'" :title="phase === 'watching' ? `《${shownTitle}》` : undefined" pose="sit" :line="phase === 'ended' ? herReview : ''" :typing="replying && phase === 'ended'" :layout="{ left: 78, bottom: 56, height: 30 }">
     <template #overlay>
       <div v-if="phase === 'watching'" ref="screenEl" class="screen" :class="{ theater: inTheater }" data-testid="watch-screen">
         <div class="box" :class="{ rot: theaterRotated }" :style="boxStyle">
@@ -644,6 +851,7 @@ onBeforeUnmount(() => {
             :allow="frameAllow"
             :allowfullscreen="!handheld"
             data-testid="player-frame"
+            @load="onFrameLoad"
           />
           <div v-else class="elsewhere">
             <div class="num text-[34px] font-700">{{ mediaClock(t) }}</div>
@@ -663,11 +871,18 @@ onBeforeUnmount(() => {
             <FlyingDanmaku v-if="!cinema" ref="flyEl" :character="her" :top="56" />
             <div class="th-bar" :class="{ off: !barVisible }" data-testid="theater-bar" @pointerdown="pokeBar">
               <button type="button" class="th-btn" aria-label="退出全屏" data-testid="theater-exit" @click="exitTheater"><span class="i-lucide-minimize-2 text-[16px]" /></button>
-              <span class="th-title">《{{ title }}》</span>
+              <button v-if="isBili" type="button" class="th-btn" aria-label="返回 B 站" data-testid="theater-bili" @click="backToBili"><span class="i-lucide-chevron-left text-[16px]" />B 站</button>
+              <span class="th-title">《{{ shownTitle }}》</span>
               <button v-if="notConnected" type="button" class="th-note bad" @click="exitTheater">{{ her.pronoun }}没接通，出去看看</button>
               <span v-else-if="chatterError" class="th-note bad" :title="chatterError">{{ her.pronoun }}这句没说出来</span>
               <span v-else-if="(chattering || replying) && !cinema" class="th-note">{{ her.pronoun }}在想…</span>
-              <template v-if="clockKind === 'manual'">
+              <template v-if="isBili">
+                <button type="button" class="th-btn" :aria-label="playing ? '暂停计时' : '接着计时'" data-testid="theater-clock" @click="playPause">
+                  <span :class="playing ? 'i-lucide-timer' : 'i-lucide-pause'" class="text-[14px]" /><span class="num">{{ mediaClock(t) }}</span>
+                </button>
+                <button v-if="hasNextPart && partCount > 1" type="button" class="th-btn wide" :class="{ on: atEnd }" data-testid="theater-next-part" @click="goPart(page + 1)">下一 P</button>
+              </template>
+              <template v-else-if="clockKind === 'manual'">
                 <button type="button" class="th-btn" aria-label="往回 5 秒" @click="setClock(t - 5)">-5</button>
                 <button type="button" class="th-btn wide on" data-testid="theater-clock" @click="playPause">
                   {{ playing ? '暂停计时' : '开始计时' }}<span class="num">{{ mediaClock(t) }}</span>
@@ -704,13 +919,23 @@ onBeforeUnmount(() => {
 
     <!-- 选片 -->
     <template v-if="phase === 'pick'">
-      <div class="flex gap-2 overflow-x-auto no-scrollbar">
-        <button type="button" class="chip" :class="{ on: source === 'link' }" data-testid="source-link" @click="source = 'link'">贴链接</button>
+      <div v-if="watched.length" class="notice" data-testid="watch-session">
+        <span class="i-lucide-clapperboard shrink-0" />
+        <span class="flex-1 min-w-0">刚才一起看了{{ watched.length > 1 ? ` ${watched.length} 个视频` : `《${watched[0]!.title}》` }}，再挑一个接着看</span>
+        <button type="button" class="text-accent-ink shrink-0" data-testid="watch-session-end" @click="stopWatching">看完了，散场</button>
+      </div>
+      <div ref="pickEl" class="flex gap-2 overflow-x-auto no-scrollbar">
         <button type="button" class="chip" :class="{ on: source === 'bili' }" data-testid="source-bili" @click="source = 'bili'">逛 B 站</button>
+        <button type="button" class="chip" :class="{ on: source === 'link' }" data-testid="source-link" @click="source = 'link'">贴链接</button>
         <button type="button" class="chip" :class="{ on: source === 'local' }" data-testid="source-local" @click="source = 'local'">在这里放视频</button>
         <button type="button" class="chip" :class="{ on: source === 'elsewhere' }" @click="source = 'elsewhere'">在别处看</button>
       </div>
-
+    </template>
+    <!-- 逛 B 站：看完一个返回时还在原来的分类、搜索结果和位置（KeepAlive 留着它） -->
+    <KeepAlive>
+      <BiliBrowser v-if="phase === 'pick' && source === 'bili'" :query="biliQuery" @pick="onBiliPick" />
+    </KeepAlive>
+    <template v-if="phase === 'pick'">
       <template v-if="source === 'link'">
         <textarea
           v-model="linkText"
@@ -725,7 +950,7 @@ onBeforeUnmount(() => {
         </div>
         <div v-else-if="linkProblem" class="text-[12.5px] text-[var(--bad)] mt-1.5" data-testid="link-problem">{{ linkProblem }}</div>
         <div class="text-[12px] text-ink-3 mt-1 leading-relaxed">
-          <template v-if="link?.platform === 'bilibili'">B 站的嵌入播放器不告诉网页播到哪了：开始后在播放器里点播放的同时点"开始计时"，{{ her.pronoun }}才知道看到哪儿。清晰度由 B 站决定。</template>
+          <template v-if="link?.platform === 'bilibili'">B 站的嵌入播放器不告诉网页播到哪了：开始就自动播、自动计时，暂停了点一下播放器又接着计时，{{ her.pronoun }}照这个估计看到哪儿。清晰度由 B 站决定。</template>
           <template v-else-if="link?.platform === 'youtube'">YouTube 播放器会告诉{{ her.pronoun }}播到哪了；拖进度条{{ her.pronoun }}也跟得上。</template>
           <template v-else>{{ her.pronoun }}看不到画面、听不到声音：有字幕文件最好；没有的话，在下面写几句简介，{{ her.pronoun }}才能说到点子上。</template>
         </div>
@@ -741,9 +966,7 @@ onBeforeUnmount(() => {
         <div v-if="subError" class="text-[12.5px] text-[var(--bad)] mt-1">{{ subError }}</div>
       </template>
 
-      <BiliBrowser v-else-if="source === 'bili'" :query="biliQuery" @pick="onBiliPick" />
-
-      <template v-else>
+      <template v-else-if="source !== 'bili'">
         <label class="pick press">
           <span class="i-lucide-folder-open text-[20px]" />
           <span v-if="source === 'local'">选视频和字幕文件（可以一起选）</span>
@@ -766,21 +989,47 @@ onBeforeUnmount(() => {
       <label class="flex items-center gap-2 mt-3 text-[13.5px]">
         <van-switch v-model="cinema" size="18px" />电影院模式（放映时{{ her.pronoun }}不出声，散场后一次看）
       </label>
-      <van-button type="primary" round block class="!mt-3.5" :disabled="!canStart" data-testid="watch-start" @click="start">开始一起看</van-button>
+      <van-button v-if="source !== 'bili'" type="primary" round block class="!mt-3.5" :disabled="!canStart" data-testid="watch-start" @click="start">开始一起看</van-button>
     </template>
 
     <!-- 看的时候 -->
     <template v-else-if="phase === 'watching'">
       <div v-if="clockKind === 'manual'">
-        <div v-if="ytError && link" class="notice" data-testid="yt-error">
+        <template v-if="isBili">
+          <div class="flex items-center gap-2" data-testid="bili-clock">
+            <span class="text-[12.5px] text-ink-3 flex-1 min-w-0 truncate">
+              <span class="num">{{ playing ? '计时' : '停在' }} {{ mediaClock(t) }}<template v-if="videoDuration"> / {{ mediaClock(videoDuration) }}</template></span>
+              · {{ atEnd ? (hasNextPart ? '这一 P 放完了' : '放完了') : playing ? '点开就自动计时' : '点一下播放器接着计时' }}
+            </span>
+            <button type="button" class="chip sm" aria-label="往回 5 秒" @click="setClock(t - 5)">-5</button>
+            <button type="button" class="chip sm" data-testid="clock-toggle" @click="playPause">{{ playing ? '暂停' : '继续' }}</button>
+            <button type="button" class="chip sm" aria-label="往前 5 秒" @click="setClock(t + 5)">+5</button>
+          </div>
+          <!-- 分 P：知道有几 P 时列出来，不知道时一 P 一 P 地换 -->
+          <template v-if="partCount > 1">
+            <div class="label flex items-center">
+              <span class="flex-1">分 P · 第 {{ page }} / {{ partCount }} P<template v-if="curPart?.part">「{{ curPart.part }}」</template></span>
+              <button v-if="hasNextPart" type="button" class="text-accent-ink" :class="{ 'font-600': atEnd }" data-testid="next-part" @click="goPart(page + 1)">下一 P ›</button>
+            </div>
+            <div ref="partsEl" class="flex gap-2 overflow-x-auto no-scrollbar" data-testid="parts">
+              <button v-for="p in partList" :key="p.page" type="button" class="chip sm part" :class="{ on: p.page === page }" @click="goPart(p.page)">P{{ p.page }}<template v-if="p.part"> {{ p.part }}</template></button>
+            </div>
+          </template>
+          <div v-else-if="partsUnknown" class="flex items-center gap-2 mt-2 text-[12.5px] text-ink-3" data-testid="parts-unknown">
+            <span class="shrink-0">分 P</span>
+            <button type="button" class="chip sm" aria-label="上一 P" :disabled="page <= 1" @click="goPart(page - 1)">‹</button>
+            <span class="num shrink-0">P{{ page }}</span>
+            <button type="button" class="chip sm" aria-label="下一 P" data-testid="next-part" @click="goPart(page + 1)">›</button>
+            <span class="flex-1 min-w-0 truncate">{{ partsNote }}</span>
+          </div>
+        </template>
+        <div v-else-if="ytError && link" class="notice" data-testid="yt-error">
           <span class="i-lucide-circle-alert shrink-0" />
           <span class="flex-1 min-w-0">YouTube 放不了：{{ ytError }}。可以去 YouTube 看，回来点"开始计时"，{{ her.pronoun }}照样陪你看。</span>
           <a :href="link.watchUrl" target="_blank" rel="noopener noreferrer" class="text-accent-ink shrink-0">去 YouTube</a>
         </div>
-        <div v-else-if="source === 'link'" class="text-[12px] text-ink-3 mb-2 leading-relaxed">
-          {{ link?.platform === 'youtube' ? '读不到 YouTube 播放器的进度（可能被浏览器拦了）' : 'B 站播放器不告诉网页播到哪了' }}：在播放器里播放 / 暂停时，也点一下这里。
-        </div>
-        <div class="flex gap-2 btns">
+        <div v-else-if="source === 'link'" class="text-[12px] text-ink-3 mb-2 leading-relaxed">读不到 YouTube 播放器的进度（可能被浏览器拦了）：在播放器里播放 / 暂停时，也点一下这里。</div>
+        <div v-if="!isBili" class="flex gap-2 btns">
           <van-button round block size="small" @click="setClock(t - 5)">-5 秒</van-button>
           <van-button type="primary" round block size="small" data-testid="clock-toggle" @click="playPause">{{ playing ? '暂停计时' : '开始计时' }}</van-button>
           <van-button round block size="small" @click="setClock(t + 5)">+5 秒</van-button>
@@ -791,7 +1040,7 @@ onBeforeUnmount(() => {
             <span class="num text-ink-3">{{ mediaClock(u.c.start) }}</span><span class="truncate">{{ u.c.text }}</span>
           </button>
         </template>
-        <div v-else class="text-[12.5px] text-ink-3 mt-1.5 num">计时 {{ mediaClock(t) }}</div>
+        <div v-else-if="!isBili" class="text-[12.5px] text-ink-3 mt-1.5 num">计时 {{ mediaClock(t) }}</div>
       </div>
       <div v-else-if="clockKind === 'youtube'" class="text-[12.5px] text-ink-3 num" data-testid="yt-clock">
         {{ ytHeard ? `播到 ${mediaClock(t)}${playing ? '' : ' · 暂停中'}` : '连接 YouTube 播放器…' }}
@@ -809,15 +1058,18 @@ onBeforeUnmount(() => {
       <div class="flex items-center gap-2 mt-2.5">
         <span class="text-[12.5px] text-ink-3">话量</span>
         <button v-for="(v, k) in TALK" :key="k" type="button" class="chip sm" :class="{ on: talk === k }" @click="talk = k">{{ v.label }}</button>
+      </div>
+      <div class="flex items-center gap-2 mt-2.5">
+        <van-button v-if="isBili" size="small" round data-testid="back-to-bili" @click="backToBili"><span class="i-lucide-chevron-left align-[-2px]" /> 返回 B 站</van-button>
         <span class="flex-1" />
         <van-button v-if="canTheater" size="small" round data-testid="theater-enter" @click="enterTheater"><span class="i-lucide-maximize-2 align-[-2px]" /> 全屏</van-button>
-        <van-button size="small" round @click="stopWatching">看完了</van-button>
+        <van-button size="small" round data-testid="watch-stop" @click="stopWatching">看完了</van-button>
       </div>
     </template>
 
     <!-- 散场 -->
     <template v-else>
-      <div class="text-[16px] font-700">《{{ title }}》散场了</div>
+      <div class="text-[16px] font-700">《{{ sessionTitle }}》散场了</div>
       <template v-if="!posted">
         <div class="label">你打几分</div>
         <van-rate v-model="yourScore" :count="5" />
@@ -1073,6 +1325,14 @@ onBeforeUnmount(() => {
   height: 26px;
   padding: 0 10px;
   font-size: 12.5px;
+}
+.chip.part {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip:disabled {
+  opacity: 0.45;
 }
 .chip.on {
   background: var(--accent-soft);
