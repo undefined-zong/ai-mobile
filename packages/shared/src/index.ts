@@ -69,3 +69,4 @@ export * from './kingdom/index.ts';
 export * from './watchWorkout.ts';
 export * from './money.ts';
 export * from './ledger.ts';
+export * from './academics.ts';

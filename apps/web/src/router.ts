@@ -34,6 +34,7 @@ import PersonaHouseworkPage from '@/pages/me/PersonaHouseworkPage.vue';
 import PersonaMoneyPage from '@/pages/me/PersonaMoneyPage.vue';
 import PiggyPage from '@/pages/PiggyPage.vue';
 import HealthPlanPage from '@/pages/me/HealthPlanPage.vue';
+import AcademicsPage from '@/pages/me/AcademicsPage.vue';
 import PersonaPlannerPage from '@/pages/me/PersonaPlannerPage.vue';
 import PersonaImagePage from '@/pages/me/PersonaImagePage.vue';
 import PlannerPage from '@/pages/me/PlannerPage.vue';
@@ -98,6 +99,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/me/personas/:id/health', component: PersonaHealthPage, meta: { title: '健康系统' } },
   { path: '/me/personas/:id/economy', component: PersonaMoneyPage, meta: { title: '经济系统' } },
   { path: '/me/health', component: HealthPlanPage, meta: { title: '健康计划' } },
+  { path: '/me/academics', component: AcademicsPage, meta: { title: '学业' } },
   { path: '/me/workout-data', component: WorkoutDataPage, meta: { title: '手表数据' } },
   { path: '/me/personas/:id/planner', component: PersonaPlannerPage, meta: { title: '日程系统' } },
   { path: '/me/personas/:id/image', component: PersonaImagePage, meta: { title: '生图' } },
