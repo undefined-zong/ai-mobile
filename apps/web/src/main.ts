@@ -62,10 +62,13 @@ import { startup } from './startup';
 import { startSyncTracking } from './services/sync';
 import { useRequestLogStore } from '@/stores/requestLog';
 import { startAssetCache } from './services/assetCache';
+import { installPreviewClaude, usePreviewClaudeForMain } from './services/previewClaude';
 
 if (import.meta.env.MODE === 'preview') {
   // Claude Artifact 预览：外层已处理安全区
   document.documentElement.classList.add('is-artifact');
+  // 预览页连不了外站的模型：发往本页地址的对话请求转给 Artifact 自带的 Claude
+  installPreviewClaude();
 }
 
 try {
@@ -158,6 +161,7 @@ void hydrated.then(async (results) => {
   const chats = useChatStore();
   await useMemoryStore().migrateChatSummaries(chats.chats, chats.list);
   chats.endLeftoverScenes();
+  if (import.meta.env.MODE === 'preview') usePreviewClaudeForMain();
   followLatestChat();
   startup.ready = true;
   // 多设备同步：从这以后本机的改动记进发件箱（读库时的整理不算）；生成回复时不同步，正在生成的聊天先不推
