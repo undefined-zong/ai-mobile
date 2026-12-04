@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { anniversaryDayLabel, PARALLEL_USER, type ParallelEntry, type ParallelNote } from '@app/shared';
-import { showToast } from 'vant';
+import { errorText } from '@app/ai';
+import { anniversaryDayLabel, nowDayMinute, PARALLEL_USER, type ParallelEntry, type ParallelNote } from '@app/shared';
+import { showConfirmDialog, showToast } from 'vant';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
-import { myEntries, parallelToday } from '@/services/parallel';
+import { calendarState, linkToCalendar, syncItemCalendar, unlinkCalendar } from '@/services/calendarSync';
+import { editEntry, myEntries, parallelToday, removeEntry, type EntryEdit } from '@/services/parallel';
 import {
   applyProposal,
   checkInDue,
@@ -21,12 +23,16 @@ import {
   talkCheckIn,
 } from '@/services/parallelCheckIn';
 import { useCharacterStore } from '@/stores/characters';
+import { useEnvironmentStore } from '@/stores/environment';
+import { useParallelStore } from '@/stores/parallel';
+import { usePlannerStore } from '@/stores/planner';
 import { useProactiveStore } from '@/stores/proactive';
 import { startup } from '@/startup';
 
 /**
  * 每天第一次打开 App 时"看一眼今天"（services/parallelCheckIn.ts）：
- * 她说一句开场，下面是你今天的安排（不数件数、不标红），想改就跟她说，她写出改法，你点"照这样改"才改；
+ * 她说一句开场，下面是你今天的安排（不数件数、不标红）。想改可以自己点开一项改时间、名字，删掉，或者自己加一项（和平行时空页存到同样的地方）；
+ * 也可以跟她说，她写出改法，你点"照这样改"才改；
  * 点"好，就这样"、点外面都是关上，一天只自己弹一次。她说的话都是模型照预设写的，这里不替她写。
  */
 const route = useRoute();
@@ -57,6 +63,112 @@ function timeText(e: ParallelEntry): string {
   return e.start === null ? '随时' : (e.time.split('–')[0] ?? e.time);
 }
 
+// —— 自己改：点一项就地改（时间、名字、多久、补一句）或删掉，下面能自己加一项；改法同平行时空页的"改一下""记一件事" ——
+
+interface Draft {
+  time: string;
+  untimed: boolean;
+  title: string;
+  /** 空着 = 没写多久 */
+  minutes: number | '';
+  note: string;
+}
+const NEW = '+';
+const parallel = useParallelStore();
+/** 正在改的那一项的 key；NEW = 正在加的一项；null = 没在改 */
+const editingKey = ref<string | null>(null);
+const draft = ref<Draft>({ time: '', untimed: true, title: '', minutes: '', note: '' });
+const editingEntry = computed(() => (editingKey.value && editingKey.value !== NEW ? (entries.value.find((e) => e.key === editingKey.value) ?? null) : null));
+
+function clockOf(min: number): string {
+  const m = ((min % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+}
+/** 待办是一件件勾的，在这里不改（同平行时空页） */
+function canEdit(e: ParallelEntry): boolean {
+  return e.kind !== 'todo';
+}
+function hasMinutes(e: ParallelEntry | null): boolean {
+  return !e || e.kind === 'plan' || e.kind === 'item';
+}
+/** 这一项原来的"补一句"：自己记的、日程计划的是它自己的备注，家务健康是在平行时空里补的那句 */
+function noteOf(e: ParallelEntry): string {
+  const p = persona.value;
+  if (e.kind === 'item') return parallel.itemOf(p.id, today.value, e.key.slice('item:'.length))?.note ?? '';
+  if (e.kind === 'plan' && e.planIndex !== undefined) {
+    const planner = usePlannerStore();
+    return planner.dayOf(p.id, planner.today(p))?.items[e.planIndex]?.note ?? '';
+  }
+  return parallel.overrideOf(p.id, today.value, e.key)?.note ?? '';
+}
+function startEdit(e: ParallelEntry) {
+  if (!canEdit(e)) return;
+  editingKey.value = e.key;
+  draft.value = {
+    time: e.start !== null ? clockOf(e.start) : '',
+    untimed: e.start === null,
+    title: e.title,
+    minutes: e.start !== null && e.end !== null && e.end > e.start ? e.end - e.start : '',
+    note: noteOf(e),
+  };
+}
+function startAdd() {
+  editingKey.value = NEW;
+  const now = nowDayMinute(Date.now(), useEnvironmentStore().settings.timezone);
+  draft.value = { time: clockOf(Math.min(now + 60, 1439 + 240)), untimed: false, title: '', minutes: '', note: '' };
+}
+function cancelEdit() {
+  editingKey.value = null;
+}
+function saveEdit() {
+  const d = draft.value;
+  const title = d.title.trim();
+  if (!title) return showToast('写上做什么');
+  const time = d.untimed ? '' : d.time;
+  const minutes = Math.max(0, Math.round(Number(d.minutes)) || 0);
+  const p = persona.value;
+  const date = today.value;
+  if (editingKey.value === NEW) {
+    const it = parallel.addItem(p.id, date, { time, minutes, title, note: d.note.trim(), checklist: [] });
+    if (parallel.settings.calendarSync && calendarState(p).ok) {
+      void linkToCalendar(p, date, it.id).catch((err: unknown) => showToast({ message: `记上了；Google 日历没写成：${errorText(err)}`, duration: 3500 }));
+    }
+    editingKey.value = null;
+    return;
+  }
+  const e = editingEntry.value;
+  if (!e) return cancelEdit();
+  const patch: Partial<EntryEdit> = {};
+  if (time !== (e.start !== null ? clockOf(e.start) : '')) patch.time = time;
+  if (title !== e.title) patch.title = title;
+  if (d.note.trim() !== noteOf(e)) patch.note = d.note.trim();
+  if (hasMinutes(e) && minutes !== (e.start !== null && e.end !== null ? e.end - e.start : 0)) patch.minutes = minutes;
+  editingKey.value = null;
+  if (!Object.keys(patch).length) return;
+  const itemId = e.kind === 'item' ? e.key.slice('item:'.length) : '';
+  editEntry(p, e, patch);
+  // 同步过 Google 日历的：日历里那一条跟着改
+  if (itemId && parallel.itemOf(p.id, date, itemId)?.calendar) {
+    void syncItemCalendar(p, date, itemId).catch((err: unknown) => showToast({ message: `Google 日历没跟着改：${errorText(err)}`, duration: 3500 }));
+  }
+}
+async function deleteEdit() {
+  const e = editingEntry.value;
+  if (!e) return;
+  const p = persona.value;
+  const what = e.kind === 'plan' ? '从今天的日程计划里删掉' : e.kind === 'item' ? '删掉' : '从今天拿掉（以后在设置里能放回来）';
+  const item = e.kind === 'item' ? parallel.itemOf(p.id, today.value, e.key.slice('item:'.length)) : undefined;
+  const linked = item?.calendar ? (JSON.parse(JSON.stringify(item)) as typeof item) : null;
+  const ok = await showConfirmDialog({ title: `「${e.title}」`, message: `${what}？${linked ? '\nGoogle 日历里那一条也一起删掉。' : ''}`, confirmButtonText: '删掉' }).then(
+    () => true,
+    () => false,
+  );
+  if (!ok) return;
+  removeEntry(p, e);
+  editingKey.value = null;
+  if (linked) void unlinkCalendar(p, linked).catch((err: unknown) => showToast({ message: `Google 日历里那一条没删掉：${errorText(err)}`, duration: 3500 }));
+}
+
 const state = computed(() => (note.value ? checkInState(note.value.id) : { busy: false }));
 const waiting = computed(() => {
   const last = note.value?.replies.at(-1);
@@ -80,6 +192,7 @@ watch(
   (open) => {
     if (!open) return;
     text.value = '';
+    editingKey.value = null;
     openError.value = '';
     void begin();
   },
@@ -180,12 +293,45 @@ watch(() => route.meta.busy, check);
 
         <!-- 你今天的安排 -->
         <div class="day" data-testid="daily-checkin-day">
-          <div v-if="!entries.length" class="day-empty">今天还没有安排</div>
-          <div v-for="e in entries" :key="e.key" class="day-row" :class="{ done: e.done }">
-            <span class="day-time num">{{ timeText(e) }}</span>
-            <span class="day-title">{{ e.title }}</span>
-            <span v-if="e.done" class="i-lucide-check day-done" aria-label="做完了" />
+          <div v-if="!entries.length && editingKey !== NEW" class="day-empty">今天还没有安排</div>
+          <div v-for="e in entries" :key="e.key" class="day-item">
+            <form v-if="editingKey === e.key" class="day-edit" data-testid="daily-checkin-edit" @submit.prevent="saveEdit">
+              <div class="edit-line">
+                <input v-model="draft.time" type="time" class="input flex-1" :disabled="draft.untimed" aria-label="什么时候" />
+                <label class="edit-check"><input v-model="draft.untimed" type="checkbox" />不定时</label>
+              </div>
+              <input v-model="draft.title" class="input" maxlength="60" placeholder="做什么" aria-label="做什么" />
+              <div v-if="hasMinutes(e)" class="edit-line"><input v-model.number="draft.minutes" type="number" min="0" step="5" class="input flex-1" placeholder="大概多久（可以不写）" aria-label="大概多久" /><span class="edit-check">分钟</span></div>
+              <input v-model="draft.note" class="input" maxlength="80" placeholder="补一句（可以不写）" aria-label="补一句" />
+              <div class="edit-actions">
+                <button type="button" class="ci-link danger" @click="deleteEdit">{{ e.kind === 'plan' || e.kind === 'item' ? '删掉' : '今天不做' }}</button>
+                <span class="flex-1" />
+                <button type="button" class="ci-link" @click="cancelEdit">算了</button>
+                <van-button size="small" round type="primary" native-type="submit" data-testid="daily-checkin-save">保存</van-button>
+              </div>
+            </form>
+            <button v-else type="button" class="day-row" :class="{ done: e.done, fixed: !canEdit(e) }" :disabled="!!editingKey || !canEdit(e)" @click="startEdit(e)">
+              <span class="day-time num">{{ timeText(e) }}</span>
+              <span class="day-title">{{ e.title }}</span>
+              <span v-if="e.done" class="i-lucide-check day-done" aria-label="做完了" />
+              <span v-else-if="canEdit(e)" class="i-lucide-pencil day-pen" aria-hidden="true" />
+            </button>
           </div>
+          <form v-if="editingKey === NEW" class="day-edit day-item" data-testid="daily-checkin-add-form" @submit.prevent="saveEdit">
+            <div class="edit-line">
+              <input v-model="draft.time" type="time" class="input flex-1" :disabled="draft.untimed" aria-label="什么时候" />
+              <label class="edit-check"><input v-model="draft.untimed" type="checkbox" />不定时</label>
+            </div>
+            <input v-model="draft.title" class="input" maxlength="60" placeholder="做什么" aria-label="做什么" />
+            <div class="edit-line"><input v-model.number="draft.minutes" type="number" min="0" step="5" class="input flex-1" placeholder="大概多久（可以不写）" aria-label="大概多久" /><span class="edit-check">分钟</span></div>
+            <input v-model="draft.note" class="input" maxlength="80" placeholder="补一句（可以不写）" aria-label="补一句" />
+            <div class="edit-actions">
+              <span class="flex-1" />
+              <button type="button" class="ci-link" @click="cancelEdit">算了</button>
+              <van-button size="small" round type="primary" native-type="submit" data-testid="daily-checkin-save">记上</van-button>
+            </div>
+          </form>
+          <button v-else-if="!editingKey" type="button" class="day-add" data-testid="daily-checkin-add" @click="startAdd"><span class="i-lucide-plus" />自己加一项</button>
         </div>
 
         <!-- 来回说的 -->
@@ -216,7 +362,7 @@ watch(() => route.meta.busy, check);
             <button type="submit" class="send" :disabled="!text.trim() || state.busy" aria-label="发送"><span class="i-lucide-send" /></button>
           </form>
         </template>
-        <p v-else-if="!canTalk.ok" class="text-[12px] text-ink-3 mb-2">现在跟{{ character.name }}说不上话：{{ canTalk.reason }}。安排可以去平行时空里自己改。</p>
+        <p v-else-if="!canTalk.ok" class="text-[12px] text-ink-3 mb-2">现在跟{{ character.name }}说不上话：{{ canTalk.reason }}。上面的安排可以点开自己改。</p>
         <div class="actions">
           <button type="button" class="ci-link" @click="toParallel">去平行时空</button>
           <van-button round type="primary" class="flex-1" data-testid="daily-checkin-ok" @click="close">好，就这样</van-button>
@@ -303,16 +449,67 @@ watch(() => route.meta.busy, check);
   font-size: 13px;
   color: var(--ink-2);
 }
+.day-item + .day-item {
+  border-top: 1px solid var(--border);
+}
 .day-row {
   display: flex;
   align-items: baseline;
   gap: 10px;
+  width: 100%;
   padding: 5px 0;
   font-size: 13.5px;
   line-height: 1.5;
+  text-align: left;
+  color: inherit;
 }
-.day-row + .day-row {
+.day-row:disabled {
+  opacity: 1;
+}
+.day-pen {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--ink-3);
+  opacity: 0.6;
+}
+.day-edit {
+  display: grid;
+  gap: 8px;
+  padding: 8px 0 10px;
+}
+.edit-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.edit-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.edit-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ci-link.danger {
+  color: var(--bad);
+}
+.day-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 7px 0 4px;
   border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--accent-ink);
+}
+.day-empty + .day-add {
+  border-top: none;
 }
 .day-time {
   flex-shrink: 0;
