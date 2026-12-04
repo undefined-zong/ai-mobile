@@ -433,6 +433,8 @@ export const PARALLEL_TASKS = {
   'parallel-cheer': '勾掉时回一句',
   'parallel-checkin': '陪你看今天',
   'parallel-adjust': '照你说的改今天',
+  /** 不发给模型：这一块的每一行是"看一眼今天"弹窗里的一个快捷按钮，点了就当你说了这句 */
+  'parallel-quick': '看一眼今天的快捷按钮',
 } as const;
 export type ParallelTask = keyof typeof PARALLEL_TASKS;
 

@@ -867,6 +867,12 @@ const SEED_UPGRADES: SeedUpgrade[] = [
       ],
     },
   },
+  {
+    // 看一眼今天的快捷按钮：每行一个，点了就当你说了这句；不发给模型，加上就开着
+    id: 'parallel:checkin-quick',
+    file: 'parallel.json',
+    added: ['checkinQuick'],
+  },
 ];
 
 /** 更新自带内容和所有预设的程序块位置，返回改了的那些。 */
