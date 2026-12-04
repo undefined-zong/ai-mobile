@@ -302,7 +302,8 @@ function clockOf(min: number): string {
 
 // —— 勾 ——
 
-function toggle(e: ParallelEntry) {
+/** reveal：在那一项上勾的（时间线、"随时"里）：她回的那句出来时滚到看得见（不被底下的按钮挡住） */
+async function toggle(e: ParallelEntry, reveal = false) {
   const was = e.done;
   const why = toggleEntry(persona.value, e);
   if (why) return showToast(why);
@@ -311,7 +312,25 @@ function toggle(e: ParallelEntry) {
   if (was) return uncheer(c.id, e.key);
   // 她马上在这一项下面回一句；不定时的那一项收在"随时"里，展开让你看得到
   if (e.start === null) anytimeOpen.value = true;
-  void cheerDone(c.id, e);
+  if (reveal) revealCheer(e.key);
+  await cheerDone(c.id, e);
+  if (reveal) revealCheer(e.key);
+}
+const scroller = ref<HTMLElement | null>(null);
+const bottomBar = ref<HTMLElement | null>(null);
+/** 滚到她回的那句看得见：上边是滚动区的顶（标题栏下面），下边是底下那排按钮的顶（都按页面上实际量出来的） */
+function revealCheer(key: string) {
+  void nextTick(() => {
+    const box = scroller.value;
+    const el = box?.querySelector(`[data-key="${CSS.escape(key)}"] .cheer`);
+    if (!box || !el) return;
+    const view = box.getBoundingClientRect();
+    const top = view.top;
+    const bottom = bottomBar.value?.getBoundingClientRect().top ?? view.bottom;
+    const r = el.getBoundingClientRect();
+    if (r.bottom > bottom) box.scrollBy({ top: Math.min(r.bottom - bottom, r.top - top), behavior: 'smooth' });
+    else if (r.top < top) box.scrollBy({ top: r.top - top, behavior: 'smooth' });
+  });
 }
 /** 这一项下面她回的那一句（在写、没写成） */
 function cheerFor(e: ParallelEntry): { note?: ParallelNote; busy: boolean; failure?: string } | null {
@@ -334,7 +353,7 @@ function retryCheer(e: ParallelEntry) {
 function tapNode(r: Row) {
   if (r.note) return openThread(r.note);
   const e = r.entry!;
-  if (r.side === 'me' && e.kind !== 'todo') toggle(e);
+  if (r.side === 'me' && e.kind !== 'todo') void toggle(e, true);
   else openEntry(e);
 }
 
@@ -672,7 +691,7 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
       </div>
     </div>
 
-    <div v-else class="page-scroll pb-28" :style="{ '--her': character.accent }">
+    <div v-else ref="scroller" class="page-scroll pb-28" :style="{ '--her': character.accent }">
       <RouterLink v-if="!herDay" to="/me/rhythm" class="notice mx-4 mt-3">
         <span class="i-lucide-calendar-clock shrink-0" />
         <span class="flex-1 min-w-0">{{ character.name }}还没有节律：去"我的 → 节律"建世界，{{ pronoun }}的一天才排得出来</span>
@@ -754,7 +773,7 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
         <div v-if="anytimeOpen" class="any-list">
           <div v-for="r in anytime" :key="r.id" class="entry any-row" :class="{ done: r.entry!.done }" :data-key="r.id">
             <div class="title-line">
-              <button v-if="r.entry!.kind !== 'todo'" type="button" class="check" :class="{ on: r.entry!.done }" :aria-label="r.entry!.done ? '改回没做' : '做完了'" @click="toggle(r.entry!)"><span v-if="r.entry!.done" class="i-lucide-check" /></button>
+              <button v-if="r.entry!.kind !== 'todo'" type="button" class="check" :class="{ on: r.entry!.done }" :aria-label="r.entry!.done ? '改回没做' : '做完了'" @click="toggle(r.entry!, true)"><span v-if="r.entry!.done" class="i-lucide-check" /></button>
               <span v-else class="any-icon" :class="iconOf(r)" />
               <button type="button" class="title" @click="openEntry(r.entry!)">{{ r.entry!.title }}</button>
             </div>
@@ -814,7 +833,7 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
                 <!-- 一件事 -->
                 <div v-else-if="it.row.entry" class="entry" :class="{ done: it.row.entry.done }">
                   <div class="title-line">
-                    <button v-if="it.row.side === 'me' && it.row.entry.kind !== 'todo'" type="button" class="check" :class="{ on: it.row.entry.done }" :aria-label="it.row.entry.done ? '改回没做' : '做完了'" @click="toggle(it.row.entry)"><span v-if="it.row.entry.done" class="i-lucide-check" /></button>
+                    <button v-if="it.row.side === 'me' && it.row.entry.kind !== 'todo'" type="button" class="check" :class="{ on: it.row.entry.done }" :aria-label="it.row.entry.done ? '改回没做' : '做完了'" @click="toggle(it.row.entry, true)"><span v-if="it.row.entry.done" class="i-lucide-check" /></button>
                     <button type="button" class="title" @click="openEntry(it.row.entry)">{{ it.row.entry.title }}</button>
                     <span v-if="it.row.entry.fixed" class="i-lucide-lock text-[11px] text-ink-3 shrink-0" aria-label="定死的" />
                   </div>
@@ -884,7 +903,7 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
     </div>
 
     <!-- 底栏 -->
-    <div v-if="character" class="bottom-bar">
+    <div v-if="character" ref="bottomBar" class="bottom-bar">
       <van-button round icon="plus" data-testid="parallel-add" @click="openAdd">记一件事</van-button>
       <van-button round type="primary" icon="chat-o" data-testid="parallel-compose" @click="openCompose('note')">给{{ pronoun }}留言</van-button>
     </div>
