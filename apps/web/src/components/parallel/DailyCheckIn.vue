@@ -294,43 +294,51 @@ watch(() => route.meta.busy, check);
         <!-- 你今天的安排 -->
         <div class="day" data-testid="daily-checkin-day">
           <div v-if="!entries.length && editingKey !== NEW" class="day-empty">今天还没有安排</div>
-          <div v-for="e in entries" :key="e.key" class="day-item">
-            <form v-if="editingKey === e.key" class="day-edit" data-testid="daily-checkin-edit" @submit.prevent="saveEdit">
-              <div class="edit-line">
-                <input v-model="draft.time" type="time" class="input flex-1" :disabled="draft.untimed" aria-label="什么时候" />
-                <label class="edit-check"><input v-model="draft.untimed" type="checkbox" />不定时</label>
+          <div v-for="e in entries" :key="e.key" class="day-item" :class="{ editing: editingKey === e.key }">
+            <form v-if="editingKey === e.key" class="ed" data-testid="daily-checkin-edit" @submit.prevent="saveEdit">
+              <div class="ed-line">
+                <input v-if="!draft.untimed" v-model="draft.time" type="time" class="ed-input ed-time num" aria-label="什么时候" />
+                <button v-else type="button" class="ed-input ed-time ed-anytime" @click="draft.untimed = false">随时</button>
+                <input v-model="draft.title" class="ed-input flex-1 min-w-0" maxlength="60" placeholder="做什么" aria-label="做什么" />
               </div>
-              <input v-model="draft.title" class="input" maxlength="60" placeholder="做什么" aria-label="做什么" />
-              <div v-if="hasMinutes(e)" class="edit-line"><input v-model.number="draft.minutes" type="number" min="0" step="5" class="input flex-1" placeholder="大概多久（可以不写）" aria-label="大概多久" /><span class="edit-check">分钟</span></div>
-              <input v-model="draft.note" class="input" maxlength="80" placeholder="补一句（可以不写）" aria-label="补一句" />
-              <div class="edit-actions">
-                <button type="button" class="ci-link danger" @click="deleteEdit">{{ e.kind === 'plan' || e.kind === 'item' ? '删掉' : '今天不做' }}</button>
-                <span class="flex-1" />
-                <button type="button" class="ci-link" @click="cancelEdit">算了</button>
-                <van-button size="small" round type="primary" native-type="submit" data-testid="daily-checkin-save">保存</van-button>
+              <div class="ed-line">
+                <button type="button" class="ed-chip" :class="{ on: draft.untimed }" :aria-pressed="draft.untimed" @click="draft.untimed = !draft.untimed"><span class="i-lucide-infinity" />不定时</button>
+                <template v-if="hasMinutes(e)">
+                  <input v-model.number="draft.minutes" type="number" min="0" step="5" inputmode="numeric" class="ed-input ed-min num" placeholder="多久" aria-label="大概多久（分钟）" />
+                  <span class="ed-unit">分钟</span>
+                </template>
+              </div>
+              <input v-model="draft.note" class="ed-input" maxlength="80" placeholder="补一句（可以不写）" aria-label="补一句" />
+              <div class="ed-actions">
+                <button type="button" class="ed-del" @click="deleteEdit"><span class="i-lucide-trash-2" />{{ e.kind === 'plan' || e.kind === 'item' ? '删掉' : '今天不做' }}</button>
+                <button type="button" class="ed-cancel" @click="cancelEdit">算了</button>
+                <van-button size="small" round type="primary" native-type="submit" class="ed-save" data-testid="daily-checkin-save">保存</van-button>
               </div>
             </form>
-            <button v-else type="button" class="day-row" :class="{ done: e.done, fixed: !canEdit(e) }" :disabled="!!editingKey || !canEdit(e)" @click="startEdit(e)">
+            <button v-else type="button" class="day-row" :class="{ done: e.done }" :disabled="!!editingKey || !canEdit(e)" @click="startEdit(e)">
               <span class="day-time num">{{ timeText(e) }}</span>
               <span class="day-title">{{ e.title }}</span>
               <span v-if="e.done" class="i-lucide-check day-done" aria-label="做完了" />
-              <span v-else-if="canEdit(e)" class="i-lucide-pencil day-pen" aria-hidden="true" />
+              <span v-else-if="canEdit(e)" class="i-lucide-pencil-line day-pen" aria-hidden="true" />
             </button>
           </div>
-          <form v-if="editingKey === NEW" class="day-edit day-item" data-testid="daily-checkin-add-form" @submit.prevent="saveEdit">
-            <div class="edit-line">
-              <input v-model="draft.time" type="time" class="input flex-1" :disabled="draft.untimed" aria-label="什么时候" />
-              <label class="edit-check"><input v-model="draft.untimed" type="checkbox" />不定时</label>
+          <form v-if="editingKey === NEW" class="ed" data-testid="daily-checkin-add-form" @submit.prevent="saveEdit">
+            <div class="ed-line">
+              <input v-if="!draft.untimed" v-model="draft.time" type="time" class="ed-input ed-time num" aria-label="什么时候" />
+              <button v-else type="button" class="ed-input ed-time ed-anytime" @click="draft.untimed = false">随时</button>
+              <input v-model="draft.title" class="ed-input flex-1 min-w-0" maxlength="60" placeholder="做什么" aria-label="做什么" />
             </div>
-            <input v-model="draft.title" class="input" maxlength="60" placeholder="做什么" aria-label="做什么" />
-            <div class="edit-line"><input v-model.number="draft.minutes" type="number" min="0" step="5" class="input flex-1" placeholder="大概多久（可以不写）" aria-label="大概多久" /><span class="edit-check">分钟</span></div>
-            <input v-model="draft.note" class="input" maxlength="80" placeholder="补一句（可以不写）" aria-label="补一句" />
-            <div class="edit-actions">
-              <span class="flex-1" />
-              <button type="button" class="ci-link" @click="cancelEdit">算了</button>
-              <van-button size="small" round type="primary" native-type="submit" data-testid="daily-checkin-save">记上</van-button>
+            <div class="ed-line">
+              <button type="button" class="ed-chip" :class="{ on: draft.untimed }" :aria-pressed="draft.untimed" @click="draft.untimed = !draft.untimed"><span class="i-lucide-infinity" />不定时</button>
+              <input v-model.number="draft.minutes" type="number" min="0" step="5" inputmode="numeric" class="ed-input ed-min num" placeholder="多久" aria-label="大概多久（分钟）" />
+              <span class="ed-unit">分钟</span>
             </div>
-          </form>
+            <input v-model="draft.note" class="ed-input" maxlength="80" placeholder="补一句（可以不写）" aria-label="补一句" />
+            <div class="ed-actions">
+              <button type="button" class="ed-cancel" @click="cancelEdit">算了</button>
+              <van-button size="small" round type="primary" native-type="submit" class="ed-save" data-testid="daily-checkin-save">记上</van-button>
+            </div>
+            </form>
           <button v-else-if="!editingKey" type="button" class="day-add" data-testid="daily-checkin-add" @click="startAdd"><span class="i-lucide-plus" />自己加一项</button>
         </div>
 
@@ -472,31 +480,119 @@ watch(() => route.meta.busy, check);
   color: var(--ink-3);
   opacity: 0.6;
 }
-.day-edit {
+.ed {
   display: grid;
   gap: 8px;
-  padding: 8px 0 10px;
+  margin: 6px -4px;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--her) 30%, var(--border));
+  box-shadow: 0 6px 18px -12px color-mix(in srgb, var(--her) 70%, transparent);
+  animation: ed-in 0.18s ease-out;
 }
-.edit-line {
+@keyframes ed-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+.day-item.editing,
+.day-item.editing + .day-item {
+  /* 正在改的那一项上下不画分隔线，卡片自己有边 */
+  border-top-color: transparent;
+}
+.ed-line {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.edit-check {
+.ed-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s, background 0.15s;
+}
+.ed-input:focus {
+  border-color: color-mix(in srgb, var(--her) 55%, var(--border));
+  background: var(--surface);
+}
+.ed-input::placeholder {
+  color: var(--ink-3);
+}
+.ed-time {
+  flex: 0 0 92px;
+  width: 92px;
+  padding: 0 8px;
+  text-align: center;
+}
+.ed-anytime {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.ed-min {
+  flex: 0 0 64px;
+  width: 64px;
+  text-align: center;
+  -moz-appearance: textfield;
+}
+.ed-min::-webkit-outer-spin-button,
+.ed-min::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+.ed-unit {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.ed-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  margin-right: auto;
+  padding: 0 11px;
+  border-radius: 99px;
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+.ed-chip.on {
+  background: color-mix(in srgb, var(--her) 18%, var(--panel));
+  color: var(--ink);
+}
+.ed-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
+  gap: 12px;
+  margin-top: 2px;
+}
+.ed-del {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  transition: color 0.15s;
+}
+.ed-del:active {
+  color: var(--bad);
+}
+.ed-cancel {
+  margin-left: auto;
   font-size: 13px;
   color: var(--ink-2);
 }
-.edit-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.ci-link.danger {
-  color: var(--bad);
+.ed-save {
+  min-width: 64px;
 }
 .day-add {
   display: flex;
