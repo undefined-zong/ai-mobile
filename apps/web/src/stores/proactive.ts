@@ -28,6 +28,7 @@ import { useHubStore } from './hub';
 import { services } from '@/services';
 import { assembleForChat, personaOf, storeRegex, toLLMMessages } from '@/services/prompt';
 import { proactiveAgendaOf } from '@/services/parallel';
+import { studyWatchOf } from '@/services/studyBlock';
 
 /** 自动排期、检测和生成由 Cloudflare 执行；本机仅展示计划和手动试一试。 */
 
@@ -66,7 +67,11 @@ export const useProactiveStore = defineStore('proactive', () => {
     if (!c) return [];
     const env = useEnvironmentStore().settings;
     const cloud = new Map(useHubStore().points.map((t) => [t.id, t]));
-    return planTouchpoints({ character: c, rules, env, day, followups: followupsOf(c.id), agenda: proactiveAgendaOf(c.id) }).map((t) => {
+    // 学业上她今天留意到的：只有今天的计划里排"看出你开始摆烂了"（和云端一样按她的聊天记录算）
+    const chat = useChatStore().chatOfCharacter(c.id);
+    const isToday = zonedDateKey(day.getTime(), env.timezone) === zonedDateKey(clock.value, env.timezone);
+    const study = isToday && chat ? studyWatchOf(useChatStore().list(chat.id), clock.value).signals : [];
+    return planTouchpoints({ character: c, rules, env, day, followups: followupsOf(c.id), agenda: proactiveAgendaOf(c.id), study }).map((t) => {
       const remote = cloud.get(t.id);
       if (!remote) return { ...t, synced: false };
       const reason = remote.lastError || remote.pushError || remote.skipReason;

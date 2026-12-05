@@ -71,3 +71,4 @@ export * from './watchWorkout.ts';
 export * from './money.ts';
 export * from './ledger.ts';
 export * from './academics.ts';
+export * from './studyWatch.ts';

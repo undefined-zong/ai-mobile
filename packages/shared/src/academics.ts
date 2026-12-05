@@ -5,6 +5,8 @@
  * 作品集和传记由 AI 写（academics-write）：从材料里找出你证出来的东西誊成全文，按月写传记的一节。
  */
 
+import type { StudyWatchSettings } from './studyWatch.ts';
+
 /** App 给自己定的目标比真截止早几天 */
 export const TARGET_LEAD_DAYS = 3;
 
@@ -95,6 +97,8 @@ export interface Academics {
   canvasSkip?: string[];
   /** 你从作品集里删掉过的（题目，小写）：AI 写作品集时不再加回来 */
   proofSkip?: string[];
+  /** 她怎么看出你开始摆烂（没设过时按 DEFAULT_STUDY_WATCH，见 studyWatch.ts） */
+  watch?: Partial<StudyWatchSettings>;
 }
 
 // —— AI 帮你填（「学业」的 API + "学业"预设）——

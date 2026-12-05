@@ -19,6 +19,7 @@ import {
   isTruthDarePreset,
   LEVEL_PREFIXES,
   LIFE_FLAGS,
+  STUDY_FLAGS,
   markerName,
   momentLabel,
   PRESET_CATEGORIES,
@@ -246,7 +247,7 @@ function setPosition(b: PromptBlock, absolute: boolean) {
   touch();
 }
 /** 角色扮演预设里按开关发送的块：你人设里开着的系统，还有心跳里"连着玩具、她自己写指令" */
-const ROLEPLAY_FLAGS: Record<string, string> = { ...LIFE_FLAGS, [DEVICE_INLINE_FLAG]: '心跳：连着玩具、Ta自己写指令' };
+const ROLEPLAY_FLAGS: Record<string, string> = { ...LIFE_FLAGS, ...STUDY_FLAGS, [DEVICE_INLINE_FLAG]: '心跳：连着玩具、Ta自己写指令' };
 /** 主动消息预设里按规则发送的块：触发条件就是规则 id（手机和云端拼主动消息时都带上这一次的规则 id） */
 const PROACTIVE_RULE_TRIGGERS: Record<string, string> = Object.fromEntries(DEFAULT_PROACTIVE_RULES.map((r) => [r.id, substituteMacros(r.label, { char: 'Ta', user: '你' })]));
 /** 触发条件的中文名：画什么、场景里的时刻、节律的任务、真心话大冒险的尺度；别的（一起做事的场景任务名）原样显示 */

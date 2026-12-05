@@ -101,6 +101,8 @@ export function appBlocks(): { before: PromptBlock[]; after: PromptBlock[] } {
       b('environment', { position: 'relative', depth: 2, order: 100 }),
       // 你开了家务、健康系统时程序填今天的情况；没开时是空的、不发送
       b('home', { position: 'relative', depth: 2, order: 110 }),
+      // 填了学业时程序填你的课和她今天留意到的；没填时是空的、不发送
+      b('study', { position: 'relative', depth: 2, order: 111 }),
       b('sceneRules', { position: 'relative', depth: 1, order: 100 }),
     ],
     after: [],

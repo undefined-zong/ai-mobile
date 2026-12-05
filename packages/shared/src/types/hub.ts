@@ -8,6 +8,7 @@ import type { EnvironmentSettings } from './settings.ts';
 import type { TextObfuscationSettings } from './obfuscation.ts';
 import type { World } from '../locations.ts';
 import type { RhythmDay, RhythmPerson, RhythmSettings, RhythmTemplate } from './rhythm.ts';
+import type { StudySnapshot } from '../studyWatch.ts';
 
 /** Saved independently of proactive messaging, including characters without a chat. */
 export interface RhythmContext {
@@ -56,6 +57,8 @@ export interface ProactiveContext {
   busyUntil: number;
   /** 今天的安排（你那边没做完的、她的节律）：排"你的事快开始了""Ta要去做事了"；旧版 App 没有 */
   agenda?: ProactiveAgenda | null;
+  /** 学业（手机上传那一刻的）：云端按它和聊天记录算她今天留意到的，拼"学业"那一块、排"看出你开始摆烂了"；没填学业、旧版 App 没有 */
+  study?: StudySnapshot | null;
   preview: NotificationPreview;
 }
 

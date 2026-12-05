@@ -2,6 +2,7 @@ import { ACTION_TAG_PREFIXES, IMAGE_PROMPT_SECTION_DOCS, IMAGE_PROMPT_SECTIONS }
 import { characterPronoun } from './pronouns.ts';
 import type { Character } from './types/character.ts';
 import type { Lorebook } from './types/lorebook.ts';
+import { STUDY_FLAGS } from './studyWatch.ts';
 import { IMAGE_MODES, LIFE_FLAGS, PROMPT_MARKERS, TASK_MARKERS, isRoleplayCategory, markerName, type Preset, type PresetCategory, type PromptBlock } from './types/preset.ts';
 import { IMAGE_MOMENTS, LEVEL_PREFIXES } from './presetUses.ts';
 import { SPRITE_EXPR, SPRITE_FRAME, SPRITE_POSE } from './spritePreset.ts';
@@ -53,6 +54,7 @@ export const APP_MACROS: { name: string; desc: string }[] = [
 /** 触发条件里有特殊含义的写法（其余的是各功能的任务名，以自带预设为准） */
 export const TRIGGER_NOTES: { pattern: string; desc: string }[] = [
   { pattern: Object.keys(LIFE_FLAGS).join(' / '), desc: '角色扮演预设：你人设里开了家务 / 健康系统时才发这块' },
+  { pattern: Object.keys(STUDY_FLAGS).join(' / '), desc: '角色扮演预设：填了学业时 / 她今天看出你开始摆烂时才发这块' },
   { pattern: LEVEL_PREFIXES.map((p) => `${p}名字`).join(' / '), desc: '真心话大冒险 / 海龟汤 / 戳戳乐的尺度：一块一个尺度，名字是冒号后面的字' },
   { pattern: Object.keys(IMAGE_MODES).join(' / '), desc: `生图预设：画什么（${Object.values(IMAGE_MODES).join('、')}），只发对应的那块` },
   { pattern: 'outfit-free', desc: '生图预设：生图设置里关了"服装参考"时才发这块（不给角色和你的衣服，衣服由模型按画面自己设计）' },
@@ -233,7 +235,7 @@ const DATA_TRIGGER = /^(?:has:|no:|size:|vibe:|image-prompt:|image-negative:|ima
 /** 触发条件是不是用户自己起名的那种（尺度、立绘的构图表情动作）、开关（家务、健康）或者按数据挑的，不算任务 */
 export function isNamedTrigger(t: string): boolean {
   if (t.includes('+')) return t.split('+').every((part) => isNamedTrigger(part.trim()));
-  return t in LIFE_FLAGS || DATA_TRIGGER.test(t) || [...LEVEL_PREFIXES, SPRITE_EXPR, SPRITE_POSE, SPRITE_FRAME].some((p) => t.startsWith(p));
+  return t in LIFE_FLAGS || t in STUDY_FLAGS || DATA_TRIGGER.test(t) || [...LEVEL_PREFIXES, SPRITE_EXPR, SPRITE_POSE, SPRITE_FRAME].some((p) => t.startsWith(p));
 }
 
 /** 自带预设里有、但预设里没有时程序用自带那块顶上的块（不算缺） */

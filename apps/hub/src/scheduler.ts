@@ -1,4 +1,4 @@
-import { estimateTokens, herEntries, inWindow, myDayEntries, parallelAgenda, planTouchpoints, rhythmDate, shiftDate, zonedDateKey, zonedParts,
+import { estimateTokens, herEntries, inWindow, myDayEntries, parallelAgenda, planTouchpoints, rhythmDate, shiftDate, studySignals, zonedDateKey, zonedParts,
   type Message, type PlannerRunResult, type ProactiveAgenda, type ProactiveContext, type ProactiveCredentials, type Touchpoint } from '@app/shared';
 import { AiError } from '@app/ai';
 import { unseal } from './crypto.ts';
@@ -67,11 +67,14 @@ export async function planContext(env: Env, row: ContextRow, now: number) {
   const today = zonedDateKey(now, context.environment.timezone);
   // 云端读不到她的节律、日程计划时（旧版 Worker 的表还没有）也照常排别的
   const agenda = await agendaOf(env, context, now).catch(() => context.agenda ?? null);
+  // 她今天在学业上留意到的（按手机上传的学业和聊天记录现算）：只排今天的"看出你开始摆烂了"
+  const study = context.study ? studySignals(context.study, context.history, now, context.environment.timezone) : [];
   const points = [-1, 0, 1].flatMap((offset) => planTouchpoints({
     character: context.character, rules: context.rules, env: context.environment,
     day: new Date(now), date: shiftDate(today, offset),
     followups: context.memories.filter((m) => m.type === 'followup' && m.dueAt).map((m) => ({ ...m, dueAt: m.dueAt! })),
     agenda,
+    ...(offset === 0 ? { study } : {}),
   }));
   // Dates are materialized by Cron itself, including after several days without any client.
   // A timezone change also moves overdue, unclaimed work. Completed IDs are never resurrected.
@@ -101,6 +104,8 @@ export function gate(context: ProactiveContext, t: Touchpoint, now: number): str
     const list = t.ruleId === 'plan-start' ? a?.mine : a?.her;
     if (a && a.date === t.date && !list?.some((x) => x.key === t.ref)) return '那件事做完了、拿掉了或者改了时间';
   }
+  // 看出你开始摆烂了：到点再看一遍，已经看不出来了（作业动了、追上了、又来聊了）就不发
+  if (t.ruleId === 'study-slack' && !(context.study && studySignals(context.study, context.history, now, context.environment.timezone).length)) return '学业上已经看不出摆烂的苗头';
   const time = zonedParts(now, context.environment.timezone);
   if (t.ruleId !== 'wake-call' && inWindow(time.hour * 60 + time.minute, p.quietHours.start, p.quietHours.end)) return '勿扰时段';
   const lastUser = context.history.filter((m) => m.role === 'user' && !m.deleted).reduce((n, m) => Math.max(n, m.createdAt), 0);

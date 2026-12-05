@@ -1,5 +1,7 @@
 import {
   academicsAiSettings,
+  studyWatchSettings,
+  type StudyWatchSettings,
   academicsCanvasSettings,
   currentChapter,
   rhythmDate,
@@ -66,6 +68,8 @@ export const useAcademicsStore = defineStore('academics', () => {
   const today = computed(() => rhythmDate(new Date(), useEnvironmentStore().settings.timezone));
   /** AI 帮你填的设置（没设过的按默认） */
   const aiSettings = computed(() => academicsAiSettings(state.data?.ai));
+  /** 她怎么看出你开始摆烂 */
+  const watchSettings = computed(() => studyWatchSettings(state.data?.watch));
   /** 接 Canvas 的设置 */
   const canvasSettings = computed(() => academicsCanvasSettings(state.data?.canvas));
   /** 正在让 AI 看（只在内存里）：哪件事、到哪一步 */
@@ -254,6 +258,10 @@ export const useAcademicsStore = defineStore('academics', () => {
 
   // —— AI 帮你填 ——
 
+  function setWatchSettings(patch: Partial<StudyWatchSettings>) {
+    if (state.data) state.data.watch = studyWatchSettings({ ...watchSettings.value, ...patch });
+  }
+
   function setAiSettings(patch: Partial<AcademicsAiSettings>) {
     if (state.data) state.data.ai = academicsAiSettings({ ...aiSettings.value, ...patch });
   }
@@ -403,6 +411,7 @@ export const useAcademicsStore = defineStore('academics', () => {
     state,
     today,
     aiSettings,
+    watchSettings,
     canvasSettings,
     run,
     lastApplied,
@@ -421,6 +430,7 @@ export const useAcademicsStore = defineStore('academics', () => {
     updateProof,
     removeProof,
     setAiSettings,
+    setWatchSettings,
     setCanvasSettings,
     clearCanvasSkip,
     startRun,

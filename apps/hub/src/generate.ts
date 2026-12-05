@@ -1,7 +1,7 @@
 import { AgentSystem, fromOpenAIBody } from '@app/ai';
 import {
   anniversaryLine, applyRegexScripts, assemblePrompt, buildChatRequest, estimateTokens, formatEnvironmentBlock, FREE_SCENE,
-  packsFromLorebooks, parseControlTags, proactiveMessageText, stickerParts, substituteMacros,
+  packsFromLorebooks, parseControlTags, proactiveMessageText, stickerParts, studyBlock, studyFlags, studySignals, substituteMacros,
   type Message, type MessagePart, type ProactiveContext, type ProactiveCredentials, type Touchpoint,
 } from '@app/shared';
 
@@ -17,6 +17,9 @@ export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now:
   const quiet = `【主动消息】现在是 ${time}（${timeZone}），${persona.name}还没有来找你，由${c.name}先开口。这一次要做的事：${hint}。`;
   // 预设里"只改发给 AI 的"正则按深度改（0 = 最后一条），同 App 里发消息时
   const live = history.filter((m) => !m.deleted).map((m) => ({ m, text: proactiveMessageText(m) })).filter((x) => x.text);
+  // 学业：按手机上传的学业和聊天记录现算她今天留意到的（填了学业才有这一块）
+  const signals = context.study ? studySignals(context.study, history.map((m) => ({ ...m, text: proactiveMessageText(m) })), now, timeZone) : [];
+  const study = context.study ? studyBlock(context.study, persona.name, now, timeZone, signals) : '';
   const result = assemblePrompt({
     character: c, preset, user: persona, lorebooks: context.lorebooks,
     history: live.map(({ m, text }, i) => {
@@ -39,6 +42,7 @@ export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now:
       proactive: { content: quiet, source: '本次主动消息' },
       // 你开了家务、健康系统时，手机上传那一刻今天的情况
       ...(context.memoryBlocks?.home ? { home: { content: context.memoryBlocks.home, source: '家务和健康（手机同步）' } } : {}),
+      ...(study ? { study: { content: study, source: '学业（手机同步的学业，云端现算她今天留意到的）' } } : {}),
       // 经济：三个程序填充块，预设里有才发
       ...(context.memoryBlocks?.userEconomy ? { userEconomy: { content: context.memoryBlocks.userEconomy, source: '用户的经济（手机同步）' } } : {}),
       ...(context.memoryBlocks?.charEconomy ? { charEconomy: { content: context.memoryBlocks.charEconomy, source: '角色的经济（手机同步）' } } : {}),
@@ -47,7 +51,7 @@ export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now:
     // 调度器会合入手机上次同步以后产生的云端消息；它们也计入世界书计时。
     chatLength: context.chatLength === undefined ? undefined
       : context.chatLength + live.filter(({ m }) => m.createdAt > chat.lastMessageAt).length,
-    type: 'quiet', now: date, timeZone, vars: chat.vars, loreState: chat.loreState, dryRun: true, model, flags: [...(context.flags ?? []), t.ruleId],
+    type: 'quiet', now: date, timeZone, vars: chat.vars, loreState: chat.loreState, dryRun: true, model, flags: [...(context.flags ?? []), ...studyFlags(context.study ?? null, signals), t.ruleId],
   });
   return { result, preset };
 }

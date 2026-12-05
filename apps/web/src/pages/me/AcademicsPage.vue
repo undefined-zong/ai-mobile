@@ -4,6 +4,8 @@ import {
   ACADEMICS_CANVAS_LIMITS,
   ACADEMICS_TASKS,
   bioRows,
+  STUDY_WATCH_LIMITS,
+  zonedDateKey,
   chapterLabel,
   courseLead,
   currentChapter,
@@ -37,6 +39,8 @@ import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useHubStore } from '@/stores/hub';
 import { useLibraryStore } from '@/stores/library';
+import { useMemoryStore } from '@/stores/memory';
+import { useEnvironmentStore } from '@/stores/environment';
 import { usePersonaStore } from '@/stores/personas';
 import { SECRET_IDS, useServicesStore } from '@/stores/services';
 import { academicsStatus, academicsWriteStatus, draftAcademicItem, itemFormText, maybeAutoScan, runAcademics, runWriting, type AcademicsRunResult } from '@/services/academics';
@@ -444,8 +448,12 @@ const canvasForm = ref<AcademicsCanvasSettings & { token: string }>({ ...store.c
 const canvasTest = ref<{ ok: boolean; text: string; fix?: string } | null>(null);
 const canvasTesting = ref(false);
 const hubCanvasState = computed(() => (hub.connected ? (hub.status && !hub.supportsCanvas ? '版本太旧' : '已连接') : '未连接'));
+/** 她怎么看出你开始摆烂：词用空格或逗号隔开，变短按百分之几填 */
+const watchForm = ref<{ words: string; shortPct: number; awayHours: number }>({ words: '', shortPct: 50, awayHours: 24 });
 function openAiSettings() {
   aiForm.value = { ...store.aiSettings };
+  const w = store.watchSettings;
+  watchForm.value = { words: w.words.join(' '), shortPct: Math.round(w.shortRatio * 100), awayHours: w.awayHours };
   canvasForm.value = { ...store.canvasSettings, token: services.canvasToken };
   canvasTest.value = null;
   void hub.ensureStatus();
@@ -457,6 +465,8 @@ function saveCanvas() {
 }
 function saveAiSettings() {
   if (aiForm.value) store.setAiSettings(aiForm.value);
+  const w = watchForm.value;
+  store.setWatchSettings({ words: w.words.split(/[\s,，、]+/).filter(Boolean), shortRatio: w.shortPct / 100, awayHours: w.awayHours });
   saveCanvas();
   aiForm.value = null;
 }
@@ -472,6 +482,24 @@ async function testCanvasNow() {
 function goFix(path: string) {
   aiForm.value = null;
   void router.push(path);
+}
+
+// —— 你说过要做的事：记忆里的待跟进（聊天里说过、带日子的），到日子她来等着看结果 ——
+const memories = useMemoryStore();
+const promised = computed(() =>
+  chars.list
+    .flatMap((c) => memories.activeOf(c.id).filter((m) => m.type === 'followup' && m.dueAt).map((m) => ({ id: m.id, text: m.content, due: m.dueAt as number, who: c.name })))
+    .sort((a, b) => a.due - b.due)
+    .slice(0, 12),
+);
+const promisedWho = computed(() => [...new Set(promised.value.map((p) => p.who))]);
+function promiseDay(at: number): { text: string; due: boolean } {
+  const tz = useEnvironmentStore().settings.timezone;
+  const day = zonedDateKey(at, tz);
+  const today = zonedDateKey(Date.now(), tz);
+  if (day < today) return { text: `${md(day)} 到日子了`, due: true };
+  if (day === today) return { text: '今天', due: true };
+  return { text: md(day), due: false };
 }
 
 function itemState(item: AcademicItem) {
@@ -713,6 +741,16 @@ function undoWrite() {
             </div>
           </div>
         </section>
+
+        <!-- 你说过要做的事 -->
+        <section v-if="promised.length" class="mx-4 mt-3 card-box" data-testid="promised">
+          <div class="text-[13.5px] font-600">你说过要做的事</div>
+          <div class="text-[11.5px] text-ink-3 mt-0.5">聊天里说过、带日子的；到日子{{ promisedWho.length === 1 ? promisedWho[0] : 'Ta' }}会来等着看结果</div>
+          <div v-for="p in promised" :key="p.id" class="promise-row">
+            <span class="flex-1 min-w-0">{{ p.text }}<span v-if="promisedWho.length > 1" class="text-ink-3"> · 跟{{ p.who }}说的</span></span>
+            <span :class="['shrink-0 text-[12px]', promiseDay(p.due).due ? 'text-warn' : 'text-ink-3']">{{ promiseDay(p.due).text }}</span>
+          </div>
+        </section>
       </template>
 
       <!-- 作品集和传记的头：全由 AI 写 -->
@@ -891,6 +929,24 @@ function undoWrite() {
         <button type="button" class="link-row" @click="goFix('/me/presets?cat=academics')">
           <span class="i-lucide-scroll-text" /><span class="flex-1">学业预设</span><span class="text-ink-3 truncate max-w-[50%]">{{ aiPresetName || '没有' }}</span><span class="i-lucide-chevron-right text-ink-3" />
         </button>
+        <div class="sheet-title mt-5">看出你开始摆烂</div>
+        <div class="text-[11.5px] text-ink-3 leading-relaxed">
+          每天看这几样：哪门课在追、哪一项到了该动手的时候还一点没动、你说了下面这些词、今天回话比平时短、好久没来。看出来当天就来找你（主动消息"看出你开始摆烂了"）；她怎么说写在对话、通话、主动消息预设的"学业"那几块里。
+        </div>
+        <label class="lbl">
+          你说了这些词就当回事（空格或逗号隔开）
+          <input v-model="watchForm.words" class="box" autocomplete="off" data-testid="watch-words" />
+        </label>
+        <div class="flex gap-3">
+          <label class="lbl flex-1">
+            今天回话平均只有平时的百分之几算变短
+            <input v-model.number="watchForm.shortPct" class="box" type="number" :min="STUDY_WATCH_LIMITS.shortRatio.min * 100" :max="STUDY_WATCH_LIMITS.shortRatio.max * 100" step="5" />
+          </label>
+          <label class="lbl flex-1">
+            多少小时没来算好久没来
+            <input v-model.number="watchForm.awayHours" class="box" type="number" :min="STUDY_WATCH_LIMITS.awayHours.min" :max="STUDY_WATCH_LIMITS.awayHours.max" step="1" />
+          </label>
+        </div>
         <div class="sheet-title mt-5">接 Canvas</div>
         <label class="lbl">
           学校 Canvas 的地址
@@ -1067,6 +1123,14 @@ function undoWrite() {
   margin: 18px auto 0;
   font-size: 12.5px;
   color: var(--ink-3);
+}
+.promise-row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .card-box {
   padding: 14px;
