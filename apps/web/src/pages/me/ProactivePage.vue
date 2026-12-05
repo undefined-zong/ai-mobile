@@ -61,8 +61,27 @@ function stateOf(t: PlannedTouchpoint): { label: string; cls: string; note: stri
   if (t.status === 'skipped') return { label: '不发', cls: 'warn', note: t.skipReason ?? '' };
   if (!hub.connected || !hub.config.active) return { label: '云端未开启', cls: 'warn', note: hint };
   if (!t.synced) return { label: '待同步', cls: 'warn', note: '这是本机计划，云端尚未确认相同的时区和时间；请到云端与同步检查。' };
-  if (t.dueAt <= proactive.clock) return { label: hub.config.active ? '待云端检测' : '云端未开启', cls: 'accent', note: ('lastError' in t && typeof t.lastError === 'string') ? t.lastError : hint };
+  const failed = 'lastError' in t && typeof t.lastError === 'string' && t.lastError ? t.lastError : '';
+  if (t.dueAt <= proactive.clock && failed) return { label: '等重试', cls: 'warn', note: retryNote(t, failed) };
+  if (t.dueAt <= proactive.clock) return { label: '待云端检测', cls: 'accent', note: `${hint}（云端每 5 分钟检测一次）` };
   return { label: '已排期', cls: 'accent', note: hint };
+}
+
+/** 云端补发的窗口（同 Worker 的 gate）：过了时间 3 小时不发；跟着今天安排的，晚过规则表里写的分钟数也不发 */
+const CATCH_UP_MS = 3 * 3_600_000;
+
+/** 生成失败了：为什么、试了几次、几点再试、几点以后就不发了 */
+function retryNote(t: PlannedTouchpoint, failed: string): string {
+  const tz = env.settings.timezone;
+  const at = (ms: number) => touchpointClock({ dueAt: ms, date: t.date }, tz);
+  const late = t.ref ? proactive.rules.find((r) => r.id === t.ruleId)?.lateMin : undefined;
+  const giveUp = Math.min(t.dueAt + CATCH_UP_MS, late !== undefined ? t.dueAt + late * 60_000 : Infinity);
+  const extra = t as PlannedTouchpoint & { attempts?: number; retryAt?: number };
+  const parts = [failed.replace(/，将自动重试$/, '')];
+  if (extra.attempts) parts.push(`试了 ${extra.attempts} 次`);
+  if (extra.retryAt !== undefined) parts.push(extra.retryAt > proactive.clock ? `${at(extra.retryAt)} 再试` : '下一轮检测就再试');
+  parts.push(giveUp > proactive.clock ? `过了 ${at(giveUp)} 还没写出来就不发了` : '已经过了补发的时候，下一轮检测会放弃');
+  return parts.join('；');
 }
 
 /** 她会在哪些时候来找你：按时间排的在前（纪念日在当天排）；天气、运动、学习这类要等事件，暂时还不会触发 */

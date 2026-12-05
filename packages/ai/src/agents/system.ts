@@ -220,7 +220,7 @@ export class AgentSystem {
       throw new AiError('empty', `${attempt.endpoint.name} 的回复修剪后是空的（只有思考内容）`, {
         retryable: true,
         detail: value.text,
-        context: { api: attempt.endpoint.name, model: attempt.endpoint.model },
+        context: { api: attempt.endpoint.name, model: attempt.endpoint.model, ...(value.finishReason ? { finishReason: value.finishReason } : {}) },
       });
     }
     return { ...value, text, ...this.meta(attempt, fellBack, started) };

@@ -3,7 +3,7 @@ import { anthropicBase, bearerHeaders, deepseekBase, geminiBase, isDeepSeekOffic
 import { httpError } from '../core/errors.ts';
 import { request } from '../core/http.ts';
 import { claudeModelInfo } from './claude.ts';
-import { inlineNames, postProcessMessages, toClaude, toGemini, toOpenAIMessage } from './messages.ts';
+import { inlineNames, postProcessMessages, START_PLACEHOLDER, toClaude, toGemini, toOpenAIMessage } from './messages.ts';
 import {
   claudeReserve, claudeThinking, deepseekThinking, geminiHasThinkingConfig, geminiReserve, geminiThinking, openaiReasoningEffort, openaiReserve,
   THINKING_RESERVE, thinksByName, withReserve,
@@ -52,6 +52,9 @@ export async function openaiCompatible(ep: Endpoint, req: ChatRequest, call: Pro
   // 最简请求同 math-reader：不发 name 字段，名字写进正文
   const source = minimal ? inlineNames(req.messages, req.names) : req.messages;
   const messages = postProcessMessages(source, req.processing ?? ep.promptProcessing ?? d.processing, req.names).map(toOpenAIMessage);
+  // 全是 system（预设的上下文预算不够、聊天记录一条都没放进去时）：很多中转（转给 Claude、Gemini 的）没有对话轮就回空的或报错，
+  // 补一条 user，同 Claude / Gemini 原生协议的做法
+  if (!messages.some((m) => m.role === 'user' || m.role === 'assistant')) messages.push({ role: 'user', content: START_PLACEHOLDER });
   const body: Record<string, unknown> = {
     ...(minimal ? {} : (req.extraBody ?? {})),
     model: d.model ?? ep.model,

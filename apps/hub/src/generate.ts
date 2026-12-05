@@ -5,7 +5,8 @@ import {
   type Message, type MessagePart, type ProactiveContext, type ProactiveCredentials, type Touchpoint,
 } from '@app/shared';
 
-export function proactivePrompt(context: ProactiveContext, t: Touchpoint, now: number, model: string) {
+/** 拼好的主动消息提示词：assemblePrompt 的结果（带着聊天记录放进去了几条）和用的预设 */
+export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now: number, model: string) {
   const { character: c, chat, persona, preset, history } = context;
   if (!preset) throw new Error('没有主动消息预设，请在 App 的预设页选择后同步');
   const date = new Date(now);
@@ -48,7 +49,16 @@ export function proactivePrompt(context: ProactiveContext, t: Touchpoint, now: n
       : context.chatLength + live.filter(({ m }) => m.createdAt > chat.lastMessageAt).length,
     type: 'quiet', now: date, timeZone, vars: chat.vars, loreState: chat.loreState, dryRun: true, model, flags: [...(context.flags ?? []), t.ruleId],
   });
-  return fromOpenAIBody(buildChatRequest(result, preset, model));
+  return { result, preset };
+}
+
+export function proactivePrompt(context: ProactiveContext, t: Touchpoint, now: number, model: string, assembled = proactiveAssembly(context, t, now, model)) {
+  return fromOpenAIBody(buildChatRequest(assembled.result, assembled.preset, model));
+}
+
+/** 聊天记录一条都没放进去（角色卡、世界书、记忆就把预设的上下文预算占满了）：她看不到你们刚聊了什么，失败原因里要写出来 */
+export function historyDropped(result: { historyIncluded: number; historyTotal: number }): boolean {
+  return result.historyTotal > 0 && result.historyIncluded === 0;
 }
 
 export async function generateMessage(context: ProactiveContext, credentials: ProactiveCredentials, t: Touchpoint, now: number): Promise<Message> {

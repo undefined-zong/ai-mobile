@@ -3,7 +3,7 @@ import { estimateTokens, herEntries, inWindow, myDayEntries, parallelAgenda, pla
 import { AiError } from '@app/ai';
 import { unseal } from './crypto.ts';
 import type { Env } from './env.ts';
-import { generateMessage, proactivePrompt } from './generate.ts';
+import { generateMessage, historyDropped, proactiveAssembly, proactivePrompt } from './generate.ts';
 import { deliverPending, notificationFor } from './push.ts';
 import { todayOf } from './social.ts';
 
@@ -12,6 +12,23 @@ interface ContextRow { character_id: string; data: string; revision: number; upd
 interface PointRow { id: string; data: string; attempts: number }
 const LEASE_MS = 180_000;
 const CATCH_UP_MS = 3 * 3_600_000;
+
+/**
+ * 生成失败的原因（存进 D1、界面上显示）：错误码、状态码、结束原因和我们自己的一句说明。
+ * 不存服务商的原文和地址，可能带凭据；结束原因（length、MAX_TOKENS、SAFETY……）不含凭据，带上它才看得出空回复是怎么回事
+ */
+export function failureReason(e: unknown): string {
+  if (!(e instanceof AiError)) return e instanceof Error ? e.name : 'Error';
+  const finish = e.context.finishReason;
+  let why = '';
+  if (e.code === 'empty') {
+    if (e.detail?.trim()) why = '回复全被"回复修剪"的规则删掉了';
+    else if (finish && /length|max_tokens/i.test(finish)) why = '输出上限被思考用完了';
+    else if (finish && /safety|prohibited|blocklist|spii|content_filter|recitation|refusal|other/i.test(finish)) why = '被接口的内容审核拦下了';
+    else why = finish ? '模型回了空的' : '模型回了空的，接口没说为什么';
+  }
+  return [e.code, e.status && `HTTP ${e.status}`, why, finish && `结束原因 ${finish}`].filter(Boolean).join(' / ');
+}
 
 export async function setMeta(env: Env, key: string, value: unknown) {
   await env.DB.prepare('INSERT INTO meta(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind(key, JSON.stringify(value)).run();
@@ -129,6 +146,8 @@ async function fire(env: Env, point: PointRow, credentials: ProactiveCredentials
     .bind(lease, now + LEASE_MS, point.id, now, now, now).first<{ data: string }>();
   if (!claimed) return;
   let used = 0;
+  // 拼提示词时聊天记录一条都没放进去：生成失败时写进原因
+  let dropped = false;
   try {
     const t = JSON.parse(claimed.data) as Touchpoint;
     const row = await env.DB.prepare('SELECT * FROM contexts WHERE character_id = ?').bind(t.characterId).first<ContextRow>();
@@ -153,7 +172,9 @@ async function fire(env: Env, point: PointRow, credentials: ProactiveCredentials
       AND due_at > ? AND id != ? LIMIT 1`).bind(t.characterId, t.ruleId, now - rule.cooldownMin * 60_000, t.id).first();
     if (recent) { await skip('同一规则冷却中'); return; }
     const budget = credentials.routes.find((r) => r.role === 'proactive')?.dailyTokenBudget ?? 0;
-    const request = t.action === 'call' ? null : proactivePrompt(context, t, now, 'budget-estimate');
+    const assembled = t.action === 'call' ? null : proactiveAssembly(context, t, now, 'budget-estimate');
+    dropped = !!assembled && historyDropped(assembled.result);
+    const request = assembled ? proactivePrompt(context, t, now, 'budget-estimate', assembled) : null;
     const estimate = request ? estimateTokens(JSON.stringify(request.messages)) + (request.maxTokens ?? 600) : 0;
     if (!await reserve(env, lease, zonedDateKey(now, context.environment.timezone), estimate, budget, now)) {
       await skip('主动消息每日 token 预算已用完');
@@ -189,10 +210,7 @@ async function fire(env: Env, point: PointRow, credentials: ProactiveCredentials
     if (!committed[1]!.meta.changes) throw new Error('提交前上下文或总开关有更新，下次检测重试');
   } catch (e) {
     // Do not persist provider responses/URLs: they may contain credentials. Details remain in provider logs.
-    // 结束原因（length、MAX_TOKENS、SAFETY……）不含凭据，带上它才看得出空回复是上限用完了还是被拦了
-    const reason = e instanceof AiError
-      ? [e.code, e.status && `HTTP ${e.status}`, e.context.finishReason && `结束原因 ${e.context.finishReason}`].filter(Boolean).join(' / ')
-      : e instanceof Error ? e.name : 'Error';
+    const reason = [failureReason(e), dropped && '聊天记录一条都没放进去（角色卡、世界书、记忆把主动消息预设的上下文预算占满了）'].filter(Boolean).join(' / ');
     await env.DB.prepare('UPDATE touchpoints SET lease = NULL, lease_until = 0, retry_at = ?, last_error = ? WHERE id = ? AND lease = ?')
       .bind(now + Math.min(30, 5 * 2 ** Math.min(point.attempts, 3)) * 60_000, `生成失败（${reason}），将自动重试`, point.id, lease).run();
   } finally {

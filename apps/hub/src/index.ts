@@ -435,13 +435,16 @@ async function api(request: Request, env: Env): Promise<Response> {
     assert(Number.isSafeInteger(since) && since >= 0, 'since 无效');
     const [messages, points] = await Promise.all([
       env.DB.prepare('SELECT seq, character_id, data FROM messages WHERE seq > ? ORDER BY seq LIMIT 201').bind(since).all<{ seq: number; character_id: string; data: string }>(),
-      env.DB.prepare('SELECT data, status, last_error, push_error FROM touchpoints WHERE due_at >= ?').bind(Date.now() - 3 * 86_400_000).all<{ data: string; status: string; last_error: string | null; push_error: string | null }>(),
+      env.DB.prepare('SELECT data, status, last_error, push_error, attempts, retry_at FROM touchpoints WHERE due_at >= ?').bind(Date.now() - 3 * 86_400_000)
+        .all<{ data: string; status: string; last_error: string | null; push_error: string | null; attempts: number; retry_at: number }>(),
     ]);
     const page = messages.results.slice(0, 200);
     return json({
       messages: page.map((m) => ({ seq: m.seq, characterId: m.character_id, message: JSON.parse(m.data) })),
       next: page.at(-1)?.seq ?? since, more: messages.results.length > 200,
-      touchpoints: points.results.map((t) => ({ ...JSON.parse(t.data) as Touchpoint, status: t.status, lastError: t.last_error, pushError: t.push_error })),
+      // 生成失败时试了几次、下次几点再试（界面上写清楚，不只是"待云端检测"）
+      touchpoints: points.results.map((t) => ({ ...JSON.parse(t.data) as Touchpoint, status: t.status, lastError: t.last_error, pushError: t.push_error,
+        attempts: t.attempts, retryAt: t.retry_at })),
     });
   }
   if (path === '/v1/push/subscribe' && request.method === 'POST') {

@@ -71,6 +71,10 @@ export interface ProactiveCredentials {
 export interface HubTouchpoint extends Touchpoint {
   lastError?: string;
   pushError?: string;
+  /** 云端领取过几次（生成失败会再试）；旧版 Worker 没有 */
+  attempts?: number;
+  /** 生成失败后下次再试的时间（毫秒时间戳；0 = 下一轮检测就试）；旧版 Worker 没有 */
+  retryAt?: number;
 }
 
 export interface HubInbox {
