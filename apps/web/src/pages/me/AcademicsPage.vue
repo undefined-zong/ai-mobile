@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { bioRows, courseLead, itemLead, leadLabel, nextItem, targetDate, todayPick, type AcademicItem, type Course } from '@app/shared';
-import { showToast } from 'vant';
-import { computed, onMounted, ref } from 'vue';
+import { showConfirmDialog, showToast } from 'vant';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
 import RichText from '@/components/common/RichText.vue';
@@ -19,6 +19,7 @@ import { usePersonaStore } from '@/stores/personas';
  * - 作品集：证出来的东西一篇一篇摆着，点开看誊干净的证明全文（公式用 KaTeX 显示），没誊的点开就誊；
  * - 传记：同一批东西按将来那本传记的样子排，你的名字是书名，数学家之路上的这一站是这一章；
  *   按月分节，两条之间没写的日子是空白页。
+ * 里面全是你自己填的：目标和路、课程、每一项作业考试都在这一页加、改、删。
  */
 const router = useRouter();
 const store = useAcademicsStore();
@@ -53,6 +54,90 @@ function lead(course: Course) {
   return leadLabel(courseLead(course, store.today));
 }
 
+/** 确认框：点了"删掉"才往下走 */
+async function confirmed(title: string, message: string) {
+  try {
+    await showConfirmDialog({ title, message, confirmButtonText: '删掉', confirmButtonColor: 'var(--bad)' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// —— 大目标和数学家之路 ——
+const goalOpen = ref(false);
+const goalForm = reactive({ goal: '', steps: [] as string[], now: 0 });
+function openGoal() {
+  goalForm.goal = data.value?.goal ?? '';
+  goalForm.steps = data.value?.road.length ? data.value.road.map((s) => s.title) : [''];
+  goalForm.now = Math.max(0, nowStep.value);
+  goalOpen.value = true;
+}
+function addStep() {
+  goalForm.steps.push('');
+}
+function removeStep(i: number) {
+  goalForm.steps.splice(i, 1);
+  if (!goalForm.steps.length) goalForm.steps.push('');
+  if (goalForm.now > i || goalForm.now >= goalForm.steps.length) goalForm.now = Math.max(0, goalForm.now - 1);
+}
+function saveGoal() {
+  store.setGoal(goalForm.goal);
+  store.setRoad(goalForm.steps, goalForm.now);
+  goalOpen.value = false;
+  showToast('存好了');
+}
+
+// —— 课程 ——
+const courseForm = reactive({ open: false, id: null as string | null, name: '', incomplete: false });
+function openCourse(c?: Course) {
+  Object.assign(courseForm, { open: true, id: c?.id ?? null, name: c?.name ?? '', incomplete: !!c?.incomplete });
+}
+function saveCourseForm() {
+  const id = store.saveCourse(courseForm.id, { name: courseForm.name, incomplete: courseForm.incomplete });
+  if (!id) return void showToast('写上课名');
+  courseForm.open = false;
+  open.value = id;
+}
+async function deleteCourse() {
+  const c = data.value?.courses.find((x) => x.id === courseForm.id);
+  if (!c) return;
+  if (!(await confirmed(`删掉「${c.name}」？`, c.items.length ? `这门课的 ${c.items.length} 项作业和考试一起删掉。` : '这门课从学业里拿掉。'))) return;
+  store.removeCourse(c.id);
+  courseForm.open = false;
+}
+
+// —— 作业、考试、project ——
+const itemForm = reactive({ open: false, courseId: '', id: null as string | null, title: '', scope: '', first: '', ref: '', due: '', days: 1, progress: 0 });
+const itemCourse = computed(() => data.value?.courses.find((c) => c.id === itemForm.courseId));
+function openItem(courseId: string, it?: AcademicItem) {
+  Object.assign(itemForm, {
+    open: true,
+    courseId,
+    id: it?.id ?? null,
+    title: it?.title ?? '',
+    scope: it?.scope ?? '',
+    first: it?.first ?? '',
+    ref: it?.ref ?? '',
+    due: it?.due ?? '',
+    days: it?.days ?? 1,
+    progress: Math.round((it?.progress ?? 0) * 100),
+  });
+}
+function saveItemForm() {
+  if (!itemForm.title.trim()) return void showToast('写上这一项叫什么');
+  if (!itemForm.due) return void showToast('填上截止日期');
+  const { title, scope, first, ref: where, due, days, progress } = itemForm;
+  store.saveItem(itemForm.courseId, itemForm.id, { title, scope, first, ref: where, due, days, progress: progress / 100 });
+  itemForm.open = false;
+}
+async function deleteItem() {
+  if (!itemForm.id) return;
+  if (!(await confirmed(`删掉「${itemForm.title}」？`, '这一项从这门课里拿掉。'))) return;
+  store.removeItem(itemForm.courseId, itemForm.id);
+  itemForm.open = false;
+}
+
 function md(date: string) {
   const [, m, d] = date.split('-');
   return `${Number(m)} 月 ${Number(d)} 日`;
@@ -80,6 +165,7 @@ const editing = ref(false);
 const draft = ref('');
 function openWork(id: string) {
   openId.value = id;
+  meta.editing = false;
   const w = works.value.find((x) => x.p.id === id);
   draft.value = w?.p.body ?? '';
   editing.value = !w?.p.body;
@@ -89,6 +175,24 @@ function saveBody() {
   store.saveProofBody(opened.value.p.id, draft.value);
   editing.value = !opened.value.p.body;
   if (opened.value.p.body) showToast('誊进作品集了');
+}
+/** 改这一篇的名字和出处 */
+const meta = reactive({ editing: false, title: '', from: '' });
+function editMeta() {
+  if (!opened.value) return;
+  Object.assign(meta, { editing: true, title: opened.value.p.title, from: opened.value.p.from ?? '' });
+}
+function saveMeta() {
+  if (!opened.value || !meta.title.trim()) return;
+  store.saveProofMeta(opened.value.p.id, meta.title, meta.from);
+  meta.editing = false;
+}
+async function deleteWork() {
+  const w = opened.value;
+  if (!w) return;
+  if (!(await confirmed(`删掉「${w.p.title}」？`, '作品集和传记里的这一条一起拿掉。'))) return;
+  openId.value = null;
+  store.removeProof(w.p.id);
 }
 
 const proof = ref('');
@@ -106,9 +210,13 @@ function saveProof() {
     <div v-if="data" class="page-scroll pb-8">
       <!-- 大目标和数学家之路 -->
       <section class="mx-4 mt-3 goal">
-        <div class="text-[12px] text-ink-3 tracking-wide">我的目标</div>
-        <div class="goal-text">{{ data.goal }}</div>
-        <ol class="road" aria-label="数学家之路">
+        <div class="flex items-center gap-2">
+          <div class="flex-1 text-[12px] text-ink-3 tracking-wide">我的目标</div>
+          <button class="icon-btn" aria-label="改目标和数学家之路" data-testid="edit-goal" @click="openGoal"><span class="i-lucide-pencil" /></button>
+        </div>
+        <div v-if="data.goal" class="goal-text">{{ data.goal }}</div>
+        <button v-else class="goal-empty" data-testid="write-goal" @click="openGoal">写下你的大目标，和一路上的几站</button>
+        <ol v-if="data.road.length" class="road" aria-label="数学家之路">
           <li v-for="(s, i) in data.road" :key="s.title" :class="['stop', s.state, { passed: i < nowStep }]">
             <span class="dot" />
             <span class="name">{{ s.title }}</span>
@@ -138,8 +246,14 @@ function saveProof() {
       </section>
 
       <!-- 课程 -->
-      <div class="group-title">课程</div>
+      <div class="group-title flex items-center">
+        <span class="flex-1">课程</span>
+        <button class="add-btn" data-testid="add-course" @click="openCourse()"><span class="i-lucide-plus" />加一门课</button>
+      </div>
       <section class="mx-4 card-box py-1">
+        <button v-if="!data.courses.length" class="empty" @click="openCourse()">
+          把这学期的课加进来，每门课的作业、考试、project 和截止日期写进去，App 算你领先几天、今天书桌上摆哪一份。
+        </button>
         <div v-for="c in data.courses" :key="c.id" class="course">
           <button class="course-head" :aria-expanded="open === c.id" @click="toggle(c.id)">
             <div class="flex-1 min-w-0 text-left">
@@ -147,9 +261,9 @@ function saveProof() {
                 <span class="text-[14.5px] font-600 truncate">{{ c.name }}</span>
                 <span v-if="c.incomplete" class="tag">Incomplete</span>
               </div>
-              <div class="text-[12px] text-ink-3 truncate mt-0.5">下一项：{{ nextItem(c)?.title ?? '都做完了' }}</div>
+              <div class="text-[12px] text-ink-3 truncate mt-0.5">{{ c.items.length ? `下一项：${nextItem(c)?.title ?? '都做完了'}` : '还没加作业和考试' }}</div>
             </div>
-            <span :class="['lead', lead(c).tone]">{{ lead(c).text }}</span>
+            <span v-if="c.items.length" :class="['lead', lead(c).tone]">{{ lead(c).text }}</span>
             <span :class="['i-lucide-chevron-down chev', { up: open === c.id }]" />
           </button>
           <div v-if="open === c.id" class="items">
@@ -167,6 +281,11 @@ function saveProof() {
                   <span>截止 {{ md(it.due) }}</span>
                 </div>
               </div>
+              <button class="icon-btn" :aria-label="`改「${it.title}」`" @click="openItem(c.id, it)"><span class="i-lucide-pencil" /></button>
+            </div>
+            <div class="flex gap-2 mt-2">
+              <van-button size="small" round type="primary" plain data-testid="add-item" @click="openItem(c.id)">加作业 / 考试</van-button>
+              <van-button size="small" round @click="openCourse(c)">改这门课</van-button>
             </div>
           </div>
         </div>
@@ -174,7 +293,8 @@ function saveProof() {
 
       <!-- 作品集：证出来的东西一篇一篇摆着 -->
       <div class="group-title">作品集 · {{ works.length }} 篇</div>
-      <section class="mx-4 works" data-testid="works">
+      <p v-if="!works.length" class="mx-5 text-[12.5px] text-ink-3 leading-relaxed">证出来的东西写进下面传记的"今天这一页"，就摆在这里，点开能誊全文。</p>
+      <section v-else class="mx-4 works" data-testid="works">
         <button v-for="w in works" :key="w.p.id" class="work" @click="openWork(w.p.id)">
           <div class="work-no">No. {{ w.no }}</div>
           <div class="work-title">{{ w.p.title }}</div>
@@ -216,8 +336,24 @@ function saveProof() {
     <van-popup :show="!!opened" position="bottom" round :style="{ height: '86%' }" @update:show="(v: boolean) => !v && (openId = null)">
       <div v-if="opened" class="sheet" data-testid="work-sheet">
         <div class="text-[12px] text-ink-3">No. {{ opened.no }} · {{ md(opened.p.date) }}</div>
-        <div class="sheet-title">{{ opened.p.title }}</div>
-        <div v-if="opened.p.from" class="text-[12px] text-ink-3 mt-1">{{ opened.p.from }}</div>
+        <template v-if="meta.editing">
+          <label class="field-label" for="ac-proof-title">名字</label>
+          <input id="ac-proof-title" v-model="meta.title" class="input" maxlength="80" />
+          <label class="field-label" for="ac-proof-from">出处（哪门课、哪次作业第几题）</label>
+          <input id="ac-proof-from" v-model="meta.from" class="input" maxlength="120" />
+          <div class="flex gap-2 mt-3">
+            <van-button round block @click="meta.editing = false">算了</van-button>
+            <van-button type="primary" round block :disabled="!meta.title.trim()" @click="saveMeta">存好</van-button>
+          </div>
+        </template>
+        <template v-else>
+          <div class="sheet-title">{{ opened.p.title }}</div>
+          <div v-if="opened.p.from" class="text-[12px] text-ink-3 mt-1">{{ opened.p.from }}</div>
+          <div class="flex gap-4 mt-2 text-[12.5px]">
+            <button class="link" @click="editMeta">改名字和出处</button>
+            <button class="link bad" data-testid="delete-work" @click="deleteWork">删掉这篇</button>
+          </div>
+        </template>
         <template v-if="editing">
           <textarea v-model="draft" class="area" rows="12" placeholder="把证明誊干净：$…$ 是行内公式，$$…$$ 单独一行" aria-label="证明全文" />
           <div class="flex gap-2 mt-3">
@@ -231,10 +367,171 @@ function saveProof() {
         </template>
       </div>
     </van-popup>
+
+    <!-- 大目标和数学家之路 -->
+    <van-popup v-model:show="goalOpen" position="bottom" round teleport="body" :style="{ maxHeight: '86%' }">
+      <form class="sheet" data-testid="goal-sheet" @submit.prevent="saveGoal">
+        <div class="sheet-title">我的目标</div>
+        <label class="field-label" for="ac-goal">大目标</label>
+        <textarea id="ac-goal" v-model="goalForm.goal" class="textarea !min-h-[64px]" rows="2" maxlength="120" />
+        <div class="field-label">数学家之路 · 一路上的几站，点圆点标出你现在在哪一站</div>
+        <div v-for="(_, i) in goalForm.steps" :key="i" class="step-row">
+          <button type="button" :class="['step-dot', { on: goalForm.now === i, passed: i < goalForm.now }]" :aria-label="`现在在第 ${i + 1} 站`" :aria-pressed="goalForm.now === i" @click="goalForm.now = i" />
+          <input v-model="goalForm.steps[i]" class="input flex-1" maxlength="40" :aria-label="`第 ${i + 1} 站`" />
+          <button type="button" class="icon-btn" :aria-label="`去掉第 ${i + 1} 站`" @click="removeStep(i)"><span class="i-lucide-x" /></button>
+        </div>
+        <van-button size="small" round plain type="primary" native-type="button" class="mt-2" @click="addStep">加一站</van-button>
+        <van-button type="primary" round block native-type="submit" class="mt-4">存好</van-button>
+      </form>
+    </van-popup>
+
+    <!-- 一门课 -->
+    <van-popup v-model:show="courseForm.open" position="bottom" round teleport="body">
+      <form class="sheet" data-testid="course-sheet" @submit.prevent="saveCourseForm">
+        <div class="sheet-title">{{ courseForm.id ? '改这门课' : '加一门课' }}</div>
+        <label class="field-label" for="ac-course">课名</label>
+        <input id="ac-course" v-model="courseForm.name" class="input" maxlength="60" />
+        <label class="switch-row">
+          <span class="flex-1">这门课是 Incomplete（补完的期限写在它的项目上）</span>
+          <van-switch v-model="courseForm.incomplete" size="20px" />
+        </label>
+        <div class="flex gap-2 mt-4">
+          <van-button v-if="courseForm.id" round block type="danger" plain native-type="button" @click="deleteCourse">删掉这门课</van-button>
+          <van-button type="primary" round block native-type="submit" :disabled="!courseForm.name.trim()">存好</van-button>
+        </div>
+      </form>
+    </van-popup>
+
+    <!-- 一项作业、考试、project -->
+    <van-popup v-model:show="itemForm.open" position="bottom" round teleport="body" :style="{ maxHeight: '90%' }">
+      <form class="sheet" data-testid="item-sheet" @submit.prevent="saveItemForm">
+        <div class="text-[12px] text-ink-3">{{ itemCourse?.name }}</div>
+        <div class="sheet-title">{{ itemForm.id ? '改这一项' : '加作业 / 考试' }}</div>
+        <label class="field-label" for="ac-item-title">叫什么</label>
+        <input id="ac-item-title" v-model="itemForm.title" class="input" maxlength="80" />
+        <label class="field-label" for="ac-item-scope">全部内容（原样写，第几题到第几题、第几章到第几章）</label>
+        <input id="ac-item-scope" v-model="itemForm.scope" class="input" maxlength="400" />
+        <label class="field-label" for="ac-item-first">开头那一题或那一节（摆在书桌上）</label>
+        <textarea id="ac-item-first" v-model="itemForm.first" class="textarea !min-h-[64px]" rows="2" maxlength="400" />
+        <label class="field-label" for="ac-item-ref">讲义 / 教材里的位置</label>
+        <input id="ac-item-ref" v-model="itemForm.ref" class="input" maxlength="400" />
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="field-label" for="ac-item-due">真截止</label>
+            <input id="ac-item-due" v-model="itemForm.due" type="date" class="input" />
+          </div>
+          <div>
+            <label class="field-label" for="ac-item-days">按计划要几天功夫</label>
+            <input id="ac-item-days" v-model.number="itemForm.days" type="number" min="0" max="365" inputmode="numeric" class="input" />
+          </div>
+        </div>
+        <label class="field-label" for="ac-item-progress">做了多少 · {{ itemForm.progress }}%</label>
+        <input id="ac-item-progress" v-model.number="itemForm.progress" type="range" min="0" max="100" step="5" class="w-full range" />
+        <div class="flex gap-2 mt-4">
+          <van-button v-if="itemForm.id" round block type="danger" plain native-type="button" @click="deleteItem">删掉</van-button>
+          <van-button type="primary" round block native-type="submit" :disabled="!itemForm.title.trim() || !itemForm.due">存好</van-button>
+        </div>
+      </form>
+    </van-popup>
   </div>
 </template>
 
 <style scoped>
+.icon-btn {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: none;
+  border: 0;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  background: none;
+  border: 0;
+  color: var(--accent-ink);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.goal-empty {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 0 2px;
+  background: none;
+  border: 0;
+  text-align: left;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+.empty {
+  display: block;
+  width: 100%;
+  padding: 12px 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.link {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--accent-ink);
+  cursor: pointer;
+}
+.link.bad {
+  color: var(--bad);
+}
+.step-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.step-row + .step-row {
+  margin-top: 8px;
+}
+.step-dot {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--panel-2);
+  border: 2px solid var(--border);
+  cursor: pointer;
+}
+.step-dot.passed {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.step-dot.on {
+  background: var(--accent);
+  border-color: var(--accent-ink);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.switch-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.range {
+  accent-color: var(--accent);
+}
 .card-box {
   padding: 14px;
   border-radius: 18px;
