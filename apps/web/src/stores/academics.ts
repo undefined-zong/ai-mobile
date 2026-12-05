@@ -195,6 +195,9 @@ export const useAcademicsStore = defineStore('academics', () => {
     // 记过的一笔一笔不在表单里，照旧留着
     c.items[i] = { id: old.id, ...link, ...f, ...(done ? { done } : {}), ...(old.notes?.length ? { notes: old.notes } : {}) };
     if (done && !old.done) madeIt(`做完了 ${c.name} · ${f.title}`);
+    // 学业上动过的（第 5 条"起床几个小时还一样都没动"看它）：做完、进度往前推
+    if (done && !old.done) logDay(`做完了 ${c.name} · ${f.title}`);
+    else if (f.progress > old.progress) logDay(`${c.name} · ${f.title} 进度 ${Math.round(old.progress * 100)}% → ${Math.round(f.progress * 100)}%`);
     return true;
   }
 
@@ -212,6 +215,7 @@ export const useAcademicsStore = defineStore('academics', () => {
     it.done = !it.done;
     if (it.done) it.progress = 1;
     if (it.done) madeIt(`做完了 ${course(courseId)?.name ?? ''} · ${it.title}`);
+    if (it.done) logDay(`做完了 ${course(courseId)?.name ?? ''} · ${it.title}`);
   }
 
   /** 你做出来了：她马上来看（第 4 条，services/studyProof.ts）；用到时才载入，免得和主动消息的 store 互相引用 */
@@ -320,7 +324,7 @@ export const useAcademicsStore = defineStore('academics', () => {
   /** 那天做过的一件（录了新作业、挑了最想啃的题）：传记里那天不是空白 */
   function logDay(did: string) {
     if (!state.data) return;
-    state.data.days = [...(state.data.days ?? []), { date: today.value, did: did.slice(0, 120) }].slice(-500);
+    state.data.days = [...(state.data.days ?? []), { date: today.value, did: did.slice(0, 120), at: Date.now() }].slice(-500);
   }
   /** 读了下一份作业，挑了最想啃的那题：摆成书桌上开头那一题 */
   function pickProblem(courseId: string, itemId: string, problem: string): boolean {

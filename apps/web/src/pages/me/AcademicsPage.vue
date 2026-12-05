@@ -476,11 +476,11 @@ const canvasTest = ref<{ ok: boolean; text: string; fix?: string } | null>(null)
 const canvasTesting = ref(false);
 const hubCanvasState = computed(() => (hub.connected ? (hub.status && !hub.supportsCanvas ? '版本太旧' : '已连接') : '未连接'));
 /** 她怎么看出你开始摆烂：词用空格或逗号隔开，变短按百分之几填 */
-const watchForm = ref<{ words: string; awayHours: number }>({ words: '', awayHours: 24 });
+const watchForm = ref<{ stillHours: number; awayHours: number }>({ stillHours: 3, awayHours: 24 });
 function openAiSettings() {
   aiForm.value = { ...store.aiSettings };
   const w = store.watchSettings;
-  watchForm.value = { words: w.words.join(' '), awayHours: w.awayHours };
+  watchForm.value = { stillHours: w.stillHours, awayHours: w.awayHours };
   canvasForm.value = { ...store.canvasSettings, token: services.canvasToken };
   canvasTest.value = null;
   void hub.ensureStatus();
@@ -493,7 +493,7 @@ function saveCanvas() {
 function saveAiSettings() {
   if (aiForm.value) store.setAiSettings(aiForm.value);
   const w = watchForm.value;
-  store.setWatchSettings({ words: w.words.split(/[\s,，、]+/).filter(Boolean), awayHours: w.awayHours });
+  store.setWatchSettings({ stillHours: w.stillHours, awayHours: w.awayHours });
   saveCanvas();
   aiForm.value = null;
 }
@@ -1216,13 +1216,13 @@ function undoWrite() {
         </button>
         <div class="sheet-title mt-5">看出你开始摆烂</div>
         <div class="text-[11.5px] text-ink-3 leading-relaxed">
-          每天看这几样：哪门课在追、每一项的两样（到了该动手的时候、进度是 0，有一样就记）、欠着这些还打开了 B 站游戏（下面接了快捷指令的话）、你说了下面这些词、好久没来、昨晚过了睡觉时间一个钟头还没睡。看出来当天就来找你（主动消息"看出你开始摆烂了"）；{{ herP }}怎么说写在对话、通话、主动消息预设的"学业"那几块里。
+          每天看这几样：哪门课在追、每一项的两样（到了该动手的时候、进度是 0，有一样就记）、欠着这些还打开了 B 站游戏（下面接了快捷指令的话）、起床几个小时学业上还一样都没动（陪伴学习专注满 10 分钟、推进度、做完、记一笔、抄卡片、挑题、录作业、作品集，有一样就算动了）、好久没来、昨晚过了睡觉时间一个钟头还没睡。看出来当天就来找你（主动消息"看出你开始摆烂了"）。你嘴上在拖、在推、在敷衍（"等会儿""明天再说"、一提作业就换话题、说在学了却对不上今天动过的），{{ herP }}读你们的聊天自己认；{{ herP }}怎么说写在对话、通话、主动消息预设的"学业"那几块里。
         </div>
-        <label class="lbl">
-          你说了这些词就当回事（空格或逗号隔开）
-          <input v-model="watchForm.words" class="box" autocomplete="off" data-testid="watch-words" />
-        </label>
         <div class="flex gap-3">
+          <label class="lbl flex-1">
+            起床后几个小时还一样都没动就记
+            <input v-model.number="watchForm.stillHours" class="box" type="number" :min="STUDY_WATCH_LIMITS.stillHours.min" :max="STUDY_WATCH_LIMITS.stillHours.max" step="1" data-testid="watch-still" />
+          </label>
           <label class="lbl flex-1">
             多少小时没来算好久没来
             <input v-model.number="watchForm.awayHours" class="box" type="number" :min="STUDY_WATCH_LIMITS.awayHours.min" :max="STUDY_WATCH_LIMITS.awayHours.max" step="1" />

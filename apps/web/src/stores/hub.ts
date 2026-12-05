@@ -1,5 +1,5 @@
 import type { McpCallResult, McpOAuthDiscovery } from '@app/ai';
-import { AGENT_META, apiKeyId, DEFAULT_PROACTIVE_RULES, type AppEvent, type VoiceNote, packProactiveContext, studySnapshot, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout, type HubCommunityPosts, type HubHealthResults, type HubParallelNotes, type HubParallelPlans, type HubPlannerResults, type McpOAuthConfig, type McpOAuthToken, type McpServerConfig, type McpToolInfo, type PlannerRunResult, type HubInbox, type HubMemoryResults, type HubMoments, type HubStatus, type HubTouchpoint,
+import { AGENT_META, apiKeyId, DEFAULT_PROACTIVE_RULES, type AppEvent, type VoiceNote, packProactiveContext, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout, type HubCommunityPosts, type HubHealthResults, type HubParallelNotes, type HubParallelPlans, type HubPlannerResults, type McpOAuthConfig, type McpOAuthToken, type McpServerConfig, type McpToolInfo, type PlannerRunResult, type HubInbox, type HubMemoryResults, type HubMoments, type HubStatus, type HubTouchpoint,
   type Character, type HubDiaries, type HubLedgers, type HubRhythms, type Message, type NotificationPreview, type ProactiveContext, type ProactiveCredentials, type VideoHit, type VideoPage, type BiliFavFolder, type BiliVideoInfo } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
@@ -10,6 +10,7 @@ import { personaOf } from '@/services/prompt';
 import { economyFills, homeBlock, lifeFlags } from '@/services/homeBlock';
 import { useAcademicsStore } from './academics';
 import { recordNote } from '@/services/studyNotes';
+import { studySnapshotNow } from '@/services/studyMoves';
 import { settleSyncJobs } from '@/services/hubSync';
 import { communityCloudContext, receiveHubPosts } from '@/services/community';
 import { receiveHubMoments, socialCloudContext } from '@/services/social';
@@ -383,7 +384,7 @@ export const useHubStore = defineStore('hub', () => {
         // 今天的安排：你的事快开始时、她要去做下一件事时来找你（时间跟着每天的安排变）
         agenda: proactiveAgendaOf(character.id),
         // 学业：云端按它和聊天记录算她今天留意到的（拼"学业"那一块，排"看出你开始摆烂了"）
-        study: studySnapshot(useAcademicsStore().state.data),
+        study: studySnapshotNow(),
         preview: config.preview })];
     });
   }
