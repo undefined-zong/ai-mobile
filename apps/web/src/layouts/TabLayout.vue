@@ -32,6 +32,8 @@ const tabs = computed((): Tab[] => {
   const chats: Tab = { to: '/chats', label: '消息', icon: 'i-lucide-message-circle', badge: chat.totalUnread };
   // 社媒（朋友圈 + 社群）：有没看过的（她们新发的、新回你的，你加入的社群里的新帖）时显示条数
   const socialTab: Tab = { to: '/social', label: '社媒', icon: 'i-lucide-aperture', badge: social.unread + community.unread };
+  // 学业：一个页签，紧挨着消息
+  const study: Tab = { to: '/academics', label: '学业', icon: 'i-lucide-graduation-cap', badge: 0 };
   const tail: Tab[] = [
     { to: '/memories', label: '回忆', icon: 'i-lucide-book-heart', badge: 0, dot: true },
     { to: '/me', label: '我的', icon: 'i-lucide-user-round', badge: 0 },
@@ -41,9 +43,9 @@ const tabs = computed((): Tab[] => {
   // 聚焦：第一个页签是她（头像 + 名字），消息列表收在她页面的"换人"面板里，也算在这个页签下
   if (app.homeTheme === 'focus') {
     const her: Tab = { to: '/focus', label: focused.value?.name ?? '消息', icon: 'i-lucide-message-circle', badge: chat.totalUnread, avatar: focused.value, also: ['/chats'] };
-    return [her, socialTab, map, ...tail];
+    return [her, study, socialTab, map, ...tail];
   }
-  return [chats, socialTab, map, ...tail];
+  return [chats, study, socialTab, map, ...tail];
 });
 function isActive(t: Tab): boolean {
   return [t.to, ...(t.also ?? [])].some((p) => route.path === p || route.path.startsWith(`${p}/`));

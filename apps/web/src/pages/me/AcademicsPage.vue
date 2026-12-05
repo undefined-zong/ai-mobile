@@ -102,7 +102,7 @@ function saveProof() {
 
 <template>
   <div class="page" data-page="academics">
-    <PageHeader title="学业" :subtitle="data ? `今天 ${md(store.today)}` : ''" fallback="/me" />
+    <PageHeader title="学业" :subtitle="data ? `今天 ${md(store.today)}` : ''" :back="false" />
     <div v-if="data" class="page-scroll pb-8">
       <!-- 大目标和数学家之路 -->
       <section class="mx-4 mt-3 goal">

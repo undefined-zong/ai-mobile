@@ -66,6 +66,8 @@ export const routes: RouteRecordRaw[] = [
       { path: 'world', component: WorldPage, meta: { title: '地图' } },
       { path: 'focus', component: FocusPage, meta: { title: 'Ta' } },
       { path: 'chats', component: ChatsPage, meta: { title: '消息' } },
+      // 学业是一个页签，紧挨着消息
+      { path: 'academics', component: AcademicsPage, meta: { title: '学业' } },
       {
         path: 'social',
         component: SocialPage,
@@ -100,7 +102,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/me/personas/:id/health', component: PersonaHealthPage, meta: { title: '健康系统' } },
   { path: '/me/personas/:id/economy', component: PersonaMoneyPage, meta: { title: '经济系统' } },
   { path: '/me/health', component: HealthPlanPage, meta: { title: '健康计划' } },
-  { path: '/me/academics', component: AcademicsPage, meta: { title: '学业' } },
+  { path: '/me/academics', redirect: '/academics' },
   { path: '/me/workout-data', component: WorkoutDataPage, meta: { title: '手表数据' } },
   { path: '/me/personas/:id/planner', component: PersonaPlannerPage, meta: { title: '日程系统' } },
   { path: '/me/personas/:id/image', component: PersonaImagePage, meta: { title: '生图' } },
