@@ -1,5 +1,6 @@
 import { courseLead, itemLead, nextItem, type Academics } from './academics.ts';
-import { zonedDateKey, zonedInstant } from './timezone.ts';
+import type { AppEvent } from './appUse.ts';
+import { shiftDate, zonedDateKey, zonedInstant, zonedParts } from './timezone.ts';
 
 /**
  * 她看出你开始摆烂（设计文档 §9.19 第 5 条）：手机和云端用同一套算法。
@@ -116,15 +117,33 @@ function snippet(text: string, word: string): string {
   return `${start > 0 ? '…' : ''}${t.slice(start, start + 22)}…`;
 }
 
+/** 算信号时另外知道的：快捷指令报上来的打开 / 关掉 App（第 1 条），你几点睡、几点起（看昨晚熬没熬夜） */
+export interface StudyWatchExtra {
+  apps?: AppEvent[];
+  sleepTime?: string;
+  wakeTime?: string;
+}
+
+const hm = (t: string | undefined) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t ?? '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+const clock = (at: number, timeZone: string) => {
+  const p = zonedParts(at, timeZone);
+  return `${p.hour}:${String(p.minute).padStart(2, '0')}`;
+};
+
 /**
  * 她今天留意到的（没有就是空的）：
  * - 哪门课在追（学业页上的"正在追几天"）；
  * - 哪一项到了该动手的时候（领先 ≤ 0），一点还没动；
+ * - 欠着这些，今天还打开了 B 站、游戏这类 App（快捷指令报上来的）；
  * - 最近一天里你说了"无所谓"这类话（设置里的词）；
  * - 今天回她的话比平时短（平均长度不到平时的几成）；
- * - 好久没来找她（设置里的小时数）。
+ * - 好久没来找她（设置里的小时数）；
+ * - 昨晚过了睡觉时间一个钟头还没睡（还在跟她聊、还开着 App）。
  */
-export function studySignals(s: StudySnapshot, history: WatchMessage[], now: number, timeZone: string): StudySignal[] {
+export function studySignals(s: StudySnapshot, history: WatchMessage[], now: number, timeZone: string, extra: StudyWatchExtra = {}): StudySignal[] {
   const today = zonedDateKey(now, timeZone);
   const dayStart = zonedInstant(today, 0, timeZone);
   const out: StudySignal[] = [];
@@ -140,6 +159,9 @@ export function studySignals(s: StudySnapshot, history: WatchMessage[], now: num
       out.push({ key: `untouched:${c.name}:${i.title}`, text: `${c.name}的${i.title}到了该动手的时候，还一点没动`, at: dayStart });
     }
   }
+  const owing = out.length > 0;
+  const opened = owing ? (extra.apps ?? []).filter((e) => e.event === 'open' && e.at >= dayStart && e.at <= now).sort((a, b) => b.at - a.at)[0] : undefined;
+  if (opened) out.push({ key: 'watching', text: `欠着这些，${clock(opened.at, timeZone)} 打开了${opened.app}`, at: opened.at });
   const mine = history.filter((m) => m.role === 'user' && !m.deleted && m.text.trim()).sort((a, b) => a.createdAt - b.createdAt);
   const words = s.watch.words;
   const said = [...mine].reverse().find((m) => now - m.createdAt < 24 * HOUR && words.some((w) => m.text.includes(w)));
@@ -157,6 +179,18 @@ export function studySignals(s: StudySnapshot, history: WatchMessage[], now: num
   const last = mine.at(-1);
   if (last && now - last.createdAt >= s.watch.awayHours * HOUR) {
     out.push({ key: 'away', text: `${Math.floor((now - last.createdAt) / HOUR)} 个小时没来找你了`, at: last.createdAt + s.watch.awayHours * HOUR });
+  }
+  // 昨晚：睡觉时间（中午以后的算前一天晚上）过了一个钟头，到今天起床前，还在聊、还开着 App
+  const sleep = hm(extra.sleepTime);
+  const wake = hm(extra.wakeTime);
+  if (sleep !== null && wake !== null) {
+    const from = zonedInstant(sleep >= 12 * 60 ? shiftDate(today, -1) : today, sleep, timeZone) + HOUR;
+    const to = Math.min(now, zonedInstant(today, wake, timeZone));
+    const late = [
+      ...mine.filter((m) => m.createdAt >= from && m.createdAt < to).map((m) => ({ at: m.createdAt, what: '还在跟你聊' })),
+      ...(extra.apps ?? []).filter((e) => e.event === 'open' && e.at >= from && e.at < to).map((e) => ({ at: e.at, what: `还开着${e.app}` })),
+    ].sort((a, b) => b.at - a.at)[0];
+    if (late) out.push({ key: 'late', text: `昨晚 ${clock(late.at, timeZone)} ${late.what}`, at: dayStart });
   }
   return out;
 }
@@ -190,8 +224,9 @@ export function studyBlock(s: StudySnapshot, userName: string, now: number, time
 export const STUDY_FLAGS = {
   study: '学业：填了学业（大目标或课）',
   'study-slacking': '学业：她今天看出你开始摆烂了',
+  'watch-owing': '学业：一起看完散场时你还欠着作业',
 } as const;
-export type StudyFlag = keyof typeof STUDY_FLAGS;
+export type StudyFlag = Exclude<keyof typeof STUDY_FLAGS, 'watch-owing'>;
 
 /** 这一轮打开的学业触发条件 */
 export function studyFlags(s: StudySnapshot | null, signals: StudySignal[]): StudyFlag[] {

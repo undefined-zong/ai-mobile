@@ -72,7 +72,7 @@ function validateContext(c: ProactiveContext, id: string) {
   }
 }
 
-async function api(request: Request, env: Env): Promise<Response> {
+async function api(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
   if (path === '/health' && request.method === 'GET') return json({ ok: true });
@@ -83,7 +83,7 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (path === '/v1/auth/login' && request.method === 'POST') return login(request, env);
   // 手表的运动数据：快捷指令、Health Auto Export 推上来，用单独的上报令牌（ingest.ts）
   const ingestKind = INGEST_POST_PATHS[path];
-  if (ingestKind && request.method === 'POST') return ingestPost(request, env, ingestKind);
+  if (ingestKind && request.method === 'POST') return ingestPost(request, env, ingestKind, ctx);
   const token = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1];
   if (!token) throw new HttpError(401, '需要登录');
   const device = await env.DB.prepare('SELECT id FROM devices WHERE token_hash = ? AND expires_at > ?').bind(await digest(token), Date.now()).first<{ id: string }>();
@@ -883,13 +883,13 @@ async function plannerApi(request: Request, env: Env, url: URL): Promise<Respons
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const origin = request.headers.get('Origin');
     const allowed = env.APP_ORIGIN.split(',').map((s) => s.trim());
     if (origin && !allowed.includes(origin)) return json({ error: '来源不允许' }, 403);
     let response: Response;
     try {
-      response = request.method === 'OPTIONS' ? new Response(null, { status: 204 }) : await api(request, env);
+      response = request.method === 'OPTIONS' ? new Response(null, { status: 204 }) : await api(request, env, ctx);
     } catch (e) {
       response = e instanceof HttpError ? json({ error: e.message }, e.status)
         : e instanceof PushDeliveryError ? json({ error: e.message }, 502)

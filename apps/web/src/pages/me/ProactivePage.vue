@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { substituteMacros, TIMED_TRIGGERS, touchpointClock, type ProactiveTriggerId } from '@app/shared';
+import { EVENT_TRIGGERS, substituteMacros, TIMED_TRIGGERS, touchpointClock, type ProactiveTriggerId } from '@app/shared';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PersonTabs from '@/components/common/PersonTabs.vue';
@@ -88,7 +88,7 @@ function retryNote(t: PlannedTouchpoint, failed: string): string {
 const ruleRows = computed(() =>
   proactive.rules.map((r) => ({
     ...r,
-    timed: TIMED_TRIGGERS.includes(r.id),
+    timed: TIMED_TRIGGERS.includes(r.id) || EVENT_TRIGGERS.includes(r.id),
     on: !!c.value?.proactive.triggers.includes(r.id),
   })),
 );

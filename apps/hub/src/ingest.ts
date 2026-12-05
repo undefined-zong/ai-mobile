@@ -1,3 +1,4 @@
+import { appEventsOf, appPost } from './appUse.ts';
 import { parseHaeWorkouts, parseShortcutWorkouts, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout } from '@app/shared';
 import { digest } from './crypto.ts';
 import type { Env } from './env.ts';
@@ -11,6 +12,7 @@ import { getMeta, setMeta } from './scheduler.ts';
  *   这两个用单独的上报令牌（请求头 Authorization: Bearer <令牌>），不用设备的登录令牌：令牌要填进快捷指令、别的 App 里，
  *   只能往里推运动数据，读不了别的。令牌只存哈希，App 里重新建一个旧的就失效。
  * - 手机用登录令牌拉：GET /v1/ingest/workouts?since=<seq>；建 / 换令牌 POST /v1/ingest/token，停用 DELETE /v1/ingest/token。
+ * - 同一个令牌还能推你打开、关掉了哪个 App：POST /v1/ingest/app（appUse.ts，学业第 1 条），手机拉 GET /v1/ingest/apps。
  * 只存读好的数（时间、心率、消耗、距离、步数，按分钟的明细），不存路线；留 120 天。
  */
 
@@ -24,7 +26,7 @@ const PAGE = 100;
 /** Health Auto Export 开了按秒的明细、手动补传很多天时请求会很大 */
 const MAX_BODY = 8_000_000;
 
-export const INGEST_POST_PATHS: Record<string, 'workout' | 'hae'> = { '/v1/ingest/workout': 'workout', '/v1/ingest/hae': 'hae' };
+export const INGEST_POST_PATHS: Record<string, 'workout' | 'hae' | 'app'> = { '/v1/ingest/workout': 'workout', '/v1/ingest/hae': 'hae', '/v1/ingest/app': 'app' };
 
 const tokenOf = (env: Env) => getMeta<IngestToken | null>(env, 'ingestToken', null);
 
@@ -41,11 +43,12 @@ function missingTable(e: unknown): boolean {
 const MIGRATE_HINT = '云端数据库还没升级：按 docs/CLOUDFLARE.md 重新部署一次（会跑数据库迁移 0012_workout_ingest）';
 
 /** 快捷指令、Health Auto Export 推上来的 */
-export async function ingestPost(request: Request, env: Env, kind: 'workout' | 'hae'): Promise<Response> {
+export async function ingestPost(request: Request, env: Env, kind: 'workout' | 'hae' | 'app', ctx?: ExecutionContext): Promise<Response> {
   const token = await tokenOf(env);
   if (!token) throw new HttpError(403, '还没建上报令牌：在 App 的「我的 → 手表数据」里建一个');
   const given = request.headers.get('Authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? '';
   if (!given || !sameText(await digest(given), token.hash)) throw new HttpError(401, '上报令牌不对：在 App 的「我的 → 手表数据」里复制，请求头写 Authorization: Bearer <令牌>');
+  if (kind === 'app') return appPost(await readJson<unknown>(request, 10_000), env, ctx);
   const parsed = kind === 'hae' ? parseHaeWorkouts(await readJson<unknown>(request, MAX_BODY)) : parseShortcutWorkouts(await readJson<unknown>(request, MAX_BODY));
   if (!parsed.workouts.length && parsed.errors.length) throw new HttpError(400, parsed.errors.join('；'));
   const now = Date.now();
@@ -91,6 +94,7 @@ export async function ingestApi(request: Request, env: Env, url: URL): Promise<R
     await env.DB.prepare("DELETE FROM meta WHERE key = 'ingestToken'").run();
     return json({ ok: true });
   }
+  if (path === '/v1/ingest/apps' && request.method === 'GET') return json({ events: await appEventsOf(env) });
   if (path === '/v1/ingest/workouts' && request.method === 'GET') {
     const since = Number(url.searchParams.get('since') ?? 0);
     assert(Number.isSafeInteger(since) && since >= 0, 'since 无效');
@@ -116,7 +120,7 @@ export async function ingestApi(request: Request, env: Env, url: URL): Promise<R
 }
 
 /** /v1/status 里的几项：有没有这个功能、建没建令牌、上一次收到是什么时候 */
-export async function ingestStatus(env: Env): Promise<{ ingest: true; ingestConfigured: boolean; lastIngestAt: number | null }> {
+export async function ingestStatus(env: Env): Promise<{ ingest: true; appUse: true; ingestConfigured: boolean; lastIngestAt: number | null }> {
   const [token, lastIngestAt] = await Promise.all([tokenOf(env), getMeta<number | null>(env, 'lastIngestAt', null)]);
-  return { ingest: true, ingestConfigured: !!token, lastIngestAt };
+  return { ingest: true, appUse: true, ingestConfigured: !!token, lastIngestAt };
 }

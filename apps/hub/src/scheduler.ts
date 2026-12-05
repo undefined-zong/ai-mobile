@@ -1,9 +1,9 @@
-import { estimateTokens, herEntries, inWindow, myDayEntries, parallelAgenda, planTouchpoints, rhythmDate, shiftDate, studySignals, zonedDateKey, zonedParts,
-  type Message, type PlannerRunResult, type ProactiveAgenda, type ProactiveContext, type ProactiveCredentials, type Touchpoint } from '@app/shared';
+import { estimateTokens, herEntries, inWindow, myDayEntries, owedSignals, parallelAgenda, planTouchpoints, rhythmDate, shiftDate, zonedDateKey, zonedParts,
+  type AppEvent, type Message, type PlannerRunResult, type ProactiveAgenda, type ProactiveContext, type ProactiveCredentials, type Touchpoint } from '@app/shared';
 import { AiError } from '@app/ai';
 import { unseal } from './crypto.ts';
 import type { Env } from './env.ts';
-import { generateMessage, historyDropped, proactiveAssembly, proactivePrompt } from './generate.ts';
+import { generateMessage, historyDropped, proactiveAssembly, proactivePrompt, studyOf } from './generate.ts';
 import { deliverPending, notificationFor } from './push.ts';
 import { todayOf } from './social.ts';
 
@@ -61,14 +61,15 @@ async function agendaOf(env: Env, context: ProactiveContext, now: number): Promi
   return mine.length || herList.length ? parallelAgenda(date, mine, herList, personaId) : null;
 }
 
-export async function planContext(env: Env, row: ContextRow, now: number) {
+export async function planContext(env: Env, row: ContextRow, now: number, apps: AppEvent[] = []) {
   const context = JSON.parse(row.data) as ProactiveContext;
   if (!context.character.proactive.enabled) return;
   const today = zonedDateKey(now, context.environment.timezone);
   // 云端读不到她的节律、日程计划时（旧版 Worker 的表还没有）也照常排别的
   const agenda = await agendaOf(env, context, now).catch(() => context.agenda ?? null);
   // 她今天在学业上留意到的（按手机上传的学业和聊天记录现算）：只排今天的"看出你开始摆烂了"
-  const study = context.study ? studySignals(context.study, context.history, now, context.environment.timezone) : [];
+  context.apps = apps;
+  const study = studyOf(context, now);
   const points = [-1, 0, 1].flatMap((offset) => planTouchpoints({
     character: context.character, rules: context.rules, env: context.environment,
     day: new Date(now), date: shiftDate(today, offset),
@@ -105,11 +106,14 @@ export function gate(context: ProactiveContext, t: Touchpoint, now: number): str
     if (a && a.date === t.date && !list?.some((x) => x.key === t.ref)) return '那件事做完了、拿掉了或者改了时间';
   }
   // 看出你开始摆烂了：到点再看一遍，已经看不出来了（作业动了、追上了、又来聊了）就不发
-  if (t.ruleId === 'study-slack' && !(context.study && studySignals(context.study, context.history, now, context.environment.timezone).length)) return '学业上已经看不出摆烂的苗头';
+  if (t.ruleId === 'study-slack' && !studyOf(context, now).length) return '学业上已经看不出摆烂的苗头';
+  // 欠着作业去玩、玩完了：到发的时候已经不欠了（作业动了、追上了）就不发
+  if ((t.ruleId === 'app-open' || t.ruleId === 'app-close') && !owedSignals(studyOf(context, now)).length) return '已经不欠作业了';
   const time = zonedParts(now, context.environment.timezone);
   if (t.ruleId !== 'wake-call' && inWindow(time.hour * 60 + time.minute, p.quietHours.start, p.quietHours.end)) return '勿扰时段';
   const lastUser = context.history.filter((m) => m.role === 'user' && !m.deleted).reduce((n, m) => Math.max(n, m.createdAt), 0);
-  if (lastUser && now - lastUser < 20 * 60_000) return '你 20 分钟内刚聊过';
+  // 欠着作业去玩：刚聊完就去刷 B 站也要来
+  if (lastUser && now - lastUser < 20 * 60_000 && t.ruleId !== 'app-open') return '你 20 分钟内刚聊过';
   if (context.busyUntil > now) return '正在学习或哄睡';
   // After two unanswered messages, check at most once every six hours (not forever).
   const unanswered = context.history.filter((m) => m.proactive && m.createdAt > lastUser && !m.deleted);
@@ -170,6 +174,7 @@ async function fire(env: Env, point: PointRow, credentials: ProactiveCredentials
     // Client edits/read states win for the same message; cloud messages missing from the client remain.
     for (const m of context.history) history.set(m.id, m);
     context.history = [...history.values()].sort((a, b) => a.createdAt - b.createdAt);
+    context.apps = await getMeta<AppEvent[]>(env, 'appEvents', []);
     const reason = gate(context, t, now);
     if (reason) { await skip(reason); return; }
     const rule = context.rules.find((r) => r.id === t.ruleId)!;
@@ -192,6 +197,7 @@ async function fire(env: Env, point: PointRow, credentials: ProactiveCredentials
     const enabled = await getMeta(env, 'enabled', false);
     if (!enabled || !latest) { await skip('云端主动消息已停止'); return; }
     const current = JSON.parse(latest.data) as ProactiveContext;
+    current.apps = context.apps;
     const changed = latest.revision !== row.revision;
     if (changed) {
       if (current.environment.timezone !== context.environment.timezone) throw new Error('生成期间时区有更新，下次检测重新排期');
@@ -228,19 +234,33 @@ async function fire(env: Env, point: PointRow, credentials: ProactiveCredentials
   }
 }
 
+/** 马上发这几条（快捷指令报上来你去玩了）：和每轮检测一样领、写、推；没发出去的下一轮检测接着领 */
+export async function fireNow(env: Env, ids: string[], now: number, generate: Generator = generateMessage) {
+  const sealed = await env.DB.prepare("SELECT ciphertext, iv FROM secrets WHERE id = 'proactive'").first<{ ciphertext: string; iv: string }>();
+  if (!sealed) return;
+  const credentials = await unseal<ProactiveCredentials>(env.KEK, sealed);
+  for (const id of ids) {
+    const row = await env.DB.prepare('SELECT id, data, attempts FROM touchpoints WHERE id = ?').bind(id).first<PointRow>();
+    if (!row) continue;
+    await fire(env, row, credentials, now, generate);
+    await deliverPending(env, now, id);
+  }
+}
+
 export async function runScheduled(env: Env, now = Date.now(), generate: Generator = generateMessage) {
   await setMeta(env, 'lastCronAt', now);
   try {
     if (!await getMeta(env, 'enabled', false)) return;
-    const [rows, sealed] = await Promise.all([
+    const [rows, sealed, apps] = await Promise.all([
       env.DB.prepare('SELECT * FROM contexts').all<ContextRow>(),
       env.DB.prepare("SELECT ciphertext, iv FROM secrets WHERE id = 'proactive'").first<{ ciphertext: string; iv: string }>(),
+      getMeta<AppEvent[]>(env, 'appEvents', []),
     ]);
     if (!sealed) throw new Error('未设置云端主动消息 API');
     const credentials = await unseal<ProactiveCredentials>(env.KEK, sealed);
     // Recover reservations left by an evicted Worker; no global mutex or serial job queue.
     await releaseExpired(env, now);
-    const plans = await Promise.allSettled(rows.results.map((row) => planContext(env, row, now)));
+    const plans = await Promise.allSettled(rows.results.map((row) => planContext(env, row, now, apps)));
     const due = await env.DB.prepare("SELECT id, data, attempts FROM touchpoints WHERE status = 'planned' AND due_at <= ? AND retry_at <= ? AND lease_until <= ?").bind(now, now, now).all<PointRow>();
     const fired = await Promise.allSettled([
       deliverPending(env, now),

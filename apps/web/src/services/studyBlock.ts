@@ -1,6 +1,7 @@
-import { studyBlock, studyFlags, studySignals, studySnapshot, type AppBlockFill, type Message, type StudyFlag, type StudySignal, type StudySnapshot } from '@app/shared';
+import { owedSignals, studyBlock, studyFlags, studySignals, studySnapshot, todayPick, type AppBlockFill, type Message, type StudyFlag, type StudySignal, type StudySnapshot } from '@app/shared';
 import { useAcademicsStore } from '@/stores/academics';
 import { useEnvironmentStore } from '@/stores/environment';
+import { useHubStore } from '@/stores/hub';
 
 /**
  * "学业"那一块（程序填充块 study，设计文档 §9.19 第 5 条）：你的大目标、每门课领先或正在追几天、今天最该做的，
@@ -20,9 +21,22 @@ export interface StudyWatch {
 /** 现在的学业和她今天留意到的（history 是和她的聊天记录） */
 export function studyWatchOf(history: Msg[], now = Date.now()): StudyWatch {
   const snapshot = studySnapshot(useAcademicsStore().state.data);
-  const timeZone = useEnvironmentStore().settings.timezone;
-  const signals = snapshot ? studySignals(snapshot, history.map((m) => ({ role: m.role, text: m.text, createdAt: m.createdAt, deleted: m.deleted, proactive: m.proactive })), now, timeZone) : [];
+  const env = useEnvironmentStore().settings;
+  const extra = { apps: useHubStore().config.appEvents, sleepTime: env.sleepTime, wakeTime: env.wakeTime };
+  const signals = snapshot ? studySignals(snapshot, history.map((m) => ({ role: m.role, text: m.text, createdAt: m.createdAt, deleted: m.deleted, proactive: m.proactive })), now, env.timezone, extra) : [];
   return { snapshot, signals, flags: studyFlags(snapshot, signals) };
+}
+
+/** 欠着的（有课在追、该动手的还一点没动）；不欠是空的。欠着时她才拉你去书桌，不欠时你随便玩 */
+export function studyOwed(now = Date.now()): StudySignal[] {
+  return owedSignals(studyWatchOf([], now).signals);
+}
+
+/** 去书桌时"今天学什么"填的：领先最少的那门课的下一项（同学业页的"今天的书桌"）；没有课为 null */
+export function deskTask(): string | null {
+  const store = useAcademicsStore();
+  const p = store.state.data ? todayPick(store.state.data.courses, store.today) : null;
+  return p ? [p.course.name, p.item.title, p.item.scope].filter(Boolean).join(' · ') : null;
 }
 
 /** 这一块的内容；没填学业时为 null（不发送） */

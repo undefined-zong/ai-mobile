@@ -912,6 +912,18 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     file: 'proactive.json',
     added: ['studySlack', 'followupRules'],
   },
+  {
+    // 学业第 1 条：欠着作业去玩时第一下就来（app-open）、玩完了拉你去书桌（app-close），加上就开着
+    id: 'proactive:app-use',
+    file: 'proactive.json',
+    added: ['appOpen', 'appClose'],
+  },
+  {
+    // 一起观影：散场时还欠着作业，她评完拉你去书桌（"学业"那一块只在这时发）
+    id: 'watch:owing',
+    file: 'feature-watch.json',
+    added: ['study', 'watchOwing'],
+  },
 ];
 
 /** 更新自带内容和所有预设的程序块位置，返回改了的那些。 */

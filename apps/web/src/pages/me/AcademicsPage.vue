@@ -38,6 +38,7 @@ import { useAcademicsStore } from '@/stores/academics';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useHubStore } from '@/stores/hub';
+import { copyText } from '@/utils/errors';
 import { useLibraryStore } from '@/stores/library';
 import { useMemoryStore } from '@/stores/memory';
 import { useEnvironmentStore } from '@/stores/environment';
@@ -443,6 +444,18 @@ function describe(c: AcademicsChange): { head: string; lines: string[] } {
 const aiForm = ref<AcademicsAiSettings | null>(null);
 const services = useServicesStore();
 const hub = useHubStore();
+/** 快捷指令报你打开、关掉了哪个 App（学业第 1 条）：推到哪、上次收到的是什么 */
+const appUseReady = computed(() => hub.connected && hub.supportsAppUse);
+const appUseUrl = computed(() => `${hub.config.url}/v1/ingest/app`);
+const lastApp = computed(() => {
+  const e = hub.config.appEvents?.at(-1);
+  if (!e) return '';
+  const when = new Date(e.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${when} ${e.event === 'open' ? '打开了' : '关掉了'}${e.app}`;
+});
+async function copyOut(text: string, what: string) {
+  showToast((await copyText(text)) ? `${what}已复制` : '复制不了，长按选中手动复制');
+}
 /** Canvas 的地址、发几个字；访问令牌存在这台设备的 secrets 里 */
 const canvasForm = ref<AcademicsCanvasSettings & { token: string }>({ ...store.canvasSettings, token: '' });
 const canvasTest = ref<{ ok: boolean; text: string; fix?: string } | null>(null);
@@ -931,7 +944,7 @@ function undoWrite() {
         </button>
         <div class="sheet-title mt-5">看出你开始摆烂</div>
         <div class="text-[11.5px] text-ink-3 leading-relaxed">
-          每天看这几样：哪门课在追、哪一项到了该动手的时候还一点没动、你说了下面这些词、今天回话比平时短、好久没来。看出来当天就来找你（主动消息"看出你开始摆烂了"）；她怎么说写在对话、通话、主动消息预设的"学业"那几块里。
+          每天看这几样：哪门课在追、哪一项到了该动手的时候还一点没动、欠着这些还打开了 B 站游戏（下面接了快捷指令的话）、你说了下面这些词、今天回话比平时短、好久没来、昨晚过了睡觉时间一个钟头还没睡。看出来当天就来找你（主动消息"看出你开始摆烂了"）；她怎么说写在对话、通话、主动消息预设的"学业"那几块里。
         </div>
         <label class="lbl">
           你说了这些词就当回事（空格或逗号隔开）
@@ -947,6 +960,28 @@ function undoWrite() {
             <input v-model.number="watchForm.awayHours" class="box" type="number" :min="STUDY_WATCH_LIMITS.awayHours.min" :max="STUDY_WATCH_LIMITS.awayHours.max" step="1" />
           </label>
         </div>
+        <div class="sheet-title mt-5">打开 B 站、游戏时告诉她</div>
+        <div class="text-[11.5px] text-ink-3 leading-relaxed" data-testid="app-use-help">
+          欠着作业时，你第一次打开 B 站、游戏、小说这类 App，她马上来（"在看什么？带上我"）；关掉时拉你去书桌。什么都不欠时随便玩，她不提学习。iPhone 的快捷指令告诉云端你打开、关掉了哪个：
+          <ol class="pl-4 mt-1 list-decimal">
+            <li>快捷指令 → 自动化 → 新建 → App，选 B 站这些，勾"已打开"，选"立即运行"。</li>
+            <li>动作加"获取 URL 内容"：网址填下面的，方法 POST；头部加 Authorization，值是 Bearer、一个空格、上报令牌；请求体 JSON，加两项文本：app 填 App 的名字（例如 哔哩哔哩），event 填 open。</li>
+            <li>再建一个一样的，勾"已关闭"，event 填 close。几个 App 放在一个自动化里也行，app 那一项就写个总称。</li>
+          </ol>
+        </div>
+        <template v-if="appUseReady">
+          <div class="flex items-center gap-2 mt-1.5 text-[12px]">
+            <span class="flex-1 min-w-0 truncate num">{{ appUseUrl }}</span>
+            <button type="button" class="text-accent-ink shrink-0" @click="copyOut(appUseUrl, '网址')">复制网址</button>
+            <button v-if="hub.config.ingestToken" type="button" class="text-accent-ink shrink-0" @click="copyOut(hub.config.ingestToken, '上报令牌')">复制令牌</button>
+          </div>
+          <div class="text-[11.5px] text-ink-3 mt-1">
+            <template v-if="!hub.status?.ingestConfigured">还没有上报令牌：在 <RouterLink to="/me/workout-data" class="text-accent-ink">我的 → 手表数据</RouterLink> 建一个（和手表数据共用）。</template>
+            <template v-else-if="!hub.config.ingestToken">令牌建在别的设备上：去那台复制，或者在 <RouterLink to="/me/workout-data" class="text-accent-ink">手表数据</RouterLink> 换一个（旧的马上失效）。</template>
+            <template v-if="lastApp">上次收到：{{ lastApp }}</template>
+          </div>
+        </template>
+        <div v-else class="text-[11.5px] text-warn mt-1">要先连上云端（我的 → 云端），并部署最新的 Worker。</div>
         <div class="sheet-title mt-5">接 Canvas</div>
         <label class="lbl">
           学校 Canvas 的地址

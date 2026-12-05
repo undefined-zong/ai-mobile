@@ -160,6 +160,23 @@
       "origin": "app"
     },
     {
+      "identifier": "study",
+      "name": "学业（程序填你的课和她今天留意到的）",
+      "role": "system",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 2,
+        "order": 111
+      },
+      "origin": "app",
+      "triggers": [
+        "watch-owing"
+      ]
+    },
+    {
       "identifier": "userEconomy",
       "name": "用户的经济",
       "role": "system",
@@ -375,6 +392,22 @@
       },
       "triggers": [
         "watch-end"
+      ]
+    },
+    {
+      "identifier": "watchOwing",
+      "name": "散场了，还欠着作业",
+      "role": "system",
+      "content": "【散场了，{{user}}还欠着作业】上面\"学业\"那一块里是{{user}}欠着的。照常评完这一部，最后一句拉{{user}}去书桌，带上今天最该做的那一项，比如\"好看！好了 去写实分析\"。界面上有去书桌的按钮，不用写标签。{{user}}撒娇也照样拉。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "absolute",
+        "depth": 0,
+        "order": 91
+      },
+      "triggers": [
+        "watch-owing"
       ]
     },
     {
