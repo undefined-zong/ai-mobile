@@ -2,6 +2,7 @@ import type { ConnectionKind } from '@app/shared';
 import { isDeepSeekOfficial, type Endpoint } from '../core/endpoint.ts';
 import { AiError, errorText, isAbortError } from '../core/errors.ts';
 import { anthropicChat, deepseekChat, geminiChat, openaiChat, type ChatProvider } from './providers.ts';
+import { THINKING_RESERVE } from './reasoning.ts';
 import { vertexChat } from './vertex.ts';
 import type { ChatOptions, ChatRequest, ChatResult } from './types.ts';
 
@@ -25,6 +26,9 @@ function providerOf(ep: Endpoint): ChatProvider | undefined {
   return CHAT_PROVIDERS[ep.kind];
 }
 
+/** 结束原因是输出上限到了（OpenAI 的 length、Claude 的 max_tokens、Gemini 的 MAX_TOKENS） */
+const OUT_OF_TOKENS = /length|max_tokens/i;
+
 /** 流式失败后改普通请求也没用的错误：Key 不对、没余额、地址或模型不存在 */
 function hopeless(e: unknown): boolean {
   return e instanceof AiError && e.code === 'http' && (e.status === 401 || e.status === 402 || e.status === 403 || e.status === 404);
@@ -40,6 +44,7 @@ function rejected(e: unknown): boolean {
  * - 有 onDelta 时走流式；流式请求在收到任何正文之前就失败（例如服务端没有流式接口），同一个连接改普通请求再试一次，并报告 fallback；
  * - 只收到思考内容、还没有正文就失败时同样改普通请求；已经有正文了就直接报错（不重复生成）；
  * - 没能流式的（普通请求、服务端忽略流式参数）最后补一次 onDelta，界面拿到的总是全文；
+ * - 正文是空的、因为输出上限到了（思考把上限用完了，名字没认出会思考、没留够余量）：同一个连接把上限加上思考的余量，普通请求再要一次；
  * - 正文为空算失败（可以换备用 API）。
  * 换备用 API 不在这里，在功能路由（agents/router.ts）。
  */
@@ -91,9 +96,16 @@ export async function chatOnce(ep: Endpoint, req: ChatRequest, opts: ChatOptions
       result = await send(ep, current, { stream: false, onState: opts.onState, signal: opts.signal });
     }
   }
+  if (!result.text.trim() && OUT_OF_TOKENS.test(result.finishReason ?? '') && current.maxTokens !== undefined && !opts.signal?.aborted) {
+    current = { ...current, maxTokens: current.maxTokens + THINKING_RESERVE };
+    result = await send(ep, current, { stream: false, onState: opts.onState, signal: opts.signal });
+  }
   if (onDelta && (result.text !== shownText || result.thinking !== shownThinking)) onDelta(result.text, result.thinking);
-  if (!result.text.trim() && (!opts.allowEmpty || /length|max_tokens/i.test(result.finishReason ?? ''))) {
-    throw new AiError('empty', `${ep.name} 返回了空回复${result.finishReason ? `（结束原因：${result.finishReason}）` : ''}`, { retryable: true });
+  if (!result.text.trim() && (!opts.allowEmpty || OUT_OF_TOKENS.test(result.finishReason ?? ''))) {
+    throw new AiError('empty', `${ep.name} 返回了空回复${result.finishReason ? `（结束原因：${result.finishReason}）` : ''}`, {
+      retryable: true,
+      context: result.finishReason ? { finishReason: result.finishReason } : undefined,
+    });
   }
   return result;
 }

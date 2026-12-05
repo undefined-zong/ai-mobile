@@ -35,6 +35,8 @@ export interface ErrorContext {
   statusText?: string;
   /** 服务端返回的响应头（浏览器只让读到一部分） */
   headers?: Record<string, string>;
+  /** 回复的结束原因（length、MAX_TOKENS、SAFETY……）：回复是空的时候看它知道为什么 */
+  finishReason?: string;
 }
 
 export interface AiErrorOptions {
@@ -285,6 +287,7 @@ export function errorReport(e: unknown): string {
   if (c.model) lines.push(`模型：${c.model}`);
   if (c.url) lines.push(`请求：${c.method ?? 'GET'} ${c.url}`);
   if (e.status !== undefined) lines.push(`状态：${e.status}${c.statusText ? ` ${c.statusText}` : ''}`);
+  if (c.finishReason) lines.push(`结束原因：${c.finishReason}`);
   if (c.headers && Object.keys(c.headers).length) {
     lines.push('响应头：');
     for (const [k, v] of Object.entries(c.headers)) lines.push(`  ${k}: ${v}`);
