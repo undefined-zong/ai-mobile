@@ -53,7 +53,8 @@ export interface StudySnapshot {
   courses: {
     name: string;
     incomplete?: boolean;
-    items: { title: string; due: string; days: number; progress: number; done?: boolean; first?: string; scope?: string }[];
+    /** noted：记一笔记过的（最近几笔，"日期 内容"） */
+    items: { title: string; due: string; days: number; progress: number; done?: boolean; first?: string; scope?: string; noted?: string[] }[];
   }[];
   watch: StudyWatchSettings;
   /** 晚上锁手机：几点锁（排"快锁手机了"）、手机上现在设着的密码（早上她那条消息带给你；不进提示词） */
@@ -77,6 +78,7 @@ export function studySnapshot(a: Academics | null | undefined): StudySnapshot | 
         ...(i.done ? { done: true } : {}),
         ...(i.first ? { first: i.first } : {}),
         ...(i.scope ? { scope: i.scope } : {}),
+        ...(i.notes?.length ? { noted: i.notes.slice(-3).map((n) => `${n.date} ${n.text}`) } : {}),
       })),
     })),
     watch: studyWatchSettings(a.watch),
@@ -158,7 +160,8 @@ export function studySignals(s: StudySnapshot, history: WatchMessage[], now: num
       out.push({ key: `behind:${c.name}`, text: `${c.name}正在追 ${-lead} 天${next ? `（下一项：${next.title}，真截止 ${next.due}）` : ''}`, at: dayStart });
     }
     for (const i of course.items) {
-      if (i.done || i.progress > 0 || itemLead(i, today) > 0) continue;
+      // 记过一笔也算动过了
+      if (i.done || i.progress > 0 || i.noted?.length || itemLead(i, today) > 0) continue;
       out.push({ key: `untouched:${c.name}:${i.title}`, text: `${c.name}的${i.title}到了该动手的时候，还一点没动`, at: dayStart });
     }
   }
@@ -216,7 +219,7 @@ export function studyBlock(s: StudySnapshot, userName: string, now: number, time
     }
     if (pick) {
       const it = pick.item;
-      lines.push(`今天最该做的：${pick.course} · ${it.title}${it.scope ? `（${it.scope}）` : ''}${it.first ? `；开头：${it.first}` : ''}`);
+      lines.push(`今天最该做的：${pick.course} · ${it.title}${it.scope ? `（${it.scope}）` : ''}${it.first ? `；开头：${it.first}` : ''}${it.noted?.length ? `；${userName}记过：${it.noted.join(' / ')}` : ''}`);
     }
   }
   lines.push(signals.length ? `你今天留意到的：\n${signals.map((x) => `- ${x.text}`).join('\n')}` : '你今天留意到的：没什么不对劲的');
@@ -229,8 +232,9 @@ export const STUDY_FLAGS = {
   'study-slacking': '学业：她今天看出你开始摆烂了',
   'watch-owing': '学业：一起看完散场时你还欠着作业',
   'lock-morning': '学业：早上这条后面附着锁屏密码',
+  'study-note': '学业：你刚记了一笔',
 } as const;
-export type StudyFlag = Exclude<keyof typeof STUDY_FLAGS, 'watch-owing' | 'lock-morning'>;
+export type StudyFlag = Exclude<keyof typeof STUDY_FLAGS, 'watch-owing' | 'lock-morning' | 'study-note'>;
 
 /** 这一轮打开的学业触发条件 */
 export function studyFlags(s: StudySnapshot | null, signals: StudySignal[]): StudyFlag[] {

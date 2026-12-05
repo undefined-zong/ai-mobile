@@ -50,6 +50,7 @@ import { usePersonaStore } from '@/stores/personas';
 import { SECRET_IDS, useServicesStore } from '@/stores/services';
 import { academicsStatus, academicsWriteStatus, draftAcademicItem, itemFormText, maybeAutoScan, runAcademics, runWriting, type AcademicsRunResult } from '@/services/academics';
 import { testCanvas } from '@/services/canvas';
+import { noteToHer, recordNote } from '@/services/studyNotes';
 
 /**
  * 我的 → 学业（设计文档 §9.19），分三栏：
@@ -565,6 +566,23 @@ async function stopLock() {
   lockForm.value = null;
 }
 
+// —— 记一笔（第 6 条）：记在这一项上，她回一句拉你趁热去写 ——
+const noteForm = ref<{ courseId: string; itemId: string; title: string; text: string } | null>(null);
+const noteItem = computed(() => (noteForm.value ? data.value?.courses.find((c) => c.id === noteForm.value!.courseId)?.items.find((i) => i.id === noteForm.value!.itemId) ?? null : null));
+function openNote(c: Course, it: AcademicItem) {
+  noteForm.value = { courseId: c.id, itemId: it.id, title: `${c.name} · ${it.title}`, text: '' };
+}
+function saveNote() {
+  const f = noteForm.value;
+  if (!f?.text.trim()) return;
+  const n = recordNote(f.text, 'item', { courseId: f.courseId, itemId: f.itemId });
+  noteForm.value = null;
+  if (n) {
+    showToast('记下了');
+    void noteToHer(n);
+  }
+}
+
 function itemState(item: AcademicItem) {
   return item.done ? { text: '做完了', tone: 'clear' as const } : leadLabel(itemLead(item, store.today));
 }
@@ -785,9 +803,11 @@ function undoWrite() {
                     <span class="title text-[13.5px] flex-1 min-w-0 truncate">{{ it.title }}</span>
                     <span :class="['lead sm', itemState(it).tone]">{{ itemState(it).text }}</span>
                     <a v-if="it.url" :href="it.url" target="_blank" rel="noopener noreferrer" class="icon-btn" :aria-label="`在 Canvas 上打开${it.title}`"><span class="i-lucide-external-link" /></a>
+                    <button type="button" class="icon-btn" :aria-label="`给${it.title}记一笔`" data-testid="note-item" @click="openNote(c, it)"><span class="i-lucide-notebook-pen" /></button>
                     <button type="button" class="icon-btn" :aria-label="`改${it.title}`" @click="editItem(c, it)"><span class="i-lucide-pencil" /></button>
                   </div>
                   <div v-if="it.scope" class="text-[12px] text-ink-2 mt-0.5">{{ it.scope }}</div>
+                  <div v-if="it.notes?.length" class="text-[12px] text-ink-3 mt-0.5 truncate">记过 {{ it.notes.length }} 笔 · {{ it.notes.at(-1)!.text }}</div>
                   <div class="bar"><span :style="{ width: `${Math.round(it.progress * 100)}%` }" /></div>
                   <div class="dates">
                     <span>App 的目标 {{ md(targetDate(it)) }}</span>
@@ -992,6 +1012,20 @@ function undoWrite() {
     </van-popup>
 
     <!-- AI 设置 -->
+    <!-- 记一笔 -->
+    <van-popup :show="!!noteForm" position="bottom" round :style="{ maxHeight: '80%' }" @update:show="(v: boolean) => !v && (noteForm = null)">
+      <form v-if="noteForm" class="sheet" data-testid="note-sheet" @submit.prevent="saveNote">
+        <div class="sheet-title">记一笔 · {{ noteForm.title }}</div>
+        <div v-for="n in noteItem?.notes ?? []" :key="n.id" class="promise-row">
+          <span class="flex-1 min-w-0">{{ n.text }}</span>
+          <span class="shrink-0 text-[12px] text-ink-3">{{ md(n.date) }}</span>
+          <button type="button" class="icon-btn shrink-0" aria-label="删掉这一笔" @click="store.removeNote(noteForm.courseId, noteForm.itemId, n.id)"><span class="i-lucide-x" /></button>
+        </div>
+        <textarea v-model="noteForm.text" class="box mt-2" rows="3" placeholder="想到的思路、要查的东西" aria-label="记一笔" />
+        <van-button type="primary" round block native-type="submit" class="!mt-3" :disabled="!noteForm.text.trim()">记下</van-button>
+      </form>
+    </van-popup>
+
     <!-- 晚上锁手机：几点锁、在 iPhone 上怎么设 -->
     <van-popup :show="!!lockForm" position="bottom" round :style="{ maxHeight: '92%' }" @update:show="(v: boolean) => !v && (lockForm = null)">
       <form v-if="lockForm" class="sheet" data-testid="lock-sheet" @submit.prevent="saveLock">
@@ -1079,6 +1113,12 @@ function undoWrite() {
           </div>
         </template>
         <div v-else class="text-[11.5px] text-warn mt-1">要先连上云端（我的 → 云端），并部署最新的 Worker。</div>
+        <div class="sheet-title mt-5">说一句记一笔</div>
+        <div class="text-[11.5px] text-ink-3 leading-relaxed" data-testid="voice-note-help">
+          走在路上想到个思路，说一句就记下，她马上回你。聊天里打"记一笔：…"、课下面每一项的笔记图标也能记。记在说到的那一项上，没说到就记在今天的书桌上那一项。
+          快捷指令新建一个：动作"听写文本"，再加"获取 URL 内容"：网址 <span class="num">{{ hub.config.url }}/v1/ingest/note</span>，方法 POST，头部和上面一样，请求体 JSON 加一项文本 text，值选"听写的文本"。放到主屏或者叫 Siri 运行。
+        </div>
+        <button v-if="appUseReady && hub.supportsVoiceNotes" type="button" class="text-accent-ink text-[12px] mt-1" @click="copyOut(`${hub.config.url}/v1/ingest/note`, '网址')">复制记一笔的网址</button>
         <div class="sheet-title mt-5">接 Canvas</div>
         <label class="lbl">
           学校 Canvas 的地址

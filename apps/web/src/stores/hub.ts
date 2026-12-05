@@ -1,5 +1,5 @@
 import type { McpCallResult, McpOAuthDiscovery } from '@app/ai';
-import { AGENT_META, apiKeyId, DEFAULT_PROACTIVE_RULES, type AppEvent, packProactiveContext, studySnapshot, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout, type HubCommunityPosts, type HubHealthResults, type HubParallelNotes, type HubParallelPlans, type HubPlannerResults, type McpOAuthConfig, type McpOAuthToken, type McpServerConfig, type McpToolInfo, type PlannerRunResult, type HubInbox, type HubMemoryResults, type HubMoments, type HubStatus, type HubTouchpoint,
+import { AGENT_META, apiKeyId, DEFAULT_PROACTIVE_RULES, type AppEvent, type VoiceNote, packProactiveContext, studySnapshot, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout, type HubCommunityPosts, type HubHealthResults, type HubParallelNotes, type HubParallelPlans, type HubPlannerResults, type McpOAuthConfig, type McpOAuthToken, type McpServerConfig, type McpToolInfo, type PlannerRunResult, type HubInbox, type HubMemoryResults, type HubMoments, type HubStatus, type HubTouchpoint,
   type Character, type HubDiaries, type HubLedgers, type HubRhythms, type Message, type NotificationPreview, type ProactiveContext, type ProactiveCredentials, type VideoHit, type VideoPage, type BiliFavFolder, type BiliVideoInfo } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
@@ -9,6 +9,7 @@ import { alwaysOn, memoryBlocks } from '@/services/memoryBlocks';
 import { personaOf } from '@/services/prompt';
 import { economyFills, homeBlock, lifeFlags } from '@/services/homeBlock';
 import { useAcademicsStore } from './academics';
+import { recordNote } from '@/services/studyNotes';
 import { settleSyncJobs } from '@/services/hubSync';
 import { communityCloudContext, receiveHubPosts } from '@/services/community';
 import { receiveHubMoments, socialCloudContext } from '@/services/social';
@@ -68,6 +69,8 @@ interface SavedHub {
   watchCursor?: number;
   /** 快捷指令报上来的打开 / 关掉 App（云端留 3 天的那一份，学业第 1 条：看"欠着作业还在刷 B 站""昨晚熬夜"） */
   appEvents?: AppEvent[];
+  /** 快捷指令说的记一笔拉到哪了（时刻） */
+  noteCursor?: number;
   /** 上报令牌（快捷指令、Health Auto Export 用；云端只存哈希，这里留一份方便再复制。hub 这一项不进多设备同步） */
   ingestToken?: string;
   /** 平行时空里整理你的一天：每个人设上传过的版本和内容指纹（API 用平行时空的那一份） */
@@ -129,6 +132,8 @@ export const useHubStore = defineStore('hub', () => {
   const supportsIngest = computed(() => status.value?.ingest === true);
   /** 云端能收快捷指令报上来的打开 / 关掉 App（/v1/ingest/app） */
   const supportsAppUse = computed(() => status.value?.appUse === true);
+  /** 云端能收快捷指令说的记一笔（/v1/ingest/note） */
+  const supportsVoiceNotes = computed(() => status.value?.voiceNotes === true);
   const upgradeRequired = computed(() => !!status.value && (!supportsRhythm.value || !supportsMemory.value));
   const syncing = ref(false);
   let started = false;
@@ -852,6 +857,16 @@ export const useHubStore = defineStore('hub', () => {
     config.appEvents = r.events;
     await save();
   }
+  /** 拉快捷指令说的记一笔，记到那一项上（几台设备各拉一次也只记一次） */
+  async function pullVoiceNotes() {
+    const r = await request<{ notes: VoiceNote[] }>('/v1/ingest/notes');
+    const since = config.noteCursor ?? 0;
+    const fresh = r.notes.filter((n) => n.at > since);
+    if (!fresh.length) return;
+    for (const n of fresh) recordNote(n.text, 'voice', undefined, n.at, n.id);
+    config.noteCursor = Math.max(since, ...fresh.map((n) => n.at));
+    await save();
+  }
   /** 建（或者换）上报令牌：旧的马上失效 */
   async function createIngestToken(): Promise<string> {
     const r = await request<{ token: string; createdAt: number }>('/v1/ingest/token', 'POST');
@@ -1098,6 +1113,7 @@ export const useHubStore = defineStore('hub', () => {
         ...(supportsHealth.value ? [{ label: '健康计划', run: () => pullHealth().then(uploadHealth) }] : []),
         ...(supportsIngest.value && useHealthStore().watch.mode !== 'off' ? [{ label: '手表数据', run: pullWatchWorkouts }] : []),
         ...(supportsAppUse.value && status.value?.ingestConfigured ? [{ label: '打开了哪些 App', run: pullAppEvents }] : []),
+        ...(supportsVoiceNotes.value && status.value?.ingestConfigured ? [{ label: '记一笔', run: pullVoiceNotes }] : []),
         ...(supportsParallelPlan.value ? [{ label: '整理你的一天', run: () => pullParallelPlans().then(uploadParallelPlans) }] : []),
         ...(config.active ? [
           { label: '角色上下文（含时区和作息）', run: uploadContexts },
@@ -1222,6 +1238,6 @@ export const useHubStore = defineStore('hub', () => {
       clearTimeout(debounce); debounce = setTimeout(() => void syncNow(), 500);
     }, { deep: true });
   }
-  return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, ledgerErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsLedger, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsVideoInfo, supportsSync, supportsIngest, supportsAppUse, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, videoInfo, endpoint,
+  return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, ledgerErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsLedger, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsVideoInfo, supportsSync, supportsIngest, supportsAppUse, supportsVoiceNotes, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, videoInfo, endpoint,
     ensureStatus, pushMcpSecret, syncPlannerNow, runPlanner, mcpCall, canvasGet, supportsCanvas, plannerTools, oauthDiscover, oauthRegister, oauthToken, pullWatchWorkouts, pullAppEvents, createIngestToken, revokeIngestToken, start };
 });

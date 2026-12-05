@@ -930,6 +930,12 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     file: 'proactive.json',
     added: ['lockSoon', 'lockMorning'],
   },
+  {
+    // 学业第 6 条：你记了一笔，她回一句拉你趁热去写（聊天里打"记一笔：…"、学业页点的；快捷指令说的走主动消息），加上就开着
+    id: 'study:note',
+    files: ['chat-daily.json', 'proactive.json'],
+    added: ['studyNote'],
+  },
 ];
 
 /** 更新自带内容和所有预设的程序块位置，返回改了的那些。 */

@@ -439,6 +439,22 @@
       ]
     },
     {
+      "identifier": "studyNote",
+      "name": "你记了一笔",
+      "role": "system",
+      "content": "【{{user}}刚记了一笔】\"这一次要做的事\"里是{{user}}刚用语音记下的一笔：给某门课的一个思路、一个要查的东西。回一句就够：接住记的那一处，说具体的，再拉{{user}}趁热去写，比如\"诶这个可以！趁热来写嘛 我陪你\"，可以写 [study:课名 · 那一项] 当去书桌的按钮。别讲题，别纠正。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "absolute",
+        "depth": 2,
+        "order": 122
+      },
+      "triggers": [
+        "study-note"
+      ]
+    },
+    {
       "identifier": "planStart",
       "name": "你的事快开始了",
       "role": "system",

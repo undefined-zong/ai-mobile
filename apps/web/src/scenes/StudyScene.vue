@@ -26,6 +26,7 @@ import { putAsset } from '@/services/assets';
 import { studyMusic } from '@/services/musicPlayer';
 import { studySearches } from '@/services/playlistSearches';
 import { personaOf } from '@/services/prompt';
+import { notesForTask } from '@/services/studyNotes';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
@@ -230,6 +231,8 @@ if (typeof route.query.min === 'string' && Number(route.query.min) > 0) {
   countdownMin.value = clamp(Number(route.query.min), 5, 180, 45);
 }
 const doneCount = computed(() => tasks.value.filter((t) => t.done).length);
+/** 去书桌（学业第 6 条）：今天学的是学业里的一项时，那一项记过的一笔一笔摆出来 */
+const deskNotes = computed(() => tasks.value.map((t) => notesForTask(t.text)).find((x) => !!x) ?? null);
 const currentTask = computed(() => tasks.value.find((t) => !t.done)?.text ?? '都做完了');
 
 // —— 画面：开始前和学完是上下分屏；专注时一起专注是整屏，各自专注是上下两屏 ——
@@ -1180,6 +1183,10 @@ const herPct = computed(() => Math.round(herProgress.value));
                   <van-checkbox v-model="t.done" icon-size="18px" />
                   <span>{{ t.text }}</span>
                 </label>
+                <div v-if="deskNotes" class="desk-notes" data-testid="desk-notes">
+                  <div class="text-[12px] text-ink-3">你记过的（{{ deskNotes.title }}）</div>
+                  <div v-for="n in deskNotes.notes" :key="n.id" class="text-[13px] leading-relaxed">· {{ n.text }}</div>
+                </div>
                 <div class="flex gap-2 mt-1">
                   <input v-model="newTask" class="field" placeholder="加一个任务" aria-label="新任务" @keydown.enter="addTask" />
                   <van-button size="small" round @click="addTask">添加</van-button>
@@ -2096,5 +2103,11 @@ const herPct = computed(() => Math.round(herProgress.value));
   padding: 10px 12px;
   border-radius: 14px;
   background: var(--panel);
+}
+.desk-notes {
+  margin: 6px 0 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-2);
 }
 </style>

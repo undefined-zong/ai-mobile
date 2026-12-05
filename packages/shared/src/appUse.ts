@@ -28,6 +28,21 @@ export function parseAppEvent(body: unknown, now: number): AppEvent | string {
   return { app, event, at: now };
 }
 
+/** 快捷指令说的记一笔（studyNotes.ts）：云端先收着，手机同步时记到那一项上 */
+export interface VoiceNote {
+  id: string;
+  text: string;
+  at: number;
+}
+
+/** 快捷指令推上来的记一笔：{"text": "…"}；不对时是一句说明 */
+export function parseVoiceNote(body: unknown, now: number, id: string): VoiceNote | string {
+  const b = body && typeof body === 'object' ? body as Record<string, unknown> : {};
+  const text = typeof b.text === 'string' ? b.text.trim().slice(0, 500) : '';
+  if (!text) return '请求体要有 text（记的内容），例如 {"text": "实分析第三题可以试试单调收敛"}';
+  return { id, text, at: now };
+}
+
 /** 云端留几天、最多几条（只用来看今天、昨晚） */
 export const APP_EVENTS_KEEP_DAYS = 3;
 export const APP_EVENTS_MAX = 300;

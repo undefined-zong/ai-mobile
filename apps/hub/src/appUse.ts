@@ -1,4 +1,4 @@
-import { APP_EVENTS_KEEP_DAYS, APP_EVENTS_MAX, owedSignals, parseAppEvent, studySignals, zonedDateKey, type AppEvent, type ProactiveContext, type Touchpoint } from '@app/shared';
+import { APP_EVENTS_KEEP_DAYS, APP_EVENTS_MAX, owedSignals, parseAppEvent, parseVoiceNote, studySignals, zonedDateKey, type AppEvent, type ProactiveContext, type Touchpoint, type VoiceNote } from '@app/shared';
 import type { Env } from './env.ts';
 import { HttpError, json } from './http.ts';
 import { fireNow, getMeta, setMeta } from './scheduler.ts';
@@ -51,6 +51,46 @@ async function appTouchpoints(env: Env, ev: AppEvent, now: number): Promise<stri
     };
     const r = await env.DB.prepare('INSERT OR IGNORE INTO touchpoints(id, character_id, rule_id, due_at, status, data) VALUES (?, ?, ?, ?, ?, ?)')
       .bind(t.id, c.id, ruleId, now, 'planned', JSON.stringify(t)).run();
+    if (r.meta.changes) ids.push(t.id);
+  }
+  return ids;
+}
+
+// —— 记一笔（第 6 条）：快捷指令说一句，云端先收着（留 14 天），手机同步时记到那一项上；她马上回一句 ——
+
+const NOTES_KEEP_DAYS = 14;
+const NOTES_MAX = 200;
+
+export const voiceNotesOf = (env: Env) => getMeta<VoiceNote[]>(env, 'voiceNotes', []);
+
+export async function notePost(body: unknown, env: Env, ctx?: ExecutionContext): Promise<Response> {
+  const now = Date.now();
+  const note = parseVoiceNote(body, now, `vn_${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`);
+  if (typeof note === 'string') throw new HttpError(400, note);
+  const kept = [...(await voiceNotesOf(env)), note].filter((n) => n.at > now - NOTES_KEEP_DAYS * DAY).slice(-NOTES_MAX);
+  await setMeta(env, 'voiceNotes', kept);
+  const ids = await noteTouchpoints(env, note, now);
+  const sending = ids.length ? fireNow(env, ids, now).catch(() => undefined) : null;
+  if (sending) ctx?.waitUntil(sending);
+  return json({ ok: true, message: '记下了' });
+}
+
+async function noteTouchpoints(env: Env, note: VoiceNote, now: number): Promise<string[]> {
+  if (!await getMeta(env, 'enabled', false)) return [];
+  const rows = await env.DB.prepare('SELECT data FROM contexts').all<{ data: string }>();
+  const ids: string[] = [];
+  for (const row of rows.results) {
+    const context = JSON.parse(row.data) as ProactiveContext;
+    const c = context.character;
+    if (!c.proactive.enabled || !c.proactive.triggers.includes('study-note') || !context.rules.find((r) => r.id === 'study-note')?.enabled || !context.study) continue;
+    const timeZone = context.environment.timezone;
+    const date = zonedDateKey(now, timeZone);
+    const t: Touchpoint = {
+      id: `${date}:${c.id}:note:${note.id}`, createdAt: now, updatedAt: now, characterId: c.id, ruleId: 'study-note', date, timezone: timeZone, dueAt: now, action: 'message', status: 'planned',
+      hint: `{{user}}刚用语音记了一笔：${note.text}`,
+    };
+    const r = await env.DB.prepare('INSERT OR IGNORE INTO touchpoints(id, character_id, rule_id, due_at, status, data) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(t.id, c.id, 'study-note', now, 'planned', JSON.stringify(t)).run();
     if (r.meta.changes) ids.push(t.id);
   }
   return ids;

@@ -7,6 +7,7 @@
 
 import type { StudyWatchSettings } from './studyWatch.ts';
 import type { ScreenLock } from './screenLock.ts';
+import type { StudyNote } from './studyNotes.ts';
 
 /** App 给自己定的目标比真截止早几天 */
 export const TARGET_LEAD_DAYS = 3;
@@ -32,6 +33,8 @@ export interface AcademicItem {
   canvas?: string;
   /** 在 Canvas 上打开这一项 */
   url?: string;
+  /** 记一笔记下的（studyNotes.ts）：记过就算动过了 */
+  notes?: StudyNote[];
 }
 
 /** 新加的一项没写要几天时按几天算 */
@@ -299,6 +302,7 @@ export function academicsOutline(a: Academics, withProofs = true): string {
         it.first ? `开头：${it.first}` : '',
         it.ref ? `位置：${it.ref}` : '',
         it.canvas ? `连着 Canvas ${it.canvas}` : '',
+        it.notes?.length ? `记过：${it.notes.slice(-5).map((n) => `${n.date} ${n.text}`).join(' / ')}` : '',
       ].filter(Boolean);
       lines.push(`  ${itemCode(ci, ii)} ${it.title}｜${parts.join('｜')}`);
     });

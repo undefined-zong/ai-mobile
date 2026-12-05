@@ -45,6 +45,7 @@ import { useStickerStore } from './stickers';
 import { useToyStore } from './toys';
 import { ReplyTimeline, type TimedCommand } from '@/services/toyPlayer';
 import { secondaryChat } from '@/services/secondaryChat';
+import { chatNoteFlags } from '@/services/studyNotes';
 import { uid } from '@/utils/id';
 
 /** 以前"生成配图"没写描述时程序替你填的那几句（存在旧消息里）：重画时当没写，不再发 */
@@ -953,7 +954,9 @@ export const useChatStore = defineStore('chat', () => {
     // 正则把整句都删了：不留空消息，她照常回
     const said = regexUserText(chatId, t);
     if (said) push(chatId, 'user', [{ type: 'text', text: said }]);
-    await generate(chatId);
+    // "记一笔：…"记到学业那一项上，她回一句拉你趁热去写（学业第 6 条）
+    const flags = chatNoteFlags(t);
+    await generate(chatId, undefined, flags.length ? { flags } : {});
   }
 
   /** 你在表情面板里点了一张：发过去，她照常回 */

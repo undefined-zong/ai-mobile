@@ -39,7 +39,7 @@ export interface ProactivePlanInput {
 /** 按时间排的触发器（其余由事件触发） */
 export const TIMED_TRIGGERS: ProactiveTriggerId[] = ['wake-call', 'morning', 'breakfast', 'lunch', 'dinner', 'sedentary', 'miss-you', 'bedtime', 'followup', 'anniversary', 'plan-start', 'her-start', 'study-slack', 'lock-soon'];
 /** 等事件来的、已经接上了的（快捷指令报上来你打开、关掉了哪个 App，云端马上排） */
-export const EVENT_TRIGGERS: ProactiveTriggerId[] = ['app-open', 'app-close'];
+export const EVENT_TRIGGERS: ProactiveTriggerId[] = ['app-open', 'app-close', 'study-note'];
 
 /** 性格决定频率：粘人的更常来，独立的只在重要时刻 */
 const PERSONALITY_FACTOR: Record<ProactivePersonality, number> = { clingy: 1.2, balanced: 1, independent: 0.7 };

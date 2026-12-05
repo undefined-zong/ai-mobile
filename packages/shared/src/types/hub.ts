@@ -143,6 +143,8 @@ export interface HubStatus {
   ingest?: boolean;
   /** 能收快捷指令报上来的打开 / 关掉 App（/v1/ingest/app，学业第 1 条）；旧版 Worker 没有这个字段 */
   appUse?: boolean;
+  /** 能收快捷指令说的记一笔（/v1/ingest/note，学业第 6 条）；旧版 Worker 没有这个字段 */
+  voiceNotes?: boolean;
   /** 建了上报令牌 */
   ingestConfigured?: boolean;
   /** 上一次收到手表的运动数据的时刻 */

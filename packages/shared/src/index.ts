@@ -74,3 +74,4 @@ export * from './academics.ts';
 export * from './studyWatch.ts';
 export * from './appUse.ts';
 export * from './screenLock.ts';
+export * from './studyNotes.ts';

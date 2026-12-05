@@ -4,6 +4,7 @@ import {
   newLockCode,
   lockNextFor,
   type StudyWatchSettings,
+  type StudyNote,
   academicsCanvasSettings,
   currentChapter,
   rhythmDate,
@@ -264,6 +265,22 @@ export const useAcademicsStore = defineStore('academics', () => {
     if (state.data) state.data.watch = studyWatchSettings({ ...watchSettings.value, ...patch });
   }
 
+  // —— 记一笔（第 6 条，studyNotes.ts）——
+  /** id：快捷指令说的那一笔用云端给的（几台设备各拉一次也只记一次） */
+  function addNote(courseId: string, itemId: string, text: string, from: StudyNote['from'], at = Date.now(), id?: string): StudyNote | null {
+    const it = item(courseId, itemId);
+    const t = text.trim().slice(0, 500);
+    if (!it || !t) return null;
+    if (id && state.data?.courses.some((c) => c.items.some((i) => i.notes?.some((n) => n.id === id)))) return null;
+    const note: StudyNote = { id: id ?? uid('n'), date: today.value, at, text: t, from };
+    it.notes = [...(it.notes ?? []), note];
+    return note;
+  }
+  function removeNote(courseId: string, itemId: string, noteId: string) {
+    const it = item(courseId, itemId);
+    if (it?.notes) it.notes = it.notes.filter((n) => n.id !== noteId);
+  }
+
   // —— 晚上锁手机（第 2 条，screenLock.ts）——
   /** 设几点锁：第一次设时出一个密码，你在设置里设上后点"设好了" */
   function setLockTime(at: string, code?: string) {
@@ -456,6 +473,8 @@ export const useAcademicsStore = defineStore('academics', () => {
     setAiSettings,
     setWatchSettings,
     setLockTime,
+    addNote,
+    removeNote,
     lockApplied,
     lockRotate,
     clearLock,

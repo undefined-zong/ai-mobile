@@ -113,8 +113,8 @@ export function gate(context: ProactiveContext, t: Touchpoint, now: number): str
   const time = zonedParts(now, context.environment.timezone);
   if (t.ruleId !== 'wake-call' && inWindow(time.hour * 60 + time.minute, p.quietHours.start, p.quietHours.end)) return '勿扰时段';
   const lastUser = context.history.filter((m) => m.role === 'user' && !m.deleted).reduce((n, m) => Math.max(n, m.createdAt), 0);
-  // 欠着作业去玩：刚聊完就去刷 B 站也要来
-  if (lastUser && now - lastUser < 20 * 60_000 && t.ruleId !== 'app-open') return '你 20 分钟内刚聊过';
+  // 欠着作业去玩（刚聊完就去刷 B 站）、你记了一笔：马上来
+  if (lastUser && now - lastUser < 20 * 60_000 && t.ruleId !== 'app-open' && t.ruleId !== 'study-note') return '你 20 分钟内刚聊过';
   if (context.busyUntil > now) return '正在学习或哄睡';
   // After two unanswered messages, check at most once every six hours (not forever).
   const unanswered = context.history.filter((m) => m.proactive && m.createdAt > lastUser && !m.deleted);
