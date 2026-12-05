@@ -219,18 +219,24 @@ const works = computed(() => {
 const openId = ref<string | null>(null);
 const opened = computed(() => works.value.find((w) => w.p.id === openId.value) ?? null);
 const editing = ref(false);
-const draft = ref('');
+const draft = ref({ title: '', date: '', from: '', body: '' });
+function startEditWork() {
+  const p = opened.value?.p;
+  if (!p) return;
+  draft.value = { title: p.title, date: p.date, from: p.from ?? '', body: p.body ?? '' };
+  editing.value = true;
+}
 function openWork(id: string) {
   openId.value = id;
-  const w = works.value.find((x) => x.p.id === id);
-  draft.value = w?.p.body ?? '';
-  editing.value = !w?.p.body;
+  editing.value = false;
+  // 还没誊全文的，点开直接是誊写的样子
+  if (!opened.value?.p.body) startEditWork();
 }
-function saveBody() {
-  if (!opened.value) return;
-  store.saveProofBody(opened.value.p.id, draft.value);
-  editing.value = !opened.value.p.body;
-  if (opened.value.p.body) showToast('誊进作品集了');
+function saveWork() {
+  if (!opened.value || !draft.value.title.trim()) return;
+  if (!store.updateProof(opened.value.p.id, draft.value)) return;
+  editing.value = false;
+  showToast('存好了');
 }
 
 async function dropWork() {
@@ -421,16 +427,22 @@ function saveProof() {
         <div class="text-[12px] text-ink-3">No. {{ opened.no }} · {{ md(opened.p.date) }}</div>
         <div class="sheet-title">{{ opened.p.title }}</div>
         <div v-if="opened.p.from" class="text-[12px] text-ink-3 mt-1">{{ opened.p.from }}</div>
-        <template v-if="editing">
-          <textarea v-model="draft" class="area" rows="12" placeholder="把证明誊干净：$…$ 是行内公式，$$…$$ 单独一行" aria-label="证明全文" />
-          <div class="flex gap-2 mt-3">
-            <van-button v-if="opened.p.body" round block @click="editing = false">算了</van-button>
-            <van-button type="primary" round block :disabled="!draft.trim()" @click="saveBody">誊进去</van-button>
+        <form v-if="editing" @submit.prevent="saveWork">
+          <label class="lbl">题目<input v-model="draft.title" class="box" maxlength="80" placeholder="证出来的是什么" /></label>
+          <div class="flex gap-3">
+            <label class="lbl flex-1">哪天<input v-model="draft.date" class="box" type="date" /></label>
+            <label class="lbl flex-[2]">出处<input v-model="draft.from" class="box" maxlength="120" placeholder="哪门课、哪次作业（可以不填）" /></label>
           </div>
-        </template>
+          <label class="lbl">证明全文<textarea v-model="draft.body" class="box" rows="12" placeholder="把证明誊干净：$…$ 是行内公式，$$…$$ 单独一行" /></label>
+          <div class="flex gap-2 mt-3">
+            <van-button round block @click="editing = false">算了</van-button>
+            <van-button type="primary" round block native-type="submit" :disabled="!draft.title.trim()">存好</van-button>
+          </div>
+        </form>
         <template v-else>
-          <RichText class="proof-body" :text="opened.p.body ?? ''" block />
-          <van-button round block class="mt-4" @click="editing = true">改一改</van-button>
+          <RichText v-if="opened.p.body" class="proof-body" :text="opened.p.body" block />
+          <div v-else class="text-[13px] text-ink-3 mt-4">全文还没誊。</div>
+          <van-button round block class="mt-4" data-testid="edit-work" @click="startEditWork">改一改</van-button>
         </template>
         <button type="button" class="del-link" @click="dropWork">删掉这一篇</button>
       </div>

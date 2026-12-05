@@ -160,13 +160,20 @@ export const useAcademicsStore = defineStore('academics', () => {
     state.data.proofs.unshift({ id: `p${Date.now().toString(36)}`, date: today.value, title: t.slice(0, 80) });
   }
 
-  /** 把证明全文誊进作品集（空的就清掉） */
-  function saveProofBody(id: string, body: string) {
+  /** 改作品集里的一篇：题目、哪天、出处、誊干净的全文（出处和全文空着就清掉） */
+  function updateProof(id: string, f: { title: string; date: string; from: string; body: string }) {
     const p = state.data?.proofs.find((x) => x.id === id);
-    if (!p) return;
-    const t = body.trim();
-    if (t) p.body = t.slice(0, 20000);
+    const title = f.title.trim().slice(0, 80);
+    if (!p || !title) return false;
+    p.title = title;
+    if (DATE_RE.test(f.date)) p.date = f.date;
+    const from = f.from.trim().slice(0, 120);
+    if (from) p.from = from;
+    else delete p.from;
+    const body = f.body.trim().slice(0, 20000);
+    if (body) p.body = body;
     else delete p.body;
+    return true;
   }
 
   function removeProof(id: string) {
@@ -187,7 +194,7 @@ export const useAcademicsStore = defineStore('academics', () => {
     removeItem,
     toggleDone,
     addProof,
-    saveProofBody,
+    updateProof,
     removeProof,
   };
 });
