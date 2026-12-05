@@ -7,6 +7,7 @@ import { autoSave, getOne } from '@/db/idb';
  * - 发送条数：开启后聊天记录只发送最近 sendLast 条（0 表示不发送），之后仍按预设上下文长度截取；
  *   聊天、场景、通话、主动消息（本机和云端）均适用；
  * - 显示条数：开启后聊天只显示最近 showLast 条，顶部可展开更早的消息；
+ * - 回复分条显示：她的回复按空行分成几个气泡，像连着发了几条消息（默认开）；
  * - HTML 渲染：开启后消息中的 HTML 按白名单渲染（脚本、事件属性移除）；
  *   代码块中的完整 HTML 页面（前端卡）在沙盒 iframe 中运行，仅渲染最近 frameLast 条，其余折叠为代码。
  * - 总结：每 summaryEvery 条整理一次（1–100）；自动隐藏已总结的消息（聊天页顶部可展开）；
@@ -17,6 +18,7 @@ export interface MessageSettings {
   sendLast: number;
   showLimit: boolean;
   showLast: number;
+  splitBubbles: boolean;
   html: boolean;
   frameLast: number;
   summaryEvery: number;
@@ -38,7 +40,7 @@ export const MESSAGE_RANGES = {
   memorySimilarity: { min: 0, max: 100 },
 } as const;
 
-const DEFAULTS: MessageSettings = { sendLimit: false, sendLast: 20, showLimit: false, showLast: 50, html: true, frameLast: 5, summaryEvery: 30, hideSummarized: false, dropSummarized: false,
+const DEFAULTS: MessageSettings = { sendLimit: false, sendLast: 20, showLimit: false, showLast: 50, splitBubbles: true, html: true, frameLast: 5, summaryEvery: 30, hideSummarized: false, dropSummarized: false,
   memoryTokens: 2000, memoryItems: 8, memorySimilarity: 60 };
 
 function clampTo(key: keyof typeof MESSAGE_RANGES, v: unknown, fallback: number): number {
@@ -62,6 +64,7 @@ export const useMessageSettingsStore = defineStore('messageSettings', () => {
     if (saved && typeof saved === 'object') {
       if (typeof saved.sendLimit === 'boolean') settings.sendLimit = saved.sendLimit;
       if (typeof saved.showLimit === 'boolean') settings.showLimit = saved.showLimit;
+      if (typeof saved.splitBubbles === 'boolean') settings.splitBubbles = saved.splitBubbles;
       if (typeof saved.html === 'boolean') settings.html = saved.html;
       if (typeof saved.hideSummarized === 'boolean') settings.hideSummarized = saved.hideSummarized;
       if (typeof saved.dropSummarized === 'boolean') settings.dropSummarized = saved.dropSummarized;

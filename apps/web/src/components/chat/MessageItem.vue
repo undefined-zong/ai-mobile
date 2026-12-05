@@ -13,6 +13,7 @@ import Avatar from '@/components/common/Avatar.vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
 import PersonaAvatar from '@/components/common/PersonaAvatar.vue';
 import RichText from '@/components/common/RichText.vue';
+import StickerImage from '@/components/common/StickerImage.vue';
 import { useAppearanceStore } from '@/stores/appearance';
 import { useChatStore } from '@/stores/chat';
 import { usePersonaStore } from '@/stores/personas';
@@ -63,7 +64,7 @@ const showMyAvatar = computed(() => !!me.value && !!looks.imageUrl(looks.avatarK
 const narrator = computed(() => props.message.role === 'narrator' || props.message.role === 'system');
 const textParts = computed(() => props.message.parts.filter((p) => p.type === 'text' && p.text));
 const pokeParts = computed(() => props.message.parts.filter((p) => p.type === 'poke'));
-const cardParts = computed(() => props.message.parts.filter((p) => p.type !== 'text' && p.type !== 'poke'));
+const cardParts = computed(() => props.message.parts.filter((p) => p.type !== 'text' && p.type !== 'poke' && p.type !== 'sticker'));
 const editText = computed(() => textParts.value.map((p) => (p.type === 'text' ? p.text : '')).join('\n'));
 /** 复制用的文字：文字部分；只有语音时是转出来的文字 */
 const copyText = computed(
@@ -141,7 +142,8 @@ const framesOn = computed(() => htmlOn.value && depth.value !== undefined && dep
 type Block =
   | { key: string; kind: 'text'; text: string }
   | { key: string; kind: 'frame'; code: string }
-  | { key: string; kind: 'code'; code: string; lang: string; frontend: boolean; note: string };
+  | { key: string; kind: 'code'; code: string; lang: string; frontend: boolean; note: string }
+  | { key: string; kind: 'sticker'; name: string; url: string };
 
 function shown(text: string): string {
   if (!props.regex?.length || !props.names || narrator.value) return text;
@@ -157,14 +159,30 @@ function codeNote(closed: boolean): string {
   return n ? `仅渲染最近 ${n} 条` : '已设为不渲染';
 }
 
+/**
+ * 她的回复按空行分成几个气泡，像连着发了几条消息（我的 → 消息设置 → 回复分条显示）。
+ * 有 $$ 公式块、HTML 排版时整段放一个气泡，免得把公式、标签拆断。
+ */
+function bubbles(text: string): string[] {
+  if (mine.value || narrator.value || !msgSettings.settings.splitBubbles) return [text];
+  if (text.includes('$$') || (htmlOn.value && /<[a-z][^>]*>/i.test(text))) return [text];
+  const out = text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
+  return out.length ? out : [text];
+}
+
+// 表情包按在消息里的位置夹在字中间，不套气泡
 const blocks = computed<Block[]>(() => {
   const out: Block[] = [];
-  textParts.value.forEach((p, pi) => {
-    if (p.type !== 'text') return;
+  props.message.parts.forEach((p, pi) => {
+    if (p.type === 'sticker') {
+      out.push({ key: `${pi}-s`, kind: 'sticker', name: p.name, url: p.url });
+      return;
+    }
+    if (p.type !== 'text' || !p.text) return;
     splitFences(shown(p.text)).forEach((s, si) => {
       if (s.kind === 'text') {
         const text = s.text.replace(/^\s*\n|\n\s*$/g, '');
-        if (text.trim()) out.push({ key: `${pi}-t${si}`, kind: 'text', text });
+        if (text.trim()) bubbles(text).forEach((t, bi) => out.push({ key: `${pi}-t${si}-${bi}`, kind: 'text', text: t }));
         return;
       }
       const frontend = isFrontendCode(s.code);
@@ -197,7 +215,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
       </template>
     </template>
 
-    <div v-else-if="textParts.length || cardParts.length || streaming || message.meta.error || message.meta.interrupted" class="row">
+    <div v-else-if="blocks.length || cardParts.length || streaming || message.meta.error || message.meta.interrupted" class="row">
       <button v-if="!mine" type="button" class="ava-btn mt-0.5" :aria-label="`${character.name}这条消息的操作`" :aria-expanded="open" @click.stop="emit('toggle-tools')">
         <Avatar :character="character" :size="34" />
       </button>
@@ -237,6 +255,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
                 <span :class="{ action: s.action }">{{ s.text }}</span>
               </template>
             </div>
+            <StickerImage v-else-if="b.kind === 'sticker'" :name="b.name" :url="b.url" />
             <HtmlFrame v-else-if="b.kind === 'frame'" class="frame" :class="{ 'frame-mine': mine }" :code="b.code" :message-index="index ?? 0" :last-index="lastIndex ?? 0" />
             <CodeBlock v-else :code="b.code" :lang="b.lang" :frontend="b.frontend" :note="b.note" />
           </template>

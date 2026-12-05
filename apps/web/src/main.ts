@@ -41,6 +41,7 @@ import { startLedgerSchedule } from '@/services/ledger';
 import { useHomeStore } from './stores/home';
 import { useHealthStore } from './stores/health';
 import { usePlannerStore } from './stores/planner';
+import { useAcademicsStore } from './stores/academics';
 import { finishOAuth, isOAuthReturn } from './services/mcp';
 import { showToast } from 'vant';
 import { useSocialStore } from '@/stores/social';
@@ -121,6 +122,8 @@ const hydrated = Promise.allSettled([
   useLedgerStore().hydrate(),
   // 日程计划（日程系统）：这周和每天的计划、勾掉了哪些
   usePlannerStore().hydrate(),
+  // 学业：课程、作业和考试、数学家之路、作品集
+  useAcademicsStore().hydrate(),
   // 平行时空：你每天自己记的事和改过的地方、和她们的留言
   useParallelStore().hydrate(),
   // 朋友圈：她们发的、你发的，和朋友圈的设置

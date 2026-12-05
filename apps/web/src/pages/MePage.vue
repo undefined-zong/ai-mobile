@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { characterPronoun } from '@app/shared';
 import { assetCache } from '@/services/assetCache';
-import { AGENT_META, type AgentRole } from '@app/shared';
+import { AGENT_META, itemLead, leadLabel, todayPick, type AgentRole } from '@app/shared';
 import { closeToast, showLoadingToast, showToast } from 'vant';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -12,6 +12,7 @@ import CommunitySettings from '@/components/settings/CommunitySettings.vue';
 import MomentsSettings from '@/components/settings/MomentsSettings.vue';
 import { pwa } from '@/pwa';
 import { useLibraryStore } from '@/stores/library';
+import { useStickerStore } from '@/stores/stickers';
 import { services, writeSidestory, type SidestoryOutcome } from '@/services';
 import { pendingForSummary, SUMMARY_KEEP_RECENT } from '@/services/summary';
 import { useMessageSettingsStore } from '@/stores/messageSettings';
@@ -25,6 +26,7 @@ import { useProactiveStore } from '@/stores/proactive';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useHubStore } from '@/stores/hub';
 import { useHealthStore } from '@/stores/health';
+import { useAcademicsStore } from '@/stores/academics';
 import { useServicesStore } from '@/stores/services';
 import { useSocialStore } from '@/stores/social';
 import { useWeatherStore } from '@/stores/weather';
@@ -38,6 +40,7 @@ const app = useAppStore();
 const chars = useCharacterStore();
 const chat = useChatStore();
 const lib = useLibraryStore();
+const stickers = useStickerStore();
 const assistant = useAssistantStore();
 const ai = useAiStore();
 const liveAgents = computed(() => (Object.keys(AGENT_META) as AgentRole[]).filter((r) => ai.isLive(r)).length);
@@ -49,6 +52,12 @@ const upcoming = computed(() => proactive.upcoming());
 const hub = useHubStore();
 const health = useHealthStore();
 /** 手表数据：从哪来 */
+const academics = useAcademicsStore();
+/** 学业：领先最少的那门课，和它的状态 */
+const academicsValue = computed(() => {
+  const p = academics.state.data ? todayPick(academics.state.data.courses, academics.today) : null;
+  return p ? `${p.course.name} · ${leadLabel(itemLead(p.item, academics.today)).text}` : '';
+});
 const watchValue = computed(() => ({ off: '没接', shortcut: '快捷指令', hae: 'Health Auto Export' })[health.watch.mode]);
 const rhythm = useRhythmStore();
 /** 节律那一行：几个每天变化、几个还没有小世界 */
@@ -161,6 +170,7 @@ const groups = computed((): { title: string; rows: Row[] }[] => [
       { icon: 'i-lucide-library-big', label: '世界书', value: `${lib.lorebooks.length} 本`, to: '/me/lorebooks' },
       { icon: 'i-lucide-sliders-horizontal', label: '预设', value: `${lib.presets.length} 套`, to: '/me/presets' },
       { icon: 'i-lucide-messages-square', label: '消息设置', value: '', to: '/me/messages' },
+      { icon: 'i-lucide-smile', label: '表情包', value: `${stickers.packs.length} 套`, to: '/me/stickers' },
       { icon: 'i-lucide-file-down', label: '导入 ST 文件', value: '', to: '/import' },
       { icon: 'i-lucide-bot', label: '助手', value: assistantValue.value, to: '/me/assistant' },
     ],
@@ -190,6 +200,7 @@ const groups = computed((): { title: string; rows: Row[] }[] => [
       { icon: 'i-lucide-calendar-clock', label: '节律', value: rhythmValue.value, to: '/me/rhythm' },
       { icon: 'i-lucide-heart-pulse', label: '健康计划', value: me.value.health?.enabled ? '' : '健康系统没开', to: '/me/health' },
       { icon: 'i-lucide-watch', label: '手表数据', value: watchValue.value, to: '/me/workout-data' },
+      { icon: 'i-lucide-graduation-cap', label: '学业', value: academicsValue.value, to: '/me/academics' },
       { icon: 'i-lucide-calendar-check', label: '日程计划', value: me.value.planner?.enabled ? '' : '日程系统没开', to: '/me/planner' },
       { icon: weather.mine?.icon ?? 'i-lucide-cloud-sun', label: '环境与作息', value: envValue.value, to: '/me/environment' },
     ],

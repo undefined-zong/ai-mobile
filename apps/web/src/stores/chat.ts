@@ -41,6 +41,7 @@ import { latestRecall, noteRecallUsed, prefetchRecall } from '@/services/recall'
 import { backfillChat, pendingForSummary, summarizable, summarizeChat, SUMMARY_KEEP_RECENT, type BackfillProgress, type SummaryOutcome } from '@/services/summary';
 import { useMemoryStore } from './memory';
 import { useMessageSettingsStore } from './messageSettings';
+import { useStickerStore } from './stickers';
 import { useToyStore } from './toys';
 import { ReplyTimeline, type TimedCommand } from '@/services/toyPlayer';
 import { secondaryChat } from '@/services/secondaryChat';
@@ -519,7 +520,7 @@ export const useChatStore = defineStore('chat', () => {
             if (!msg) return;
             const parsed = parseControlTags(full, mainTags);
             msg.text = parsed.visible.trimStart();
-            msg.parts = [{ type: 'text', text: msg.text }];
+            msg.parts = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
             opts.onParsed?.(parsed, false);
             const expr = [...parsed.tags].reverse().find((t) => t.tag.kind === 'expr')?.tag;
             if (expr && 'value' in expr) {
@@ -541,7 +542,7 @@ export const useChatStore = defineStore('chat', () => {
       let parsed = parseControlTags(raw, mainTags);
       msg.text = parsed.visible.trim();
       // 主回复先显示完整正文，再交给副对话；副对话写的只往末尾追加
-      msg.parts = [{ type: 'text', text: msg.text }];
+      msg.parts = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
       msg.meta.error = undefined;
       msg.meta.errorDetail = undefined;
       msg.meta.interrupted = undefined;
@@ -586,7 +587,7 @@ export const useChatStore = defineStore('chat', () => {
       msg.updatedAt = Date.now();
       opts.onParsed?.(parsed, true);
       opts.onText?.(msg.text);
-      const parts: MessagePart[] = [{ type: 'text', text: msg.text }];
+      const parts: MessagePart[] = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
       const toySteps: TimedCommand[] = [];
       for (const { tag, at } of parsed.tags) {
         // 歌曲卡片：点"一起听"时按歌名 + 歌手去网易云搜（还没有 id）
@@ -952,6 +953,14 @@ export const useChatStore = defineStore('chat', () => {
     // 正则把整句都删了：不留空消息，她照常回
     const said = regexUserText(chatId, t);
     if (said) push(chatId, 'user', [{ type: 'text', text: said }]);
+    await generate(chatId);
+  }
+
+  /** 你在表情面板里点了一张：发过去，她照常回 */
+  async function sendSticker(chatId: string, sticker: { name: string; url: string; pack?: string }) {
+    const last = list(chatId).at(-1);
+    if (last?.meta.choices) last.meta.choices = undefined;
+    push(chatId, 'user', [{ type: 'sticker', name: sticker.name, url: sticker.url, ...(sticker.pack ? { pack: sticker.pack } : {}) }]);
     await generate(chatId);
   }
 
@@ -1381,6 +1390,7 @@ export const useChatStore = defineStore('chat', () => {
     markRead,
     push,
     send,
+    sendSticker,
     stop,
     generate,
     sceneReply,

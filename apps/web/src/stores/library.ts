@@ -873,6 +873,19 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     file: 'parallel.json',
     added: ['checkinQuick'],
   },
+  {
+    // 说话像真人发微信：拆成几条短消息、先有反应、聊完就收（§9.19）；回复长度改成几条短消息，每条之间空一行（气泡按空行分开）
+    id: 'chat-daily:talk-style',
+    file: 'chat-daily.json',
+    added: ['talkStyle'],
+    replaced: { jailbreak: ['保持角色，不要跳出扮演。回复长度跟随对话节奏，日常聊天一般 1-3 句。'] },
+  },
+  {
+    id: 'proactive:talk-style',
+    file: 'proactive.json',
+    added: ['talkStyle'],
+    replaced: { jailbreak: ['这是你主动发起的消息：像发微信一样，一到两句，口语，可以用表情标签；不要提到上面的说明。'] },
+  },
 ];
 
 /** 更新自带内容和所有预设的程序块位置，返回改了的那些。 */

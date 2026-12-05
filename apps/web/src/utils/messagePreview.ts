@@ -5,6 +5,7 @@ const PART_LABEL: Record<string, string> = {
   voice: '[语音]',
   image: '[图片]',
   music: '[歌曲]',
+  sticker: '[表情包]',
   poke: '[拍一拍]',
   'call-log': '[语音通话]',
   workout: '[运动记录]',

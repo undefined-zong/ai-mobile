@@ -3,6 +3,7 @@ import type { ProactiveContext } from './types/hub.ts';
 
 function partText(p: MessagePart): string {
   if (p.type === 'voice') return p.transcript;
+  if (p.type === 'sticker') return `[sticker:${p.name}]`;
   if (p.type === 'image' && !p.photo) return `[图片：${p.caption}]`;
   if (p.type === 'chore') return p.status === 'done' ? `[家务：${p.name} 做完了]` : `[家务：${p.name} 说晚点再做（拖了 ${p.later ?? 1} 次）]`;
   if (p.type === 'workout') return `[运动记录：${p.mode === 'plan' && p.plan ? `照计划练「${p.plan.title}」` : p.sport} ${Math.max(1, Math.round(p.durationSec / 60))} 分钟${p.kcal ? `，约 ${p.kcal} 千卡` : ''}]`;
@@ -11,7 +12,10 @@ function partText(p: MessagePart): string {
 
 /** 云端实际使用的消息内容：文字、语音转写和图片描述，不传本机媒体。 */
 export function proactiveMessageText(m: Pick<Message, 'text' | 'parts'>): string {
-  const base = m.text || m.parts.map(partText).join(' ');
+  // 有表情包时按顺序拼（表情包夹在字中间）；没有时同以前
+  const base = m.parts.some((p) => p.type === 'sticker')
+    ? m.parts.map((p) => (p.type === 'text' ? p.text : partText(p))).filter(Boolean).join(' ')
+    : m.text || m.parts.map(partText).join(' ');
   const photos = m.parts.flatMap((p) => (p.type === 'image' && p.photo ? [p.seen ? `[照片：${p.seen}]` : '[照片]'] : []));
   return [base.trim(), ...photos].filter(Boolean).join(' ');
 }
