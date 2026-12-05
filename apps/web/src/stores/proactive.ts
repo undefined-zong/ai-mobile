@@ -204,5 +204,11 @@ export const useProactiveStore = defineStore('proactive', () => {
     });
   }
 
-  return { rules, writing, clock, planFor, upcoming, tick, simulate, start };
+  /** 这台设备上发生的事让她马上来一条（学业第 4 条"你做出来了"）：主动消息接通了才发 */
+  function fireNow(c: Character, t: Touchpoint): Promise<FireResult> {
+    if (!useAiStore().isLive('proactive')) return Promise.resolve({ ok: false, reason: '主动消息还没接通' });
+    return fireManual(c, t);
+  }
+
+  return { rules, writing, clock, planFor, upcoming, tick, simulate, start, fireNow };
 });

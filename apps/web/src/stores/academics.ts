@@ -190,7 +190,9 @@ export const useAcademicsStore = defineStore('academics', () => {
     const done = (moved ?? f.progress !== old.progress) ? f.progress >= 1 : !!old.done;
     // 表单里不改 Canvas 的连接：没给的照旧连着
     const link = { ...(old.canvas ? { canvas: old.canvas } : {}), ...(old.url ? { url: old.url } : {}) };
-    c.items[i] = { id: old.id, ...link, ...f, ...(done ? { done } : {}) };
+    // 记过的一笔一笔不在表单里，照旧留着
+    c.items[i] = { id: old.id, ...link, ...f, ...(done ? { done } : {}), ...(old.notes?.length ? { notes: old.notes } : {}) };
+    if (done && !old.done) madeIt(`做完了 ${c.name} · ${f.title}`);
     return true;
   }
 
@@ -207,6 +209,12 @@ export const useAcademicsStore = defineStore('academics', () => {
     if (!it) return;
     it.done = !it.done;
     if (it.done) it.progress = 1;
+    if (it.done) madeIt(`做完了 ${course(courseId)?.name ?? ''} · ${it.title}`);
+  }
+
+  /** 你做出来了：她马上来看（第 4 条，services/studyProof.ts）；用到时才载入，免得和主动消息的 store 互相引用 */
+  function madeIt(text: string) {
+    void import('@/services/studyProof').then((m) => m.proofEvent(text));
   }
 
   // —— 作品集 ——
@@ -218,6 +226,7 @@ export const useAcademicsStore = defineStore('academics', () => {
     const from = extra.from?.trim().slice(0, 120);
     const body = extra.body?.trim().slice(0, 20000);
     state.data.proofs.unshift({ id: uid('p'), date: extra.date && DATE_RE.test(extra.date) ? extra.date : today.value, title: t, ...(from ? { from } : {}), ...(body ? { body } : {}) });
+    madeIt(`把一篇收进了作品集：${t}${from ? `（${from}）` : ''}${body ? `\n${[...body].slice(0, 600).join('')}` : ''}`);
     return true;
   }
 

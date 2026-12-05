@@ -936,6 +936,18 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     files: ['chat-daily.json', 'proactive.json'],
     added: ['studyNote'],
   },
+  {
+    // 学业第 4 条：你给她看证明、草稿、想到的解法，她先反应、再说具体那一步、再问你怎么想到的；只当观众
+    id: 'study:proof',
+    files: ['chat-daily.json', 'chat-call.json'],
+    added: ['studyProofRules'],
+  },
+  {
+    // 学业第 4 条：你在 App 里勾掉一项、作品集里多了一篇，她马上来看（study-proof 规则）
+    id: 'proactive:study-proof',
+    file: 'proactive.json',
+    added: ['studyProof'],
+  },
 ];
 
 /** 更新自带内容和所有预设的程序块位置，返回改了的那些。 */

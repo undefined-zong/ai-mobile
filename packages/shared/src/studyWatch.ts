@@ -57,6 +57,8 @@ export interface StudySnapshot {
     items: { title: string; due: string; days: number; progress: number; done?: boolean; first?: string; scope?: string; noted?: string[] }[];
   }[];
   watch: StudyWatchSettings;
+  /** 作品集里最近的几篇（"日期 题目"，新的在前）：她记着，过几天提起来 */
+  works?: string[];
   /** 晚上锁手机：几点锁（排"快锁手机了"）、手机上现在设着的密码（早上她那条消息带给你；不进提示词） */
   lock?: { at: string; code: string };
 }
@@ -82,6 +84,7 @@ export function studySnapshot(a: Academics | null | undefined): StudySnapshot | 
       })),
     })),
     watch: studyWatchSettings(a.watch),
+    ...(a.proofs.length ? { works: [...a.proofs].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 4).map((p) => `${p.date} ${p.title}${p.from ? `（${p.from}）` : ''}`) } : {}),
     ...(a.lock ? { lock: { at: a.lock.at, code: a.lock.code } } : {}),
   };
 }
@@ -222,6 +225,7 @@ export function studyBlock(s: StudySnapshot, userName: string, now: number, time
       lines.push(`今天最该做的：${pick.course} · ${it.title}${it.scope ? `（${it.scope}）` : ''}${it.first ? `；开头：${it.first}` : ''}${it.noted?.length ? `；${userName}记过：${it.noted.join(' / ')}` : ''}`);
     }
   }
+  if (s.works?.length) lines.push(`${userName}最近做出来的（作品集）：${s.works.join('；')}`);
   lines.push(signals.length ? `你今天留意到的：\n${signals.map((x) => `- ${x.text}`).join('\n')}` : '你今天留意到的：没什么不对劲的');
   return lines.join('\n');
 }

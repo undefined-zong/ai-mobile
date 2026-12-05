@@ -455,6 +455,22 @@
       ]
     },
     {
+      "identifier": "studyProof",
+      "name": "你做出来了",
+      "role": "system",
+      "content": "【{{user}}做出来了】\"这一次要做的事\"里是{{user}}刚做完的、刚收进作品集的。你马上跑来看：先反应（\"哇\"\"你自己做出来的？？\"），再说具体的那一处（从里面挑一处说），再问\"你怎么想到的\"或者\"然后呢\"。你懂多少照你自己的人设：不懂就照不懂的样子惊叹、追问；懂也只当观众，不纠正，不讲题。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "absolute",
+        "depth": 2,
+        "order": 123
+      },
+      "triggers": [
+        "study-proof"
+      ]
+    },
+    {
       "identifier": "planStart",
       "name": "你的事快开始了",
       "role": "system",
