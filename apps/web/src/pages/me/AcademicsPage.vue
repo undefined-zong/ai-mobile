@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { bioRows, courseLead, itemLead, leadLabel, nextItem, targetDate, todayPick, type AcademicItem, type Course } from '@app/shared';
+import { bioRows, courseLead, itemLead, leadLabel, nextItem, targetDate, TARGET_LEAD_DAYS, todayPick, type AcademicItem, type Course } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -53,6 +53,11 @@ function toggle(id: string) {
 function lead(course: Course) {
   if (!course.items.length) return { text: '还没加作业', tone: 'clear' as const };
   return leadLabel(courseLead(course, store.today));
+}
+
+/** 课下面的各项按截止日期排 */
+function byDue(course: Course) {
+  return [...course.items].sort((a, b) => a.due.localeCompare(b.due));
 }
 
 function nextText(course: Course) {
@@ -354,7 +359,7 @@ function saveProof() {
             <span :class="['i-lucide-chevron-down chev', { up: open === c.id }]" />
           </button>
           <div v-if="open === c.id" class="items">
-            <div v-for="it in c.items" :key="it.id" :class="['item', { done: it.done }]">
+            <div v-for="it in byDue(c)" :key="it.id" :class="['item', { done: it.done }]">
               <input type="checkbox" :checked="!!it.done" :aria-label="`${it.title} 做完了`" @change="store.toggleDone(c.id, it.id)" />
               <div class="flex-1 min-w-0">
                 <div class="flex items-center gap-2">
@@ -475,7 +480,7 @@ function saveProof() {
           <label class="lbl flex-1">大概要几天<input v-model.number="itemForm.days" class="box" type="number" min="0" max="60" step="1" /></label>
           <label class="lbl flex-1">做了 {{ itemForm.pct }}%<input v-model.number="itemForm.pct" class="range" type="range" min="0" max="100" step="5" /></label>
         </div>
-        <div class="text-[11.5px] text-ink-3 mt-2">「领先 / 正在追几天」按截止日期往前 3 天、减去还要的功夫算。</div>
+        <div class="text-[11.5px] text-ink-3 mt-2">「领先 / 正在追几天」按截止日期往前 {{ TARGET_LEAD_DAYS }} 天、减去还要的功夫算。</div>
         <div class="flex gap-2 mt-4">
           <van-button v-if="itemForm.id" round block @click="dropItem">删掉</van-button>
           <van-button type="primary" round block native-type="submit" :disabled="!itemReady">存好</van-button>

@@ -133,7 +133,8 @@ export const useAcademicsStore = defineStore('academics', () => {
     const i = c?.items.findIndex((x) => x.id === itemId) ?? -1;
     if (!c || !f || i < 0) return false;
     const old = c.items[i] as AcademicItem;
-    const done = f.progress >= 1 ? true : old.done && f.progress === old.progress ? true : undefined;
+    // 进度动了：到 100% 算做完；没动：照旧（勾掉又取消的那项，改个名字不会自己变回做完）
+    const done = f.progress !== old.progress ? f.progress >= 1 : !!old.done;
     c.items[i] = { id: old.id, ...f, ...(done ? { done } : {}) };
     return true;
   }
