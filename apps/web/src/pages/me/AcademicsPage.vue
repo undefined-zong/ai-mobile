@@ -1,5 +1,25 @@
 <script setup lang="ts">
-import { bioRows, courseLead, itemLead, leadLabel, nextItem, targetDate, TARGET_LEAD_DAYS, todayPick, type AcademicItem, type Course } from '@app/shared';
+import {
+  ACADEMICS_AI_LIMITS,
+  ACADEMICS_CANVAS_LIMITS,
+  ACADEMICS_TASKS,
+  bioRows,
+  courseLead,
+  DEFAULT_ITEM_DAYS,
+  itemLead,
+  leadLabel,
+  nextItem,
+  targetDate,
+  TARGET_LEAD_DAYS,
+  todayPick,
+  type AcademicItem,
+  type AcademicItemDraft,
+  type AcademicItemPatch,
+  type AcademicsAiSettings,
+  type AcademicsCanvasSettings,
+  type AcademicsChange,
+  type Course,
+} from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -9,7 +29,12 @@ import PageHeader from '@/layouts/PageHeader.vue';
 import { useAcademicsStore } from '@/stores/academics';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import { useHubStore } from '@/stores/hub';
+import { useLibraryStore } from '@/stores/library';
 import { usePersonaStore } from '@/stores/personas';
+import { SECRET_IDS, useServicesStore } from '@/stores/services';
+import { academicsStatus, draftAcademicItem, itemFormText, maybeAutoScan, runAcademics, type AcademicsRunResult } from '@/services/academics';
+import { testCanvas } from '@/services/canvas';
 
 /**
  * 我的 → 学业（设计文档 §9.19）：
@@ -19,15 +44,19 @@ import { usePersonaStore } from '@/stores/personas';
  * - 作品集：证出来的东西一篇一篇摆着，点开看誊干净的证明全文（公式用 KaTeX 显示），没誊的点开就誊；
  * - 传记：同一批东西按将来那本传记的样子排，你的名字是书名，数学家之路上的这一站是这一章；
  *   按月分节，两条之间没写的日子是空白页。
- * 目标、路线、课程、每一项作业和考试都是你自己填、自己改、自己删的；没填的地方空着，写着怎么填。
+ * - AI 帮你填（「学业」的 API + "学业"预设）：打开这页时离上次超过设置的小时数就自己从程序里收集一遍，也能点"从程序里收集"；
+ *   随口说一句、粘一段大纲让 AI 照着填；加一项时让 AI 补全空着的。看出来的先给你挑（AI 设置里开了"直接用上"就直接用上），用上后能撤销。
+ * - 接 Canvas（AI 设置里填学校 Canvas 的地址和访问令牌，经过云端 Hub 读）：收集时课、作业、截止、交没交一起拉回来，连着 Canvas 的项能点开 Canvas 上的那一页。
+ * 目标、路线、课程、每一项作业和考试也都能自己填、自己改、自己删；没填的地方空着，写着怎么填。
  */
 const router = useRouter();
 const store = useAcademicsStore();
 const app = useAppStore();
 const chars = useCharacterStore();
 
-onMounted(() => {
-  if (!store.state.data) void store.hydrate();
+onMounted(async () => {
+  if (!store.state.data) await store.hydrate();
+  maybeAutoScan();
 });
 
 const data = computed(() => store.state.data);
@@ -164,7 +193,7 @@ interface ItemForm {
 }
 const itemForm = ref<ItemForm | null>(null);
 function newItem(c: Course) {
-  itemForm.value = { courseId: c.id, courseName: c.name, id: null, title: '', scope: '', first: '', ref: '', due: '', days: 1, pct: 0 };
+  itemForm.value = { courseId: c.id, courseName: c.name, id: null, title: '', scope: '', first: '', ref: '', due: '', days: DEFAULT_ITEM_DAYS, pct: 0 };
 }
 function editItem(c: Course, it: AcademicItem) {
   itemForm.value = {
@@ -181,6 +210,40 @@ function editItem(c: Course, it: AcademicItem) {
   };
 }
 const itemReady = computed(() => !!itemForm.value?.title.trim() && /^\d{4}-\d{2}-\d{2}$/.test(itemForm.value.due));
+/** 让 AI 补全这一项：写了的不动，空着的补上（新加的一项连要几天也照 AI 估的） */
+const itemDrafting = ref(false);
+async function aiItem() {
+  const f = itemForm.value;
+  if (!f || itemDrafting.value) return;
+  itemDrafting.value = true;
+  const r = await draftAcademicItem(itemFormText(f.courseName, f, !f.id));
+  itemDrafting.value = false;
+  if (!r.ok) {
+    showToast(r.reason);
+    return;
+  }
+  // 等 AI 的时候表单关了或换了一项：不往别的表单里填
+  if (itemForm.value !== f) return;
+  const x = r.fields;
+  let n = 0;
+  for (const k of ['title', 'due', 'scope', 'first', 'ref'] as const) {
+    const v = x[k];
+    if (!f[k].trim() && v) {
+      f[k] = v;
+      n++;
+    }
+  }
+  if (!f.id && x.days !== undefined && x.days !== f.days) {
+    f.days = x.days;
+    n++;
+  }
+  const pct = x.done ? 100 : x.progress !== undefined ? Math.round(x.progress * 100) : 0;
+  if (!f.pct && pct) {
+    f.pct = pct;
+    n++;
+  }
+  showToast(n ? `补上了 ${n} 处` : '没找到能补的');
+}
 function saveItem() {
   const f = itemForm.value;
   if (!f || !itemReady.value) return;
@@ -203,6 +266,161 @@ async function dropItem() {
 function md(date: string) {
   const [, m, d] = date.split('-');
   return `${Number(m)} 月 ${Number(d)} 日`;
+}
+
+// —— AI 帮你填 ——
+const aiStatus = computed(() => academicsStatus());
+const aiPresetName = computed(() => useLibraryStore().presetForUse('academics')?.name ?? '');
+const said = ref('');
+const pending = computed(() => data.value?.pending ?? null);
+
+function ago(at: number) {
+  const min = Math.floor((Date.now() - at) / 60_000);
+  if (min < 1) return '刚刚';
+  if (min < 60) return `${min} 分钟前`;
+  if (min < 1440) return `${Math.floor(min / 60)} 小时前`;
+  return `${Math.floor(min / 1440)} 天前`;
+}
+
+/** AI 那一块底下的一行：正在做什么 / 上次怎么样 */
+const aiLine = computed(() => {
+  if (store.run.task) return { text: `正在${ACADEMICS_TASKS[store.run.task]}${store.run.step ? `：${store.run.step}` : '…'}`, error: false };
+  const scan = data.value?.scan;
+  if (!scan) return null;
+  const head = `上次${ACADEMICS_TASKS[scan.task]} · ${ago(scan.at)}${scan.via === 'auto' ? '（自己看的）' : ''}`;
+  if (scan.error) return { text: `${head} · 没看成：${scan.error}`, error: true };
+  return { text: `${head} · ${scan.found ? `看出来 ${scan.found} 处` : '没看出要填的'}`, error: false };
+});
+
+function report(r: AcademicsRunResult) {
+  if (!r.ok) showToast(r.reason);
+  else if (!r.found) showToast('没看出要填的');
+  else if (r.applied) showToast(`填好了 ${r.found} 处`);
+  else openReview();
+}
+async function collect() {
+  report(await runAcademics('academics-scan', { via: 'manual' }));
+}
+async function fill() {
+  const r = await runAcademics('academics-fill', { input: said.value, via: 'manual' });
+  if (r.ok) said.value = '';
+  report(r);
+}
+function undo() {
+  store.undoApplied();
+  showToast('撤销了');
+}
+
+// —— AI 看出来的：挑着用 ——
+const reviewOpen = ref(false);
+const picked = ref<string[]>([]);
+function openReview() {
+  picked.value = (pending.value?.changes ?? []).filter(alive).map((c) => c.key);
+  reviewOpen.value = true;
+}
+function applyPicked() {
+  const n = store.applyPending(picked.value);
+  reviewOpen.value = false;
+  showToast(n ? `用上了 ${n} 处` : '一处都没用');
+}
+function dropPending() {
+  store.dismissPending();
+  reviewOpen.value = false;
+}
+
+function courseOf(id: string) {
+  return data.value?.courses.find((c) => c.id === id);
+}
+/** 要改的课、项还在不在（AI 看完以后你可能删掉了） */
+function alive(c: AcademicsChange) {
+  if (c.kind === 'course-edit' || c.kind === 'item-add') return !!courseOf(c.courseId);
+  if (c.kind === 'item-edit') return !!courseOf(c.courseId)?.items.some((i) => i.id === c.itemId);
+  return true;
+}
+const pctOf = (p: number) => `${Math.round(p * 100)}%`;
+function itemLine(d: AcademicItemDraft) {
+  return [d.title, `截止 ${md(d.due)}`, `要 ${d.days} 天`, d.done ? '做完了' : d.progress ? `做了 ${pctOf(d.progress)}` : '', d.scope ?? '', d.canvas ? '连着 Canvas' : ''].filter(Boolean).join(' · ');
+}
+function patchLines(old: AcademicItem, p: AcademicItemPatch) {
+  const out: string[] = [];
+  if (p.title !== undefined) out.push(`改名：${old.title} → ${p.title}`);
+  if (p.due !== undefined) out.push(`截止：${md(old.due)} → ${md(p.due)}`);
+  if (p.scope !== undefined) out.push(`包括：${p.scope}`);
+  if (p.first !== undefined) out.push(`开头那一题：${p.first}`);
+  if (p.ref !== undefined) out.push(`讲义 / 教材位置：${p.ref}`);
+  if (p.days !== undefined) out.push(`要几天：${old.days} → ${p.days}`);
+  if (p.progress !== undefined) out.push(`做了：${pctOf(old.progress)} → ${pctOf(p.progress)}`);
+  if (p.done !== undefined) out.push(p.done ? '勾掉：做完了' : '取消勾掉');
+  if (p.canvas !== undefined) out.push('连上 Canvas 上的这一项');
+  return out;
+}
+/** 一处改动写成给你看的：标题和几行 */
+function describe(c: AcademicsChange): { head: string; lines: string[] } {
+  const gone = { head: '已经不在了', lines: ['这门课或这一项后来删掉了，用不上'] };
+  switch (c.kind) {
+    case 'goal':
+      return { head: '大目标', lines: [c.goal, ...(data.value?.goal ? [`原来：${data.value.goal}`] : [])] };
+    case 'road':
+      return { head: '数学家之路', lines: [c.stops.map((s, i) => (i === c.now ? `【${s}】` : s)).join(' → ')] };
+    case 'course-add':
+      return { head: `加一门课：${c.name}${c.incomplete ? '（Incomplete）' : ''}${c.canvas ? '（连着 Canvas）' : ''}`, lines: c.items.map(itemLine) };
+    case 'course-edit': {
+      const co = courseOf(c.courseId);
+      if (!co) return gone;
+      const lines = [c.name ? `改名叫 ${c.name}` : '', c.incomplete === undefined ? '' : c.incomplete ? '标成 Incomplete' : '不再是 Incomplete', c.canvas ? '连上 Canvas 上的这门课' : ''].filter(Boolean);
+      return { head: `改课：${co.name}`, lines };
+    }
+    case 'item-add': {
+      const co = courseOf(c.courseId);
+      return co ? { head: `${co.name} · 加一项`, lines: [itemLine(c.item), ...(c.item.first ? [`开头那一题：${c.item.first}`] : []), ...(c.item.ref ? [`讲义 / 教材位置：${c.item.ref}`] : [])] } : gone;
+    }
+    case 'item-edit': {
+      const co = courseOf(c.courseId);
+      const old = co?.items.find((i) => i.id === c.itemId);
+      return co && old ? { head: `${co.name} · ${old.title}`, lines: patchLines(old, c.patch) } : gone;
+    }
+    case 'proof-add':
+      return { head: '作品集 · 加一篇', lines: [`${c.title}（${md(c.date)}${c.from ? ` · ${c.from}` : ''}）`] };
+  }
+}
+
+// —— AI 设置（连同接 Canvas）——
+const aiForm = ref<AcademicsAiSettings | null>(null);
+const services = useServicesStore();
+const hub = useHubStore();
+/** Canvas 的地址、发几个字；访问令牌存在这台设备的 secrets 里 */
+const canvasForm = ref<AcademicsCanvasSettings & { token: string }>({ ...store.canvasSettings, token: '' });
+const canvasTest = ref<{ ok: boolean; text: string; fix?: string } | null>(null);
+const canvasTesting = ref(false);
+const hubCanvasState = computed(() => (hub.connected ? (hub.status && !hub.supportsCanvas ? '版本太旧' : '已连接') : '未连接'));
+function openAiSettings() {
+  aiForm.value = { ...store.aiSettings };
+  canvasForm.value = { ...store.canvasSettings, token: services.canvasToken };
+  canvasTest.value = null;
+  void hub.ensureStatus();
+}
+function saveCanvas() {
+  const { token, ...settings } = canvasForm.value;
+  store.setCanvasSettings(settings);
+  services.setSecret(SECRET_IDS.canvasToken, token);
+}
+function saveAiSettings() {
+  if (aiForm.value) store.setAiSettings(aiForm.value);
+  saveCanvas();
+  aiForm.value = null;
+}
+/** 测试连接：先存下填的地址和令牌，再读一下你是谁 */
+async function testCanvasNow() {
+  if (canvasTesting.value) return;
+  saveCanvas();
+  canvasTesting.value = true;
+  const r = await testCanvas();
+  canvasTesting.value = false;
+  canvasTest.value = r.ok ? { ok: true, text: `连上了${r.name ? `：${r.name}` : ''}` } : { ok: false, text: r.reason, fix: r.fix };
+}
+function goFix(path: string) {
+  aiForm.value = null;
+  void router.push(path);
 }
 
 function itemState(item: AcademicItem) {
@@ -265,6 +483,46 @@ function saveProof() {
   <div class="page" data-page="academics">
     <PageHeader title="学业" :subtitle="data ? `今天 ${md(store.today)}` : ''" :back="false" />
     <div v-if="data" class="page-scroll pb-8">
+      <!-- AI 帮你填 -->
+      <section class="mx-4 mt-3 card-box" data-testid="ai-fill">
+        <div class="flex items-center gap-1.5">
+          <span class="i-lucide-sparkles text-accent-ink" />
+          <span class="flex-1 text-[13.5px] font-600">AI 帮你填</span>
+          <button type="button" class="edit-btn" aria-label="AI 设置" data-testid="ai-settings" @click="openAiSettings"><span class="i-lucide-settings-2" /></button>
+        </div>
+        <form v-if="aiStatus.ok" class="mt-2" @submit.prevent="fill">
+          <textarea
+            v-model="said"
+            class="area tight"
+            rows="2"
+            placeholder="随口说一句（下周五交 PS6，第 2–5 题），或者把课程大纲、作业要求整段粘进来"
+            aria-label="给 AI 的"
+          />
+          <div class="flex gap-2 mt-2">
+            <van-button size="small" round :loading="store.run.task === 'academics-scan'" :disabled="!!store.run.task" data-testid="ai-collect" @click="collect">
+              从程序里收集
+            </van-button>
+            <span class="flex-1" />
+            <van-button size="small" round type="primary" native-type="submit" :loading="store.run.task === 'academics-fill'" :disabled="!!store.run.task || !said.trim()">
+              照这个填
+            </van-button>
+          </div>
+        </form>
+        <div v-else class="text-[12.5px] text-ink-3 mt-2 leading-relaxed">
+          {{ aiStatus.reason }}
+          <button type="button" class="add-btn" @click="goFix(aiStatus.fix)">去设置<span class="i-lucide-chevron-right" /></button>
+        </div>
+        <div v-if="aiLine" :class="['ai-line', { err: aiLine.error }]">{{ aiLine.text }}</div>
+        <button v-if="pending" type="button" class="pending" data-testid="ai-pending" @click="openReview">
+          <span class="flex-1 text-left">AI 看出来 {{ pending.changes.length }} 处可以填</span>
+          <span>看看</span><span class="i-lucide-chevron-right" />
+        </button>
+        <div v-if="store.lastApplied" class="ai-line flex items-center">
+          <span class="flex-1">刚才用上了 {{ store.lastApplied.count }} 处</span>
+          <button type="button" class="add-btn" data-testid="ai-undo" @click="undo"><span class="i-lucide-undo-2" />撤销</button>
+        </div>
+      </section>
+
       <!-- 大目标和数学家之路 -->
       <section class="mx-4 mt-3 goal">
         <div class="flex items-center">
@@ -343,7 +601,7 @@ function saveProof() {
         <button type="button" class="add-btn" data-testid="add-course" @click="newCourse"><span class="i-lucide-plus" />加一门课</button>
       </div>
       <section v-if="!data.courses.length" class="mx-4 card-box empty" data-testid="courses-empty">
-        这学期的课还没填。点右上角「加一门课」，再把作业、考试和截止日期一项项加在课下面。
+        这学期的课还没填。点上面「从程序里收集」让 AI 从聊天、日程这些地方找，或者把课程大纲粘进去让 AI 照着填；也可以点右上角「加一门课」自己加。
       </section>
       <section v-else class="mx-4 card-box py-1">
         <div v-for="c in data.courses" :key="c.id" class="course">
@@ -365,6 +623,7 @@ function saveProof() {
                 <div class="flex items-center gap-2">
                   <span class="title text-[13.5px] flex-1 min-w-0 truncate">{{ it.title }}</span>
                   <span :class="['lead sm', itemState(it).tone]">{{ itemState(it).text }}</span>
+                  <a v-if="it.url" :href="it.url" target="_blank" rel="noopener noreferrer" class="icon-btn" :aria-label="`在 Canvas 上打开${it.title}`"><span class="i-lucide-external-link" /></a>
                   <button type="button" class="icon-btn" :aria-label="`改${it.title}`" @click="editItem(c, it)"><span class="i-lucide-pencil" /></button>
                 </div>
                 <div v-if="it.scope" class="text-[12px] text-ink-2 mt-0.5">{{ it.scope }}</div>
@@ -453,6 +712,103 @@ function saveProof() {
       </div>
     </van-popup>
 
+    <!-- AI 看出来的：挑着用 -->
+    <van-popup :show="reviewOpen && !!pending" position="bottom" round :style="{ maxHeight: '88%' }" @update:show="(v: boolean) => !v && (reviewOpen = false)">
+      <div v-if="pending" class="sheet" data-testid="review-sheet">
+        <div class="text-[12px] text-ink-3">{{ ACADEMICS_TASKS[pending.task] }} · {{ ago(pending.at) }} · {{ pending.model }}</div>
+        <div class="sheet-title">AI 看出来的</div>
+        <div v-if="pending.note" class="text-[13px] text-ink-2 mt-1 leading-relaxed">{{ pending.note }}</div>
+        <div class="mt-3">
+          <label v-for="c in pending.changes" :key="c.key" :class="['change', { gone: !alive(c) }]">
+            <input v-model="picked" type="checkbox" :value="c.key" :disabled="!alive(c)" />
+            <div class="flex-1 min-w-0">
+              <div class="change-head">{{ describe(c).head }}</div>
+              <div v-for="(l, i) in describe(c).lines" :key="i" class="change-line">{{ l }}</div>
+              <div v-if="c.why" class="change-why">{{ c.why }}</div>
+            </div>
+          </label>
+        </div>
+        <div class="flex gap-2 mt-4">
+          <van-button round block @click="dropPending">都不要</van-button>
+          <van-button type="primary" round block :disabled="!picked.length" data-testid="apply-picked" @click="applyPicked">用上选中的 {{ picked.length }} 处</van-button>
+        </div>
+      </div>
+    </van-popup>
+
+    <!-- AI 设置 -->
+    <van-popup :show="!!aiForm" position="bottom" round :style="{ maxHeight: '92%' }" @update:show="(v: boolean) => !v && (aiForm = null)">
+      <form v-if="aiForm" class="sheet" data-testid="ai-settings-sheet" @submit.prevent="saveAiSettings">
+        <div class="sheet-title">AI 帮你填</div>
+        <label class="lbl">
+          打开学业页时，离上次收集超过几小时就自己再收集一遍（0 = 不自动）
+          <input v-model.number="aiForm.autoHours" class="box" type="number" :min="ACADEMICS_AI_LIMITS.autoHours.min" :max="ACADEMICS_AI_LIMITS.autoHours.max" step="1" />
+        </label>
+        <label class="check"><input v-model="aiForm.autoApply" type="checkbox" />AI 看出来的直接用上，不先给我看（用上后能撤销）</label>
+        <div class="flex gap-3">
+          <label class="lbl flex-1">
+            聊天、陪伴学习、一起看书往前看几天
+            <input v-model.number="aiForm.pastDays" class="box" type="number" :min="ACADEMICS_AI_LIMITS.pastDays.min" :max="ACADEMICS_AI_LIMITS.pastDays.max" step="1" />
+          </label>
+          <label class="lbl flex-1">
+            平行时空、Google 日历往后看几天
+            <input v-model.number="aiForm.aheadDays" class="box" type="number" :min="ACADEMICS_AI_LIMITS.aheadDays.min" :max="ACADEMICS_AI_LIMITS.aheadDays.max" step="1" />
+          </label>
+        </div>
+        <div class="text-[11.5px] text-ink-3 mt-3 leading-relaxed">从哪些地方收集、怎么认作业和截止日期，都在"学业"预设里改：关掉哪块程序填充块，程序就不去读那块。</div>
+        <button type="button" class="link-row mt-3" @click="goFix('/me/api?feature=academics')">
+          <span class="i-lucide-plug" /><span class="flex-1">学业的 API</span><span class="text-ink-3">{{ aiStatus.ok ? '接通了' : '没接通' }}</span><span class="i-lucide-chevron-right text-ink-3" />
+        </button>
+        <button type="button" class="link-row" @click="goFix('/me/presets?cat=academics')">
+          <span class="i-lucide-scroll-text" /><span class="flex-1">学业预设</span><span class="text-ink-3 truncate max-w-[50%]">{{ aiPresetName || '没有' }}</span><span class="i-lucide-chevron-right text-ink-3" />
+        </button>
+        <div class="sheet-title mt-5">接 Canvas</div>
+        <label class="lbl">
+          学校 Canvas 的地址
+          <input v-model="canvasForm.base" class="box" inputmode="url" autocomplete="off" placeholder="https://canvas.你的学校.edu" />
+        </label>
+        <label class="lbl">
+          访问令牌（只存在这台设备）
+          <input v-model="canvasForm.token" class="box" type="password" autocomplete="off" placeholder="Canvas → 账户 → 设置 → 新访问许可证" />
+        </label>
+        <div class="flex gap-3">
+          <label class="lbl flex-1">
+            每项作业的说明最多发几个字（0 = 不发）
+            <input v-model.number="canvasForm.detailChars" class="box" type="number" :min="ACADEMICS_CANVAS_LIMITS.detailChars.min" :max="ACADEMICS_CANVAS_LIMITS.detailChars.max" step="100" />
+          </label>
+          <label class="lbl flex-1">
+            每门课的大纲最多发几个字（0 = 不发）
+            <input v-model.number="canvasForm.syllabusChars" class="box" type="number" :min="ACADEMICS_CANVAS_LIMITS.syllabusChars.min" :max="ACADEMICS_CANVAS_LIMITS.syllabusChars.max" step="500" />
+          </label>
+        </div>
+        <div class="text-[11.5px] text-ink-3 mt-3 leading-relaxed">
+          令牌在 Canvas 左边的"账户 → 设置"里，"已批准的集成"下面点"新访问许可证"生成（英文界面是 Account → Settings → New Access Token）。
+          Canvas 不让浏览器直接读，经过你的云端 Hub 转一下，令牌只随每次请求带过去，Hub 不存。
+          接上以后，从程序里收集时把 Canvas 上的课、作业、截止、交没交、课程大纲和日历上的考试一起交给 AI（往前、往后看几天按上面的设置）；截止日期和交没交以 Canvas 为准，AI 漏掉的还没交的作业程序自己补上。
+        </div>
+        <div class="flex items-center gap-3 mt-3">
+          <button type="button" class="add-btn" :disabled="canvasTesting" @click="testCanvasNow">
+            <span :class="canvasTesting ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-plug-zap'" />测试连接
+          </button>
+          <span v-if="canvasTest" :class="['text-[12px] flex-1 min-w-0', canvasTest.ok ? 'text-ink-2' : 'text-warn']">{{ canvasTest.text }}</span>
+        </div>
+        <button type="button" class="link-row mt-2" @click="goFix('/me/sync')">
+          <span class="i-lucide-cloud" /><span class="flex-1">云端 Hub</span><span class="text-ink-3">{{ hubCanvasState }}</span><span class="i-lucide-chevron-right text-ink-3" />
+        </button>
+        <div v-if="data?.canvasSkip?.length" class="src-row items-center">
+          <span class="flex-1">你删掉过的 {{ data.canvasSkip.length }} 门课和项，程序不再从 Canvas 补回来</span>
+          <button type="button" class="text-accent-ink" @click="store.clearCanvasSkip()">清空</button>
+        </div>
+        <template v-if="data?.scan?.sources.length">
+          <div class="text-[12px] text-ink-3 mt-4">上次发给 AI 的材料</div>
+          <div v-for="src in data.scan.sources" :key="src.name" class="src-row">
+            <span class="flex-1 min-w-0 truncate">{{ src.name }}</span><span>{{ src.chars ? `${src.chars} 字` : '没有内容' }}</span>
+          </div>
+          <div v-for="(n, i) in data.scan.notes ?? []" :key="i" class="src-note">{{ n }}</div>
+        </template>
+        <van-button type="primary" round block class="mt-5" native-type="submit">存好</van-button>
+      </form>
+    </van-popup>
+
     <!-- 加 / 改一门课 -->
     <van-popup :show="!!courseForm" position="bottom" round @update:show="(v: boolean) => !v && (courseForm = null)">
       <form v-if="courseForm" class="sheet" data-testid="course-sheet" @submit.prevent="saveCourse">
@@ -471,6 +827,9 @@ function saveProof() {
       <form v-if="itemForm" class="sheet" data-testid="item-sheet" @submit.prevent="saveItem">
         <div class="text-[12px] text-ink-3">{{ itemForm.courseName }}</div>
         <div class="sheet-title">{{ itemForm.id ? '改这一项' : '加一项' }}</div>
+        <button v-if="aiStatus.ok" type="button" class="add-btn mt-2" :disabled="itemDrafting" data-testid="ai-item" @click="aiItem">
+          <span :class="itemDrafting ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-sparkles'" />{{ itemDrafting ? 'AI 在找…' : '让 AI 补全空着的' }}
+        </button>
         <label class="lbl">名字<input v-model="itemForm.title" class="box" maxlength="60" placeholder="作业、考试或 project 的名字" /></label>
         <label class="lbl">截止日期<input v-model="itemForm.due" class="box" type="date" /></label>
         <label class="lbl">包括什么<input v-model="itemForm.scope" class="box" maxlength="400" placeholder="哪几题、哪几章，照原样写" /></label>
@@ -851,6 +1210,85 @@ function saveProof() {
   font-size: 15px;
   line-height: 1.8;
   color: var(--ink);
+}
+.ai-line {
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.ai-line.err {
+  color: var(--warn);
+}
+.pending {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.change {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel);
+}
+.change + .change {
+  margin-top: 6px;
+}
+.change input {
+  margin-top: 3px;
+  accent-color: var(--accent);
+}
+.change.gone {
+  opacity: 0.5;
+}
+.change-head {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.change-line {
+  margin-top: 2px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.change-why {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+  color: var(--ink);
+  text-align: left;
+}
+.src-row {
+  display: flex;
+  gap: 8px;
+  padding: 5px 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.src-note {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--warn);
 }
 .area.tight {
   margin-top: 0;

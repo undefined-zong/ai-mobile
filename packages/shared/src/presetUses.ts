@@ -21,6 +21,7 @@ import { SOCIAL_TASKS } from './types/social.ts';
  *   都是"社媒"分类的预设、调"社媒"的 API；朋友圈的配图用"配图"的生图预设，社群帖子的配图用"社群配图"（community-image，可以跟随配图）。
  * - 立绘：AI 画立绘用"立绘"预设（sprite）：写外观 tags、各个表情和动作的 tags、出图参数都在它里面。
  * - 助手："我的 → 助手"用"助手"预设（assistant），调"助手"的 API。
+ * - 学业：学业页的"AI 帮你填"（从程序里收集、照你给的填、补全一项）用"学业"预设（academics），调"学业"的 API。
  * - 平行时空：她给你留言、回你的留言、你请她改日程都用"平行时空"预设（parallel），调"平行时空"的 API；
  *   每天到点把日程计划、家务、健康计划整理成你的一份计划用"平行时空 · 整理你的一天"（parallel-plan，同一类预设、同一个 API）；
  *   "记一件事"里让 AI 把随口说的整理成要做的事、避开冲突排进去用"平行时空 · AI 记一件事"（parallel-capture，同一类预设、同一个 API）。
@@ -42,6 +43,7 @@ export type PresetUseId =
   | 'economy'
   | 'economy-ledger'
   | 'planner'
+  | 'academics'
   | 'parallel'
   | 'parallel-plan'
   | 'parallel-capture'
@@ -290,6 +292,14 @@ export const PRESET_USES: PresetUse[] = [
   { id: 'economy-ledger', category: 'economy', label: '记账', desc: '开了自动记账的角色每晚 21:00 记当天的账：按Ta今天的节律、经济和你们的聊天，可以超支、有剩或刚好（"角色 → 经济 → 自动记账"）', icon: 'i-lucide-receipt-text', follow: null },
   { id: 'economy', category: 'economy', label: '写Ta的经济', desc: '按角色卡和世界书写Ta用什么钱、生活水平、每月进账和每个月的钱花在哪（"角色 → 经济 → 让 AI 按角色卡写"）', icon: 'i-lucide-coins', follow: null },
   { id: 'planner', category: 'planner', label: '日程计划', desc: '日程系统：每天到点看邮件、日程、家务和健康计划，排你这周和今天的计划（"我的 → 日程计划"）', icon: 'i-lucide-calendar-check', follow: null },
+  {
+    id: 'academics',
+    category: 'academics',
+    label: '学业',
+    desc: '学业页的"AI 帮你填"：从程序里收集课、作业、考试、截止日期和进度（打开学业页时到点自己看，也能点"从程序里收集"），照你随口说的、粘进来的大纲填，加一项时补全空着的',
+    icon: 'i-lucide-school',
+    follow: null,
+  },
   {
     id: 'parallel',
     category: 'parallel',

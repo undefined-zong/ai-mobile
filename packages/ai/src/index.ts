@@ -83,6 +83,7 @@ export * from './agents/health.ts';
 export * from './agents/economy.ts';
 export * from './agents/ledger.ts';
 export * from './agents/planner.ts';
+export * from './agents/academics.ts';
 export * from './mcp/client.ts';
 export * from './mcp/oauth.ts';
 export * from './agents/device.ts';

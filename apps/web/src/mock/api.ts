@@ -5,7 +5,7 @@ import type { AgentRoute } from '@app/shared';
  * 第一次打开时各功能的设置。API 设置按功能分：每个功能自己选渠道、填地址、Key、模型。
  * - 主对话还没设置：选渠道、填 Key 之后真的调用；
  * - 「陪伴 · 快速」先跟随主对话，想用便宜快的模型就单独设置；
- * - 生图提示词、节律、控制指令、约会、休息跟随「陪伴 · 快速」；心跳、番外、创作 · 小说、总结、健康计划、主动消息、社媒（朋友圈和社群）、日记、平行时空、助手、识图跟随主对话；
+ * - 生图提示词、节律、控制指令、约会、休息跟随「陪伴 · 快速」；心跳、番外、创作 · 小说、总结、健康计划、学业、主动消息、社媒（朋友圈和社群）、日记、平行时空、助手、识图跟随主对话；
  * - 向量化、语音合成、语音识别先选好硅基流动，生图先选好 NovelAI，只差 Key。
  * 没填 Key 的功能继续用演示模型，所以不填也能逛。
  */
@@ -36,6 +36,8 @@ export function defaultRoutes(): AgentRoute[] {
     { role: 'economy', follow: 'main', api: null, backup: null, runsOn: 'device' },
     // 日程计划：要按工具说明调 MCP、读长邮件，默认跟随主对话；每天到点在云端跑（没连云端时在 App 里"立即生成"）
     { role: 'planner', follow: 'main', api: null, backup: null, runsOn: 'hub' },
+    // 学业：要读一大堆材料（聊天、记忆、日程……）照格式写，默认跟随主对话（想用上下文更长、更便宜的模型就单独设置）
+    { role: 'academics', follow: 'main', api: null, backup: null, runsOn: 'device' },
     // 心跳的控制指令：要快，默认跟随「陪伴 · 快速」
     { role: 'device', follow: 'companion', api: null, backup: null, runsOn: 'device' },
     // 主动消息不设每日 token 上限：设了的话消息一多就被拦住，看起来像她不来找你了（要省钱可以在 API 设置里自己填）

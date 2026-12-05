@@ -19,6 +19,7 @@ import { runHealthScheduled } from './health.ts';
 import { mcpSecret, runPlannerNow, runPlannerScheduled, saveMcpSecret } from './planner.ts';
 import { bilibiliFavFolders, bilibiliFavVideos, bilibiliIds, bilibiliInfo, searchBilibili, VIDEO_BATCH_MAX } from './video.ts';
 import { wereadMcp } from './weread.ts';
+import { canvasGet } from './canvas.ts';
 import { publicPage } from './publicPages.ts';
 import { INGEST_POST_PATHS, ingestApi, ingestPost, ingestStatus } from './ingest.ts';
 
@@ -158,6 +159,8 @@ async function api(request: Request, env: Env): Promise<Response> {
 
   // 一起看书：内置的微信读书 MCP（书架、笔记和章节正文；微信读书的登录信息在请求头里，Hub 不存）
   if (path === '/v1/weread/mcp') return wereadMcp(request);
+  // 学业接 Canvas：Canvas 不让浏览器跨域读，App 让 Worker 转一下（令牌只随请求带来，不存）
+  if (path === '/v1/canvas/get' && request.method === 'POST') return json(await canvasGet(await body<{ url?: unknown; token?: unknown }>(request)));
 
   // 多设备同步：聊天、朋友圈、社群、记忆、角色、设置……（按条推拉），图片和文件按哈希存
   if (path.startsWith('/v1/sync/')) return syncApi(request, env, url, device.id);
@@ -194,7 +197,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       memoryConfigured: !!memoryConfigured, lastMemoryError, socialConfigured: !!socialConfigured, lastSocialError, lastCommunityError,
       plannerConfigured: !!plannerConfigured, lastPlannerError, plannerMcp: plannerMcp.results.map((r) => r.server_id),
       parallelConfigured: !!parallelConfigured, lastParallelError, lastParallelPlanError, healthConfigured: !!healthConfigured, lastHealthError, mapsConfigured: !!mapsConfigured, economyConfigured: !!economyConfigured, lastLedgerError, diaryConfigured: !!diaryConfigured, lastDiaryError,
-      weread: true, mcpCall: true, videoBrowse: true, videoInfo: true, ...ingest, ...syncStatus(env), vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null, channels: channels.results });
+      weread: true, mcpCall: true, canvas: true, videoBrowse: true, videoInfo: true, ...ingest, ...syncStatus(env), vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null, channels: channels.results });
   }
   if (path === '/v1/proactive/enabled' && request.method === 'PUT') {
     const { enabled } = await body<{ enabled: boolean }>(request);

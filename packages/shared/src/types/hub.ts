@@ -125,6 +125,8 @@ export interface HubStatus {
   weread?: boolean;
   /** 能用云端存的登录信息调日历 MCP 的单个工具（/v1/planner/mcp/:id/call：平行时空把记的事同步进 Google 日历）；旧版 Worker 没有这个字段 */
   mcpCall?: boolean;
+  /** 能替学业读 Canvas（/v1/canvas/get：Canvas 不让浏览器跨域读）；旧版 Worker 没有这个字段 */
+  canvas?: boolean;
   /** B 站搜索能换一批（/v1/video/search 带 page）、能读 B 站收藏夹（/v1/video/fav/*）；旧版 Worker 没有这个字段 */
   videoBrowse?: boolean;
   /** 能查 B 站视频的分 P（/v1/video/info）；旧版 Worker 没有这个字段 */
