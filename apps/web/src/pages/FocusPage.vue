@@ -202,7 +202,7 @@ interface RailItem {
   badge: number;
 }
 const leftRail = computed((): RailItem[] => [
-  { key: 'academics', to: '/academics', label: '学业', icon: 'i-lucide-graduation-cap', badge: 0 },
+  { key: 'academics', to: '/academics', label: '学业', icon: 'i-lucide-school', badge: 0 },
   { key: 'map', to: her.value ? `${app.mapPath}?world=${encodeURIComponent(her.value.id)}` : app.mapPath, label: '地图', icon: 'i-lucide-map', badge: 0 },
   { key: 'memories', to: '/memories', label: '回忆', icon: 'i-lucide-book-heart', badge: 0 },
   { key: 'me', to: '/me', label: '我的', icon: 'i-lucide-user-round', badge: 0 },

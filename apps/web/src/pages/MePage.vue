@@ -200,7 +200,7 @@ const groups = computed((): { title: string; rows: Row[] }[] => [
       { icon: 'i-lucide-calendar-clock', label: '节律', value: rhythmValue.value, to: '/me/rhythm' },
       { icon: 'i-lucide-heart-pulse', label: '健康计划', value: me.value.health?.enabled ? '' : '健康系统没开', to: '/me/health' },
       { icon: 'i-lucide-watch', label: '手表数据', value: watchValue.value, to: '/me/workout-data' },
-      { icon: 'i-lucide-graduation-cap', label: '学业', value: academicsValue.value, to: '/academics' },
+      { icon: 'i-lucide-school', label: '学业', value: academicsValue.value, to: '/academics' },
       { icon: 'i-lucide-calendar-check', label: '日程计划', value: me.value.planner?.enabled ? '' : '日程系统没开', to: '/me/planner' },
       { icon: weather.mine?.icon ?? 'i-lucide-cloud-sun', label: '环境与作息', value: envValue.value, to: '/me/environment' },
     ],

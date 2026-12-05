@@ -33,7 +33,7 @@ const tabs = computed((): Tab[] => {
   // 社媒（朋友圈 + 社群）：有没看过的（她们新发的、新回你的，你加入的社群里的新帖）时显示条数
   const socialTab: Tab = { to: '/social', label: '社媒', icon: 'i-lucide-aperture', badge: social.unread + community.unread };
   // 学业：一个页签，紧挨着消息
-  const study: Tab = { to: '/academics', label: '学业', icon: 'i-lucide-graduation-cap', badge: 0 };
+  const study: Tab = { to: '/academics', label: '学业', icon: 'i-lucide-school', badge: 0 };
   const tail: Tab[] = [
     { to: '/memories', label: '回忆', icon: 'i-lucide-book-heart', badge: 0, dot: true },
     { to: '/me', label: '我的', icon: 'i-lucide-user-round', badge: 0 },

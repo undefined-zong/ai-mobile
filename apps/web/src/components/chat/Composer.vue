@@ -216,7 +216,7 @@ defineExpose({ focus: () => input.value?.focus() });
         @focus="plusOpen = false; stickerOpen = false"
       />
       <button v-if="!compact && packs.length" class="icon-btn shrink-0" :aria-label="stickerOpen ? '收起表情包' : '表情包'" :aria-expanded="stickerOpen" data-testid="sticker-toggle" @click="toggleStickers">
-        <span class="i-lucide-smile text-[22px]" :class="stickerOpen ? 'text-accent-ink' : 'text-ink-2'" />
+        <span class="i-lucide-smile text-[23px]" :class="stickerOpen ? 'text-accent-ink' : 'text-ink-2'" />
       </button>
       <button v-if="busy" class="send stop" aria-label="停止生成" @click="emit('stop')">
         <span class="i-lucide-square text-[15px]" />
