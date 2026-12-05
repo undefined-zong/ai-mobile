@@ -6,6 +6,10 @@ import {
   bioRows,
   STUDY_WATCH_LIMITS,
   zonedDateKey,
+  zonedParts,
+  anyBehind,
+  lockView,
+  newLockCode,
   chapterLabel,
   courseLead,
   currentChapter,
@@ -28,7 +32,7 @@ import {
   type Course,
 } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
 import RichText from '@/components/common/RichText.vue';
@@ -515,6 +519,52 @@ function promiseDay(at: number): { text: string; due: boolean } {
   return { text: md(day), due: false };
 }
 
+// —— 晚上锁手机（第 2 条）：几点锁你定，密码 App 出；有课在追时锁着看不到，早上她带给你 ——
+const env = useEnvironmentStore();
+const nowTick = ref(Date.now());
+const tick = setInterval(() => {
+  nowTick.value = Date.now();
+  rotateLock();
+}, 60_000);
+onBeforeUnmount(() => clearInterval(tick));
+const lock = computed(() => data.value?.lock ?? null);
+const wakeTime = computed(() => env.settings.wakeTime);
+const nowMin = computed(() => {
+  const p = zonedParts(nowTick.value, env.settings.timezone);
+  return p.hour * 60 + p.minute;
+});
+const lockNow = computed(() =>
+  lock.value && data.value ? lockView(lock.value, { today: store.today, nowMin: nowMin.value, wakeTime: wakeTime.value, behind: anyBehind(data.value.courses, store.today) }) : null,
+);
+function rotateLock() {
+  store.lockRotate(nowMin.value, wakeTime.value);
+}
+rotateLock();
+const lockShown = ref(false);
+const lockForm = ref<{ at: string; code: string } | null>(null);
+function openLock() {
+  lockForm.value = { at: lock.value?.at ?? '01:30', code: lock.value?.code ?? newLockCode() };
+}
+/** 第一次设（或者设了还没点过"设好了"）：密码给你，在 iPhone 上设好再点 */
+const lockFirst = computed(() => !lock.value?.setOn);
+function saveLock() {
+  const f = lockForm.value;
+  if (!f) return;
+  store.setLockTime(f.at, f.code);
+  if (lockFirst.value) store.lockApplied();
+  lockForm.value = null;
+}
+async function stopLock() {
+  const code = lock.value?.code ?? '';
+  try {
+    await showConfirmDialog({ title: '不锁了？', message: `在 iPhone 的设置里关掉停用时间、屏幕使用时间密码要输密码：${code}`, confirmButtonText: '不锁了', cancelButtonText: '算了' });
+  } catch {
+    return;
+  }
+  store.clearLock();
+  lockForm.value = null;
+}
+
 function itemState(item: AcademicItem) {
   return item.done ? { text: '做完了', tone: 'clear' as const } : leadLabel(itemLead(item, store.today));
 }
@@ -755,6 +805,31 @@ function undoWrite() {
           </div>
         </section>
 
+        <!-- 晚上锁手机 -->
+        <section class="mx-4 mt-3 card-box" data-testid="lock">
+          <div class="flex items-center gap-2">
+            <span class="i-lucide-lock text-[15px]" />
+            <span class="text-[13.5px] font-600 flex-1">晚上锁手机</span>
+            <button type="button" class="text-accent-ink text-[12.5px]" data-testid="lock-edit" @click="openLock">{{ lock ? '改' : '设一下' }}</button>
+          </div>
+          <div v-if="!lock || !lockNow" class="text-[12px] text-ink-3 mt-1 leading-relaxed">
+            每晚到你定的点锁手机，只留这个 App。密码 App 出，你设上就藏起来：有课在追时，锁着看不到，早上{{ her ? her.name : 'Ta' }}带给你；课都领先时想看随时看。
+          </div>
+          <template v-else>
+            <div class="text-[12px] text-ink-3 mt-1">每晚 {{ lock.at }} 锁，{{ wakeTime }} 解开</div>
+            <div v-if="lockNow.kind === 'set'" class="mt-2 text-[13px] leading-relaxed" data-testid="lock-rotate">
+              今天换个新密码：设置 → 屏幕使用时间 → 更改屏幕使用时间密码。旧的 <b class="num">{{ lockNow.old }}</b>，新的 <b class="num">{{ lockNow.code }}</b>
+              <div class="mt-1.5"><van-button size="small" round type="primary" @click="store.lockApplied()">换好了</van-button></div>
+            </div>
+            <div v-else-if="lockNow.kind === 'hidden'" class="mt-2 text-[13px]" data-testid="lock-hidden">有课在追，密码早上 {{ lockNow.until }} {{ her ? her.name : 'Ta' }}带给你</div>
+            <div v-else class="mt-2 text-[13px] flex items-center gap-2">
+              <span>{{ lockNow.night ? '课都领先，想看就看' : '密码' }}</span>
+              <b v-if="lockShown" class="num" data-testid="lock-code">{{ lockNow.code }}</b>
+              <button v-else type="button" class="text-accent-ink" @click="lockShown = true">看密码</button>
+            </div>
+          </template>
+        </section>
+
         <!-- 你说过要做的事 -->
         <section v-if="promised.length" class="mx-4 mt-3 card-box" data-testid="promised">
           <div class="text-[13.5px] font-600">你说过要做的事</div>
@@ -917,6 +992,28 @@ function undoWrite() {
     </van-popup>
 
     <!-- AI 设置 -->
+    <!-- 晚上锁手机：几点锁、在 iPhone 上怎么设 -->
+    <van-popup :show="!!lockForm" position="bottom" round :style="{ maxHeight: '92%' }" @update:show="(v: boolean) => !v && (lockForm = null)">
+      <form v-if="lockForm" class="sheet" data-testid="lock-sheet" @submit.prevent="saveLock">
+        <div class="sheet-title">晚上锁手机</div>
+        <label class="lbl">
+          几点锁
+          <input v-model="lockForm.at" class="box" type="time" required />
+        </label>
+        <div class="text-[11.5px] text-ink-3">到起床时间（{{ wakeTime }}，环境设置里改）解开。早上那条主动消息后面附着密码。</div>
+        <div class="sheet-title mt-4">在 iPhone 上设</div>
+        <ol class="text-[12.5px] leading-relaxed pl-4 list-decimal">
+          <li>设置 → 屏幕使用时间 → 停用时间：按计划，从 {{ lockForm.at }} 到 {{ wakeTime }}，打开"停用期间阻止"。</li>
+          <li>始终允许：只留这个 App。加到主屏的网页 App 能不能出现在这个列表里说不准，找不到就只留"电话"。</li>
+          <li v-if="lockFirst">"使用屏幕使用时间密码"，输入 <b class="num">{{ lockForm.code }}</b>，设好后点下面的"设好了"，密码就藏起来。</li>
+          <li v-else>改了几点锁，设置里的停用时间也要跟着改（要输密码）。</li>
+        </ol>
+        <div class="text-[11.5px] text-ink-3 mt-1">设密码时它会问 Apple ID：知道 Apple ID 密码就能重设这个密码。</div>
+        <van-button type="primary" round block native-type="submit" class="!mt-3">{{ lockFirst ? '设好了' : '保存' }}</van-button>
+        <van-button v-if="lock && lockNow?.kind !== 'hidden'" round block class="!mt-2" @click="stopLock">不锁了</van-button>
+      </form>
+    </van-popup>
+
     <van-popup :show="!!aiForm" position="bottom" round :style="{ maxHeight: '92%' }" @update:show="(v: boolean) => !v && (aiForm = null)">
       <form v-if="aiForm" class="sheet" data-testid="ai-settings-sheet" @submit.prevent="saveAiSettings">
         <div class="sheet-title">AI 帮你填</div>

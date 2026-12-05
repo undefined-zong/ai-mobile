@@ -56,6 +56,8 @@ export interface StudySnapshot {
     items: { title: string; due: string; days: number; progress: number; done?: boolean; first?: string; scope?: string }[];
   }[];
   watch: StudyWatchSettings;
+  /** 晚上锁手机：几点锁（排"快锁手机了"）、手机上现在设着的密码（早上她那条消息带给你；不进提示词） */
+  lock?: { at: string; code: string };
 }
 
 /** 学业页还什么都没填时为 null（聊天里不发这一块） */
@@ -78,6 +80,7 @@ export function studySnapshot(a: Academics | null | undefined): StudySnapshot | 
       })),
     })),
     watch: studyWatchSettings(a.watch),
+    ...(a.lock ? { lock: { at: a.lock.at, code: a.lock.code } } : {}),
   };
 }
 
@@ -225,8 +228,9 @@ export const STUDY_FLAGS = {
   study: '学业：填了学业（大目标或课）',
   'study-slacking': '学业：她今天看出你开始摆烂了',
   'watch-owing': '学业：一起看完散场时你还欠着作业',
+  'lock-morning': '学业：早上这条后面附着锁屏密码',
 } as const;
-export type StudyFlag = Exclude<keyof typeof STUDY_FLAGS, 'watch-owing'>;
+export type StudyFlag = Exclude<keyof typeof STUDY_FLAGS, 'watch-owing' | 'lock-morning'>;
 
 /** 这一轮打开的学业触发条件 */
 export function studyFlags(s: StudySnapshot | null, signals: StudySignal[]): StudyFlag[] {

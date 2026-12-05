@@ -924,6 +924,12 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     file: 'feature-watch.json',
     added: ['study', 'watchOwing'],
   },
+  {
+    // 学业第 2 条：锁手机前她困了想打电话（lock-soon），早上把锁屏密码带给你（lock-morning），加上就开着
+    id: 'proactive:lock',
+    file: 'proactive.json',
+    added: ['lockSoon', 'lockMorning'],
+  },
 ];
 
 /** 更新自带内容和所有预设的程序块位置，返回改了的那些。 */

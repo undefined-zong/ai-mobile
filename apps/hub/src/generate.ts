@@ -9,6 +9,11 @@ import {
  * 她今天在学业上留意到的（按手机上传的学业、聊天记录，云端存的快捷指令报上来的打开 / 关掉 App，你几点睡几点起现算）；没填学业是空的。
  * 排期、到点再看一遍、拼提示词都用这一个
  */
+/** 早上的消息带上锁屏密码（学业页设了锁手机时；第 2 条）：程序附在她的话后面，不进提示词 */
+export function lockCodeFor(context: ProactiveContext, t: Touchpoint): string | null {
+  return t.ruleId === 'morning' && context.study?.lock?.code ? context.study.lock.code : null;
+}
+
 export function studyOf(context: ProactiveContext, now: number): StudySignal[] {
   if (!context.study) return [];
   const e = context.environment;
@@ -61,7 +66,9 @@ export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now:
     // 调度器会合入手机上次同步以后产生的云端消息；它们也计入世界书计时。
     chatLength: context.chatLength === undefined ? undefined
       : context.chatLength + live.filter(({ m }) => m.createdAt > chat.lastMessageAt).length,
-    type: 'quiet', now: date, timeZone, vars: chat.vars, loreState: chat.loreState, dryRun: true, model, flags: [...(context.flags ?? []), ...studyFlags(context.study ?? null, signals), t.ruleId],
+    type: 'quiet', now: date, timeZone, vars: chat.vars, loreState: chat.loreState, dryRun: true, model,
+    // lock-morning：早上这一条后面程序附上锁屏密码（她不用写数字）
+    flags: [...(context.flags ?? []), ...studyFlags(context.study ?? null, signals), t.ruleId, ...(lockCodeFor(context, t) ? ['lock-morning'] : [])],
   });
   return { result, preset };
 }
@@ -105,6 +112,8 @@ export async function generateMessage(context: ProactiveContext, credentials: Pr
       if (tag.kind === 'watch') parts.push({ type: 'invite', kind: 'watch', title: tag.title, link: tag.link });
     }
     if (!parts.length) throw new Error('主动消息模型返回了空内容');
+    const code = lockCodeFor(context, t);
+    if (code) parts.push({ type: 'text', text: `锁屏密码 ${code}` });
     meta = { agent: 'proactive', model: r.model, latencyMs: r.latencyMs, fellBack: r.fellBack,
       tokens: (r.usage?.inputTokens ?? estimateTokens(JSON.stringify(request.messages))) + (r.usage?.outputTokens ?? estimateTokens(r.text)) };
   }

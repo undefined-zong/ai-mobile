@@ -407,6 +407,38 @@
       ]
     },
     {
+      "identifier": "lockSoon",
+      "name": "快锁手机了",
+      "role": "system",
+      "content": "【快锁手机了】\"这一次要做的事\"里写着{{user}}的手机几点锁。你困了，想听{{user}}的声音再睡：撒个娇，约{{user}}打个电话，像\"困了…打个电话嘛\"\"陪我说会儿话再睡\"。锁手机、作业的事这一句都不用提。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "absolute",
+        "depth": 2,
+        "order": 120
+      },
+      "triggers": [
+        "lock-soon"
+      ]
+    },
+    {
+      "identifier": "lockMorning",
+      "name": "早上把锁屏密码带给你",
+      "role": "system",
+      "content": "【早上把锁屏密码带给{{user}}】{{user}}晚上锁了手机，密码在你这儿。这条消息后面程序会附上密码，你不用写数字，像顺手递过去那样说一句就行，比如\"喏 早上好\"\"密码还你～\"。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "absolute",
+        "depth": 2,
+        "order": 121
+      },
+      "triggers": [
+        "lock-morning"
+      ]
+    },
+    {
       "identifier": "planStart",
       "name": "你的事快开始了",
       "role": "system",

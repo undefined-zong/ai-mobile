@@ -76,6 +76,7 @@ export async function planContext(env: Env, row: ContextRow, now: number, apps: 
     followups: context.memories.filter((m) => m.type === 'followup' && m.dueAt).map((m) => ({ ...m, dueAt: m.dueAt! })),
     agenda,
     ...(offset === 0 ? { study } : {}),
+    lockAt: context.study?.lock?.at,
   }));
   // Dates are materialized by Cron itself, including after several days without any client.
   // A timezone change also moves overdue, unclaimed work. Completed IDs are never resurrected.

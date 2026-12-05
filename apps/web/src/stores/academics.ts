@@ -1,6 +1,8 @@
 import {
   academicsAiSettings,
   studyWatchSettings,
+  newLockCode,
+  lockNextFor,
   type StudyWatchSettings,
   academicsCanvasSettings,
   currentChapter,
@@ -262,6 +264,28 @@ export const useAcademicsStore = defineStore('academics', () => {
     if (state.data) state.data.watch = studyWatchSettings({ ...watchSettings.value, ...patch });
   }
 
+  // —— 晚上锁手机（第 2 条，screenLock.ts）——
+  /** 设几点锁：第一次设时出一个密码，你在设置里设上后点"设好了" */
+  function setLockTime(at: string, code?: string) {
+    if (!state.data || !/^\d{1,2}:\d{2}$/.test(at)) return;
+    state.data.lock = state.data.lock ? { ...state.data.lock, at } : { at, code: code ?? newLockCode() };
+  }
+  /** 设好了 / 换好了：今天出的新密码成了手机上设着的 */
+  function lockApplied() {
+    const l = state.data?.lock;
+    if (!l) return;
+    state.data!.lock = { at: l.at, code: l.next?.code ?? l.code, setOn: today.value };
+  }
+  /** 白天该换新密码了就出一个（打开学业页时） */
+  function lockRotate(nowMin: number, wakeTime: string) {
+    const l = state.data?.lock;
+    const n = l ? lockNextFor(l, { today: today.value, nowMin, wakeTime }) : null;
+    if (n) state.data!.lock = n;
+  }
+  function clearLock() {
+    if (state.data) delete state.data.lock;
+  }
+
   function setAiSettings(patch: Partial<AcademicsAiSettings>) {
     if (state.data) state.data.ai = academicsAiSettings({ ...aiSettings.value, ...patch });
   }
@@ -431,6 +455,10 @@ export const useAcademicsStore = defineStore('academics', () => {
     removeProof,
     setAiSettings,
     setWatchSettings,
+    setLockTime,
+    lockApplied,
+    lockRotate,
+    clearLock,
     setCanvasSettings,
     clearCanvasSkip,
     startRun,

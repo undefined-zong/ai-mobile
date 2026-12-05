@@ -6,6 +6,7 @@
  */
 
 import type { StudyWatchSettings } from './studyWatch.ts';
+import type { ScreenLock } from './screenLock.ts';
 
 /** App 给自己定的目标比真截止早几天 */
 export const TARGET_LEAD_DAYS = 3;
@@ -99,6 +100,8 @@ export interface Academics {
   proofSkip?: string[];
   /** 她怎么看出你开始摆烂（没设过时按 DEFAULT_STUDY_WATCH，见 studyWatch.ts） */
   watch?: Partial<StudyWatchSettings>;
+  /** 晚上锁手机（屏幕使用时间的停用时间和密码，见 screenLock.ts）；没设是 undefined */
+  lock?: ScreenLock;
 }
 
 // —— AI 帮你填（「学业」的 API + "学业"预设）——
