@@ -58,7 +58,7 @@ export const DEFAULT_PROACTIVE_RULES: ProactiveRule[] = [
   { id: 'anniversary', label: '纪念日', desc: '回忆里记下的纪念日当天来找你', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
   { id: 'plan-start', label: '你的事快开始了', desc: '跟着你今天的安排：一件事开始前几分钟提一句', enabled: true, cooldownMin: 50, probability: 1, canCall: false, lead: [5, 15], lateMin: 20 },
   { id: 'her-start', label: '{{char}}要去做事了', desc: '跟着{{char}}今天的节律：换去做下一件事之前跟你说一声', enabled: true, cooldownMin: 100, probability: 0.85, canCall: false, lead: [2, 10], lateMin: 20 },
-  { id: 'study-slack', label: '看出你开始摆烂了', desc: '学业上看出你开始摆烂（该动手的没动、有课在追、说了"无所谓"、回话变短、好久没来、熬夜），当天来找你', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
+  { id: 'study-slack', label: '看出你开始摆烂了', desc: '学业上看出你开始摆烂（该动手的没动、有课在追、说了"无所谓"、好久没来、熬夜），当天来找你', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
   { id: 'app-open', label: '欠着作业去玩', desc: '欠着作业时第一次打开 B 站、游戏这类 App，马上来找你（快捷指令报上来的，见学业页）；什么都不欠时随便玩，不来', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
   { id: 'app-close', label: '玩完了', desc: '欠着作业时关掉 B 站、游戏这类 App，拉你去书桌（那天"欠着作业去玩"来过才来）', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
   { id: 'lock-soon', label: '快锁手机了', desc: '晚上锁手机前二三十分钟（学业页设了锁手机才有）：困了，想跟你打个电话再睡', enabled: true, cooldownMin: 1440, probability: 1, canCall: true },

@@ -48,7 +48,7 @@ export function parseVoiceNote(body: unknown, now: number, id: string): VoiceNot
 export const APP_EVENTS_KEEP_DAYS = 3;
 export const APP_EVENTS_MAX = 300;
 
-/** 今天留意到的里，算"欠着"的那几样：有课在追；还挂着的一项到了该动手的时候、进度是 0、一笔还空着（有一样就算） */
+/** 今天留意到的里，算"欠着"的那几样：有课在追；还挂着的一项到了该动手的时候、进度是 0（有一样就算） */
 export function owedSignals(signals: StudySignal[]): StudySignal[] {
   return signals.filter((s) => s.key.startsWith('behind:') || s.key.startsWith('untouched:'));
 }

@@ -5,7 +5,7 @@ import { shiftDate, zonedDateKey, zonedInstant, zonedParts } from './timezone.ts
 
 /**
  * 她看出你开始摆烂（设计文档 §9.19 第 5 条）：手机和云端用同一套算法。
- * 从学业页（哪门在追、哪项到了该动手的时候还没动）和聊天（说了"无所谓"这类话、回话比平时短、一整天没来）里看，
+ * 从学业页（哪门在追、哪项到了该动手的时候还没动）和聊天（说了"无所谓"这类话、一整天没来）里看，
  * 当天看出来当天算，第一天和第五天一样，没有分档。
  * 这里只写看到的事实；她拿这些怎么对你，写在预设里（"学业"那几块，触发条件 study、study-slacking，主动消息的 study-slack 规则）。
  */
@@ -14,20 +14,16 @@ import { shiftDate, zonedDateKey, zonedInstant, zonedParts } from './timezone.ts
 export interface StudyWatchSettings {
   /** 你在聊天里说了这些词，她就当回事 */
   words: string[];
-  /** 今天回她的话平均只有平时的几成，算变短（0–1） */
-  shortRatio: number;
   /** 多少小时没来找她，算"一整天没来" */
   awayHours: number;
 }
 
 export const DEFAULT_STUDY_WATCH: StudyWatchSettings = {
   words: ['无所谓', '随便', '不想管', '摆烂', '躺平', '不想写', '不想学', '算了'],
-  shortRatio: 0.5,
   awayHours: 24,
 };
 
 export const STUDY_WATCH_LIMITS = {
-  shortRatio: { min: 0.1, max: 0.9 },
   awayHours: { min: 6, max: 96 },
 } as const;
 
@@ -41,7 +37,6 @@ export function studyWatchSettings(v: Partial<StudyWatchSettings> | null | undef
   const words = Array.isArray(v?.words) ? v.words.map((w) => (typeof w === 'string' ? w.trim() : '')).filter(Boolean).slice(0, 40) : d.words;
   return {
     words,
-    shortRatio: num(v?.shortRatio, STUDY_WATCH_LIMITS.shortRatio, d.shortRatio),
     awayHours: Math.round(num(v?.awayHours, STUDY_WATCH_LIMITS.awayHours, d.awayHours)),
   };
 }
@@ -112,16 +107,6 @@ export interface WatchMessage {
 }
 
 const HOUR = 3_600_000;
-/** 和"平时"比时往前看几天 */
-const BASELINE_DAYS = 14;
-/** 今天至少回了几条、平时至少有几条，才比长短 */
-const MIN_TODAY = 3;
-const MIN_BASELINE = 10;
-
-function avgLen(list: WatchMessage[]): number {
-  return list.reduce((n, m) => n + [...m.text.trim()].length, 0) / Math.max(1, list.length);
-}
-
 /** 截一小段原话（她引用你说的） */
 function snippet(text: string, word: string): string {
   const t = text.replace(/\s+/g, ' ').trim();
@@ -150,10 +135,9 @@ const clock = (at: number, timeZone: string) => {
 /**
  * 她今天留意到的（没有就是空的）：
  * - 哪门课在追（学业页上的"正在追几天"）；
- * - 每一项还挂着的：到了该动手的时候（领先 ≤ 0）、进度是 0、一笔还空着，有一样就记；
+ * - 每一项还挂着的：到了该动手的时候（领先 ≤ 0）、进度是 0，有一样就记；
  * - 欠着这些，今天还打开了 B 站、游戏这类 App（快捷指令报上来的）；
  * - 最近一天里你说了"无所谓"这类话（设置里的词）；
- * - 今天回她的话比平时短（平均长度不到平时的几成）；
  * - 好久没来找她（设置里的小时数）；
  * - 昨晚过了睡觉时间一个钟头还没睡（还在跟她聊、还开着 App）。
  */
@@ -169,12 +153,11 @@ export function studySignals(s: StudySnapshot, history: WatchMessage[], now: num
       out.push({ key: `behind:${c.name}`, text: `${c.name}正在追 ${-lead} 天${next ? `（下一项：${next.title}，真截止 ${next.due}）` : ''}`, at: dayStart });
     }
     for (const i of course.items) {
-      // 三样里有一样就记：到了该动手的时候、进度是 0、一笔还空着
+      // 两样里有一样就记：到了该动手的时候、进度是 0（记一笔是给你用的，和这里无关）
       if (i.done) continue;
       const facts = [
         ...(itemLead(i, today) <= 0 ? ['到了该动手的时候'] : []),
         ...(i.progress <= 0 ? ['进度是 0'] : []),
-        ...(i.noted?.length ? [] : ['一笔还空着']),
       ];
       if (facts.length) out.push({ key: `untouched:${c.name}:${i.title}`, text: `${c.name}的${i.title}：${facts.join('、')}`, at: dayStart });
     }
@@ -188,13 +171,6 @@ export function studySignals(s: StudySnapshot, history: WatchMessage[], now: num
   if (said) {
     const w = words.find((x) => said.text.includes(x)) ?? '';
     out.push({ key: 'words', text: `说了「${snippet(said.text, w)}」`, at: said.createdAt });
-  }
-  const todays = mine.filter((m) => m.createdAt >= dayStart);
-  const before = mine.filter((m) => m.createdAt < dayStart && m.createdAt >= dayStart - BASELINE_DAYS * 24 * HOUR);
-  if (todays.length >= MIN_TODAY && before.length >= MIN_BASELINE) {
-    const a = avgLen(todays);
-    const b = avgLen(before);
-    if (a < b * s.watch.shortRatio) out.push({ key: 'short', text: `今天回话比平时短（平均 ${Math.round(a)} 个字，平时 ${Math.round(b)} 个字）`, at: todays[MIN_TODAY - 1]!.createdAt });
   }
   const last = mine.at(-1);
   if (last && now - last.createdAt >= s.watch.awayHours * HOUR) {
