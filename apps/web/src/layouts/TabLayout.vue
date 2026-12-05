@@ -88,7 +88,8 @@ const immersive = computed(() => app.homeTheme === 'focus' && route.path === '/f
 .tabbar {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   height: calc(var(--tabbar-h) + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
   background: var(--glass-strong);
