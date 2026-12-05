@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { bioRows, courseLead, itemLead, leadLabel, nextItem, targetDate, todayPick, type AcademicItem, type Course } from '@app/shared';
-import { showToast } from 'vant';
+import { showConfirmDialog, showToast } from 'vant';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
@@ -19,6 +19,7 @@ import { usePersonaStore } from '@/stores/personas';
  * - 作品集：证出来的东西一篇一篇摆着，点开看誊干净的证明全文（公式用 KaTeX 显示），没誊的点开就誊；
  * - 传记：同一批东西按将来那本传记的样子排，你的名字是书名，数学家之路上的这一站是这一章；
  *   按月分节，两条之间没写的日子是空白页。
+ * 目标、路线、课程、每一项作业和考试都是你自己填、自己改、自己删的；没填的地方空着，写着怎么填。
  */
 const router = useRouter();
 const store = useAcademicsStore();
@@ -50,7 +51,148 @@ function toggle(id: string) {
 }
 
 function lead(course: Course) {
+  if (!course.items.length) return { text: '还没加作业', tone: 'clear' as const };
   return leadLabel(courseLead(course, store.today));
+}
+
+function nextText(course: Course) {
+  if (!course.items.length) return '还没加';
+  return nextItem(course)?.title ?? '都做完了';
+}
+
+async function confirm(title: string, message: string) {
+  return showConfirmDialog({ title, message, confirmButtonText: '删掉' }).then(
+    () => true,
+    () => false,
+  );
+}
+
+// —— 大目标 ——
+const goalEditing = ref(false);
+const goalDraft = ref('');
+function startGoal() {
+  goalDraft.value = data.value?.goal ?? '';
+  goalEditing.value = true;
+}
+function saveGoal() {
+  store.setGoal(goalDraft.value);
+  goalEditing.value = false;
+}
+
+// —— 数学家之路 ——
+const roadEditing = ref(false);
+const roadDraft = ref<string[]>([]);
+const roadNow = ref(0);
+const newStop = ref('');
+function startRoad() {
+  roadDraft.value = data.value?.road.map((s) => s.title) ?? [];
+  roadNow.value = Math.max(0, nowStep.value);
+  newStop.value = '';
+  roadEditing.value = true;
+}
+function addStop() {
+  const t = newStop.value.trim();
+  if (!t) return;
+  roadDraft.value.push(t);
+  newStop.value = '';
+}
+function dropStop(i: number) {
+  roadDraft.value.splice(i, 1);
+  if (roadNow.value > i || roadNow.value >= roadDraft.value.length) roadNow.value = Math.max(0, roadNow.value - 1);
+}
+function moveStop(i: number, d: -1 | 1) {
+  const j = i + d;
+  const list = roadDraft.value;
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j] as string, list[i] as string];
+  if (roadNow.value === i) roadNow.value = j;
+  else if (roadNow.value === j) roadNow.value = i;
+}
+function saveRoad() {
+  // 输入框里还没点"加"的那一站也算上
+  if (newStop.value.trim()) addStop();
+  store.setRoad(roadDraft.value, roadNow.value);
+  roadEditing.value = false;
+}
+
+// —— 课程 ——
+const courseForm = ref<{ id: string | null; name: string; incomplete: boolean } | null>(null);
+function newCourse() {
+  courseForm.value = { id: null, name: '', incomplete: false };
+}
+function editCourse(c: Course) {
+  courseForm.value = { id: c.id, name: c.name, incomplete: !!c.incomplete };
+}
+function saveCourse() {
+  const f = courseForm.value;
+  if (!f || !f.name.trim()) return;
+  if (f.id) store.updateCourse(f.id, f.name, f.incomplete);
+  else {
+    const id = store.addCourse(f.name, f.incomplete);
+    if (id) open.value = id;
+  }
+  courseForm.value = null;
+}
+async function dropCourse() {
+  const f = courseForm.value;
+  const c = f?.id ? data.value?.courses.find((x) => x.id === f.id) : undefined;
+  if (!c) return;
+  const n = c.items.length;
+  if (!(await confirm(`删掉「${c.name}」？`, n ? `下面的 ${n} 项作业和考试一起删掉。` : '这门课下面还没有东西。'))) return;
+  store.removeCourse(c.id);
+  courseForm.value = null;
+}
+
+// —— 一项作业 / 考试 / project ——
+interface ItemForm {
+  courseId: string;
+  courseName: string;
+  id: string | null;
+  title: string;
+  scope: string;
+  first: string;
+  ref: string;
+  due: string;
+  days: number;
+  /** 0–100 */
+  pct: number;
+}
+const itemForm = ref<ItemForm | null>(null);
+function newItem(c: Course) {
+  itemForm.value = { courseId: c.id, courseName: c.name, id: null, title: '', scope: '', first: '', ref: '', due: '', days: 1, pct: 0 };
+}
+function editItem(c: Course, it: AcademicItem) {
+  itemForm.value = {
+    courseId: c.id,
+    courseName: c.name,
+    id: it.id,
+    title: it.title,
+    scope: it.scope ?? '',
+    first: it.first ?? '',
+    ref: it.ref ?? '',
+    due: it.due,
+    days: it.days,
+    pct: Math.round(it.progress * 100),
+  };
+}
+const itemReady = computed(() => !!itemForm.value?.title.trim() && /^\d{4}-\d{2}-\d{2}$/.test(itemForm.value.due));
+function saveItem() {
+  const f = itemForm.value;
+  if (!f || !itemReady.value) return;
+  const fields = { title: f.title, scope: f.scope, first: f.first, ref: f.ref, due: f.due, days: f.days, progress: f.pct / 100 };
+  const ok = f.id ? store.updateItem(f.courseId, f.id, fields) : store.addItem(f.courseId, fields);
+  if (!ok) {
+    showToast('名字和截止日期要填上');
+    return;
+  }
+  itemForm.value = null;
+}
+async function dropItem() {
+  const f = itemForm.value;
+  if (!f?.id) return;
+  if (!(await confirm(`删掉「${f.title || '这一项'}」？`, `从 ${f.courseName} 里删掉。`))) return;
+  store.removeItem(f.courseId, f.id);
+  itemForm.value = null;
 }
 
 function md(date: string) {
@@ -77,18 +219,32 @@ const works = computed(() => {
 const openId = ref<string | null>(null);
 const opened = computed(() => works.value.find((w) => w.p.id === openId.value) ?? null);
 const editing = ref(false);
-const draft = ref('');
+const draft = ref({ title: '', date: '', from: '', body: '' });
+function startEditWork() {
+  const p = opened.value?.p;
+  if (!p) return;
+  draft.value = { title: p.title, date: p.date, from: p.from ?? '', body: p.body ?? '' };
+  editing.value = true;
+}
 function openWork(id: string) {
   openId.value = id;
-  const w = works.value.find((x) => x.p.id === id);
-  draft.value = w?.p.body ?? '';
-  editing.value = !w?.p.body;
+  editing.value = false;
+  // 还没誊全文的，点开直接是誊写的样子
+  if (!opened.value?.p.body) startEditWork();
 }
-function saveBody() {
-  if (!opened.value) return;
-  store.saveProofBody(opened.value.p.id, draft.value);
-  editing.value = !opened.value.p.body;
-  if (opened.value.p.body) showToast('誊进作品集了');
+function saveWork() {
+  if (!opened.value || !draft.value.title.trim()) return;
+  if (!store.updateProof(opened.value.p.id, draft.value)) return;
+  editing.value = false;
+  showToast('存好了');
+}
+
+async function dropWork() {
+  const w = opened.value;
+  if (!w) return;
+  if (!(await confirm(`删掉「${w.p.title}」？`, '作品集和传记里都不再有这一篇。'))) return;
+  store.removeProof(w.p.id);
+  openId.value = null;
 }
 
 const proof = ref('');
@@ -102,14 +258,53 @@ function saveProof() {
 
 <template>
   <div class="page" data-page="academics">
-    <PageHeader title="学业" :subtitle="data ? `今天 ${md(store.today)}` : ''" fallback="/me" />
+    <PageHeader title="学业" :subtitle="data ? `今天 ${md(store.today)}` : ''" :back="false" />
     <div v-if="data" class="page-scroll pb-8">
       <!-- 大目标和数学家之路 -->
       <section class="mx-4 mt-3 goal">
-        <div class="text-[12px] text-ink-3 tracking-wide">我的目标</div>
-        <div class="goal-text">{{ data.goal }}</div>
-        <ol class="road" aria-label="数学家之路">
-          <li v-for="(s, i) in data.road" :key="s.title" :class="['stop', s.state, { passed: i < nowStep }]">
+        <div class="flex items-center">
+          <div class="flex-1 text-[12px] text-ink-3 tracking-wide">我的目标</div>
+          <button v-if="!goalEditing" type="button" class="edit-btn" aria-label="改目标" data-testid="edit-goal" @click="startGoal">
+            <span class="i-lucide-pencil" />
+          </button>
+        </div>
+        <form v-if="goalEditing" class="mt-2" @submit.prevent="saveGoal">
+          <textarea v-model="goalDraft" class="area tight" rows="2" maxlength="120" placeholder="写下你的大目标" aria-label="我的目标" />
+          <div class="flex gap-2 mt-2 justify-end">
+            <van-button size="small" round @click="goalEditing = false">算了</van-button>
+            <van-button size="small" round type="primary" native-type="submit">存好</van-button>
+          </div>
+        </form>
+        <button v-else-if="!data.goal" type="button" class="blank-btn mt-2" @click="startGoal">写下你的大目标</button>
+        <div v-else class="goal-text">{{ data.goal }}</div>
+
+        <div class="flex items-center mt-4">
+          <div class="flex-1 text-[12px] text-ink-3 tracking-wide">数学家之路</div>
+          <button v-if="!roadEditing" type="button" class="edit-btn" aria-label="改路线" data-testid="edit-road" @click="startRoad">
+            <span class="i-lucide-pencil" />
+          </button>
+        </div>
+        <div v-if="roadEditing" class="road-edit" data-testid="road-edit">
+          <div v-for="(_, i) in roadDraft" :key="i" class="road-row">
+            <input v-model="roadNow" type="radio" name="road-now" :value="i" :aria-label="`现在在第 ${i + 1} 站`" />
+            <input v-model="roadDraft[i]" class="field" maxlength="30" :aria-label="`第 ${i + 1} 站`" />
+            <button type="button" class="icon-btn" :disabled="i === 0" aria-label="往前挪" @click="moveStop(i, -1)"><span class="i-lucide-arrow-up" /></button>
+            <button type="button" class="icon-btn" aria-label="删掉这一站" @click="dropStop(i)"><span class="i-lucide-x" /></button>
+          </div>
+          <form class="road-row" @submit.prevent="addStop">
+            <span class="w-[13px] shrink-0" />
+            <input v-model="newStop" class="field" maxlength="30" placeholder="加一站" aria-label="加一站" />
+            <van-button size="small" round native-type="submit" :disabled="!newStop.trim()">加</van-button>
+          </form>
+          <div class="text-[11.5px] text-ink-3 mt-1">左边圆点点的是你现在在的那一站，前面的算走过了。</div>
+          <div class="flex gap-2 mt-2 justify-end">
+            <van-button size="small" round @click="roadEditing = false">算了</van-button>
+            <van-button size="small" round type="primary" @click="saveRoad">存好</van-button>
+          </div>
+        </div>
+        <button v-else-if="!data.road.length" type="button" class="blank-btn mt-2" @click="startRoad">写下要经过的几站</button>
+        <ol v-else class="road" aria-label="数学家之路">
+          <li v-for="(s, i) in data.road" :key="i" :class="['stop', s.state, { passed: i < nowStep }]">
             <span class="dot" />
             <span class="name">{{ s.title }}</span>
           </li>
@@ -138,8 +333,14 @@ function saveProof() {
       </section>
 
       <!-- 课程 -->
-      <div class="group-title">课程</div>
-      <section class="mx-4 card-box py-1">
+      <div class="group-title flex items-center">
+        <span class="flex-1">课程</span>
+        <button type="button" class="add-btn" data-testid="add-course" @click="newCourse"><span class="i-lucide-plus" />加一门课</button>
+      </div>
+      <section v-if="!data.courses.length" class="mx-4 card-box empty" data-testid="courses-empty">
+        这学期的课还没填。点右上角「加一门课」，再把作业、考试和截止日期一项项加在课下面。
+      </section>
+      <section v-else class="mx-4 card-box py-1">
         <div v-for="c in data.courses" :key="c.id" class="course">
           <button class="course-head" :aria-expanded="open === c.id" @click="toggle(c.id)">
             <div class="flex-1 min-w-0 text-left">
@@ -147,7 +348,7 @@ function saveProof() {
                 <span class="text-[14.5px] font-600 truncate">{{ c.name }}</span>
                 <span v-if="c.incomplete" class="tag">Incomplete</span>
               </div>
-              <div class="text-[12px] text-ink-3 truncate mt-0.5">下一项：{{ nextItem(c)?.title ?? '都做完了' }}</div>
+              <div class="text-[12px] text-ink-3 truncate mt-0.5">下一项：{{ nextText(c) }}</div>
             </div>
             <span :class="['lead', lead(c).tone]">{{ lead(c).text }}</span>
             <span :class="['i-lucide-chevron-down chev', { up: open === c.id }]" />
@@ -159,6 +360,7 @@ function saveProof() {
                 <div class="flex items-center gap-2">
                   <span class="title text-[13.5px] flex-1 min-w-0 truncate">{{ it.title }}</span>
                   <span :class="['lead sm', itemState(it).tone]">{{ itemState(it).text }}</span>
+                  <button type="button" class="icon-btn" :aria-label="`改${it.title}`" @click="editItem(c, it)"><span class="i-lucide-pencil" /></button>
                 </div>
                 <div v-if="it.scope" class="text-[12px] text-ink-2 mt-0.5">{{ it.scope }}</div>
                 <div class="bar"><span :style="{ width: `${Math.round(it.progress * 100)}%` }" /></div>
@@ -168,13 +370,20 @@ function saveProof() {
                 </div>
               </div>
             </div>
+            <div v-if="!c.items.length" class="text-[12.5px] text-ink-3 px-1 py-2">还没加作业或考试。</div>
+            <div class="flex gap-2 mt-2">
+              <button type="button" class="add-btn" data-testid="add-item" @click="newItem(c)"><span class="i-lucide-plus" />加一项作业 / 考试</button>
+              <span class="flex-1" />
+              <button type="button" class="add-btn muted" @click="editCourse(c)"><span class="i-lucide-pencil" />改这门课</button>
+            </div>
           </div>
         </div>
       </section>
 
       <!-- 作品集：证出来的东西一篇一篇摆着 -->
       <div class="group-title">作品集 · {{ works.length }} 篇</div>
-      <section class="mx-4 works" data-testid="works">
+      <section v-if="!works.length" class="mx-4 card-box empty">还没有。证出来一个，在下面传记的「今天这一页」写进去，就会摆在这里。</section>
+      <section v-else class="mx-4 works" data-testid="works">
         <button v-for="w in works" :key="w.p.id" class="work" @click="openWork(w.p.id)">
           <div class="work-no">No. {{ w.no }}</div>
           <div class="work-title">{{ w.p.title }}</div>
@@ -218,23 +427,153 @@ function saveProof() {
         <div class="text-[12px] text-ink-3">No. {{ opened.no }} · {{ md(opened.p.date) }}</div>
         <div class="sheet-title">{{ opened.p.title }}</div>
         <div v-if="opened.p.from" class="text-[12px] text-ink-3 mt-1">{{ opened.p.from }}</div>
-        <template v-if="editing">
-          <textarea v-model="draft" class="area" rows="12" placeholder="把证明誊干净：$…$ 是行内公式，$$…$$ 单独一行" aria-label="证明全文" />
-          <div class="flex gap-2 mt-3">
-            <van-button v-if="opened.p.body" round block @click="editing = false">算了</van-button>
-            <van-button type="primary" round block :disabled="!draft.trim()" @click="saveBody">誊进去</van-button>
+        <form v-if="editing" @submit.prevent="saveWork">
+          <label class="lbl">题目<input v-model="draft.title" class="box" maxlength="80" placeholder="证出来的是什么" /></label>
+          <div class="flex gap-3">
+            <label class="lbl flex-1">哪天<input v-model="draft.date" class="box" type="date" /></label>
+            <label class="lbl flex-[2]">出处<input v-model="draft.from" class="box" maxlength="120" placeholder="哪门课、哪次作业（可以不填）" /></label>
           </div>
-        </template>
+          <label class="lbl">证明全文<textarea v-model="draft.body" class="box" rows="12" placeholder="把证明誊干净：$…$ 是行内公式，$$…$$ 单独一行" /></label>
+          <div class="flex gap-2 mt-3">
+            <van-button round block @click="editing = false">算了</van-button>
+            <van-button type="primary" round block native-type="submit" :disabled="!draft.title.trim()">存好</van-button>
+          </div>
+        </form>
         <template v-else>
-          <RichText class="proof-body" :text="opened.p.body ?? ''" block />
-          <van-button round block class="mt-4" @click="editing = true">改一改</van-button>
+          <RichText v-if="opened.p.body" class="proof-body" :text="opened.p.body" block />
+          <div v-else class="text-[13px] text-ink-3 mt-4">全文还没誊。</div>
+          <van-button round block class="mt-4" data-testid="edit-work" @click="startEditWork">改一改</van-button>
         </template>
+        <button type="button" class="del-link" @click="dropWork">删掉这一篇</button>
       </div>
+    </van-popup>
+
+    <!-- 加 / 改一门课 -->
+    <van-popup :show="!!courseForm" position="bottom" round @update:show="(v: boolean) => !v && (courseForm = null)">
+      <form v-if="courseForm" class="sheet" data-testid="course-sheet" @submit.prevent="saveCourse">
+        <div class="sheet-title">{{ courseForm.id ? '改这门课' : '加一门课' }}</div>
+        <label class="lbl">课名<input v-model="courseForm.name" class="box" maxlength="60" placeholder="课程名或课号" /></label>
+        <label class="check"><input v-model="courseForm.incomplete" type="checkbox" />这门是 Incomplete，要补完</label>
+        <div class="flex gap-2 mt-5">
+          <van-button v-if="courseForm.id" round block @click="dropCourse">删掉这门课</van-button>
+          <van-button type="primary" round block native-type="submit" :disabled="!courseForm.name.trim()">存好</van-button>
+        </div>
+      </form>
+    </van-popup>
+
+    <!-- 加 / 改一项作业、考试、project -->
+    <van-popup :show="!!itemForm" position="bottom" round :style="{ maxHeight: '92%' }" @update:show="(v: boolean) => !v && (itemForm = null)">
+      <form v-if="itemForm" class="sheet" data-testid="item-sheet" @submit.prevent="saveItem">
+        <div class="text-[12px] text-ink-3">{{ itemForm.courseName }}</div>
+        <div class="sheet-title">{{ itemForm.id ? '改这一项' : '加一项' }}</div>
+        <label class="lbl">名字<input v-model="itemForm.title" class="box" maxlength="60" placeholder="作业、考试或 project 的名字" /></label>
+        <label class="lbl">截止日期<input v-model="itemForm.due" class="box" type="date" /></label>
+        <label class="lbl">包括什么<input v-model="itemForm.scope" class="box" maxlength="400" placeholder="哪几题、哪几章，照原样写" /></label>
+        <label class="lbl">开头那一题<textarea v-model="itemForm.first" class="box" rows="2" maxlength="400" placeholder="摆在书桌上的第一题（可以不填）" /></label>
+        <label class="lbl">讲义 / 教材位置<input v-model="itemForm.ref" class="box" maxlength="400" placeholder="可以不填" /></label>
+        <div class="flex gap-3">
+          <label class="lbl flex-1">大概要几天<input v-model.number="itemForm.days" class="box" type="number" min="0" max="60" step="1" /></label>
+          <label class="lbl flex-1">做了 {{ itemForm.pct }}%<input v-model.number="itemForm.pct" class="range" type="range" min="0" max="100" step="5" /></label>
+        </div>
+        <div class="text-[11.5px] text-ink-3 mt-2">「领先 / 正在追几天」按截止日期往前 3 天、减去还要的功夫算。</div>
+        <div class="flex gap-2 mt-4">
+          <van-button v-if="itemForm.id" round block @click="dropItem">删掉</van-button>
+          <van-button type="primary" round block native-type="submit" :disabled="!itemReady">存好</van-button>
+        </div>
+      </form>
     </van-popup>
   </div>
 </template>
 
 <style scoped>
+.edit-btn,
+.icon-btn {
+  flex-shrink: 0;
+  padding: 2px 4px;
+  font-size: 14px;
+  color: var(--ink-3);
+}
+.icon-btn:disabled {
+  opacity: 0.3;
+}
+.blank-btn {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--accent-line);
+  font-size: 13.5px;
+  color: var(--accent-ink);
+  text-align: left;
+}
+.add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12.5px;
+  color: var(--accent-ink);
+}
+.add-btn.muted {
+  color: var(--ink-3);
+}
+.empty {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+.road-edit {
+  margin-top: 6px;
+}
+.road-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.road-row input[type='radio'] {
+  accent-color: var(--accent);
+}
+.lbl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.box {
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 14px;
+  font-family: inherit;
+  resize: vertical;
+}
+.range {
+  width: 100%;
+  margin-top: 8px;
+  accent-color: var(--accent);
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.check input {
+  accent-color: var(--accent);
+}
+.del-link {
+  display: block;
+  margin: 18px auto 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
 .card-box {
   padding: 14px;
   border-radius: 18px;
@@ -507,6 +846,9 @@ function saveProof() {
   font-size: 15px;
   line-height: 1.8;
   color: var(--ink);
+}
+.area.tight {
+  margin-top: 0;
 }
 .area {
   width: 100%;
