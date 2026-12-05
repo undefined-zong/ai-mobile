@@ -171,14 +171,16 @@ export const useAcademicsStore = defineStore('academics', () => {
     return true;
   }
 
-  function updateItem(courseId: string, itemId: string, fields: ItemFields): boolean {
+  /** moved：进度条被拉过没有（拉回原处也算）；不给时按进度变没变来判断 */
+  function updateItem(courseId: string, itemId: string, fields: ItemFields, moved?: boolean): boolean {
     const c = course(courseId);
     const f = clean(fields);
     const i = c?.items.findIndex((x) => x.id === itemId) ?? -1;
     if (!c || !f || i < 0) return false;
     const old = c.items[i] as AcademicItem;
     // 进度动了：到 100% 算做完；没动：照旧（勾掉又取消的那项，改个名字不会自己变回做完）
-    const done = f.progress !== old.progress ? f.progress >= 1 : !!old.done;
+    // 进度条拉过也算动了：取消勾掉后进度还停在 100%，再拉到 100% 存下就算做完
+    const done = (moved ?? f.progress !== old.progress) ? f.progress >= 1 : !!old.done;
     // 表单里不改 Canvas 的连接：没给的照旧连着
     const link = { ...(old.canvas ? { canvas: old.canvas } : {}), ...(old.url ? { url: old.url } : {}) };
     c.items[i] = { id: old.id, ...link, ...f, ...(done ? { done } : {}) };

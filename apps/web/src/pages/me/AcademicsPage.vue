@@ -208,6 +208,8 @@ interface ItemForm {
   days: number;
   /** 0–100 */
   pct: number;
+  /** 进度条被拉过（拉回原处也算）：存的时候按它判断做没做完 */
+  pctMoved?: boolean;
 }
 const itemForm = ref<ItemForm | null>(null);
 function newItem(c: Course) {
@@ -266,7 +268,7 @@ function saveItem() {
   const f = itemForm.value;
   if (!f || !itemReady.value) return;
   const fields = { title: f.title, scope: f.scope, first: f.first, ref: f.ref, due: f.due, days: f.days, progress: f.pct / 100 };
-  const ok = f.id ? store.updateItem(f.courseId, f.id, fields) : store.addItem(f.courseId, fields);
+  const ok = f.id ? store.updateItem(f.courseId, f.id, fields, f.pctMoved) : store.addItem(f.courseId, fields);
   if (!ok) {
     showToast('名字和截止日期要填上');
     return;
@@ -965,7 +967,7 @@ function undoWrite() {
         <label class="lbl">讲义 / 教材位置<input v-model="itemForm.ref" class="box" maxlength="400" placeholder="可以不填" /></label>
         <div class="flex gap-3">
           <label class="lbl flex-1">大概要几天<input v-model.number="itemForm.days" class="box" type="number" min="0" max="60" step="1" /></label>
-          <label class="lbl flex-1">做了 {{ itemForm.pct }}%<input v-model.number="itemForm.pct" class="range" type="range" min="0" max="100" step="5" /></label>
+          <label class="lbl flex-1">做了 {{ itemForm.pct }}%<input v-model.number="itemForm.pct" class="range" type="range" min="0" max="100" step="5" @input="itemForm.pctMoved = true" /></label>
         </div>
         <div class="text-[11.5px] text-ink-3 mt-2">「领先 / 正在追几天」按截止日期往前 {{ TARGET_LEAD_DAYS }} 天、减去还要的功夫算。</div>
         <div class="flex gap-2 mt-4">
