@@ -22,12 +22,13 @@ import { INVITE_GAMES, inviteGame, parseHomeInvite, parseRestInvite, parseStudyI
  *   [rest:午睡]           约你一起休息（午睡、散步、泡澡、静坐、听音乐；不写就是"歇会儿"，进去再选）
  *   [home:洗衣服]          叫你去共同的家做家务（冒号后面是哪件；不写就照今天的清单按顺序来）
  *   [heart]               邀请你去心跳（只属于你们两个人的时间：打字或连麦，连着玩具时她的话传到你身上）
+ *   [sticker:桀桀桀]       发一张表情包（名字照她能发的那几套里的，见 stickers.ts）；显示在她写到的那个位置
  *   <device>"VIBRATE": 40</device>   玩具的控制指令（尖括号写法，可以跨行；内容见 device.ts）
  *
  * 日常聊天支持全部主动卡片和游戏，世界书只提供提示词内容。
  * 兼容全角写法【expr：smile】。不认识的方括号（例如"[笑]"）原样保留为正文。
  */
-export const CONTROL_TAG_KINDS = ['expr', 'pose', 'outfit', 'bg', 'cg', 'music', 'call', 'choice', 'poke', 'study', 'watch', 'game', 'sleep', 'exercise', 'parallel', 'rest', 'home', 'heart'] as const;
+export const CONTROL_TAG_KINDS = ['expr', 'pose', 'outfit', 'bg', 'cg', 'music', 'call', 'choice', 'poke', 'study', 'watch', 'game', 'sleep', 'exercise', 'parallel', 'rest', 'home', 'heart', 'sticker'] as const;
 
 /** 尖括号写法、成对的标签：<device>…</device>（同 SillyTavern 的 Intiface 插件） */
 export const BLOCK_TAG_KINDS = ['device'] as const;
@@ -35,7 +36,7 @@ export const BLOCK_TAG_KINDS = ['device'] as const;
 export type ControlTagKind = (typeof CONTROL_TAG_KINDS)[number] | (typeof BLOCK_TAG_KINDS)[number];
 
 export type ControlTag =
-  | { kind: 'expr' | 'pose' | 'outfit' | 'bg' | 'poke' | 'cg' | 'device'; value: string }
+  | { kind: 'expr' | 'pose' | 'outfit' | 'bg' | 'poke' | 'cg' | 'device' | 'sticker'; value: string }
   | { kind: 'music'; title: string; artist: string }
   | { kind: 'call' }
   | { kind: 'choice'; options: string[] }
@@ -77,6 +78,10 @@ export const CONTROL_TAG_DOCS: Record<ControlTagKind, { syntax: string; desc: st
   rest: { syntax: '[rest:午睡]', desc: '约对方一起休息，显示成休息邀请卡片；冒号后面可以写午睡、散步、泡澡、静坐或听音乐（不写就是歇会儿，进去再选）' },
   home: { syntax: '[home:家务名]', desc: '叫对方去共同的家做家务，显示成共同的家邀请卡片；冒号后面写哪件家务（照"家务"里的叫法），不指定就只写 [home]。家务的事用这个，不要用 [study]' },
   heart: { syntax: '[heart]', desc: '邀对方去心跳（只属于你们两个人的亲密时间：打字或连麦，对方连着玩具时你的话会传到对方身上），显示成心跳邀请卡片；对方接受后进入心跳' },
+  sticker: {
+    syntax: '[sticker:名字]',
+    desc: '发一张表情包，像发微信时那样单独占一条：接一句话、代替一句话，或者没什么好说的时候回一张。名字只能用下面列出的；想发才发，一次回复一般不超过一张',
+  },
   device: {
     syntax: '<device>"VIBRATE": 强度</device>',
     desc: '对方连着成人玩具时，在发生的那句话后面写控制指令：VIBRATE / OSCILLATE / ROTATE（0–100 或 {"pattern": [..], "interval": [..]}）、LINEAR（{"start_position", "end_position", "duration"}）、"STOP": true',

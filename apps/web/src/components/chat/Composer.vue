@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { SCENES, type SceneId } from '@app/shared';
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { showToast } from 'vant';
+import { useRouter } from 'vue-router';
+import StickerImage from '@/components/common/StickerImage.vue';
 import { VoiceRecorder, type VoiceRecording } from '@/services/recorder';
+import { useStickerStore } from '@/stores/stickers';
 
-/** 输入栏：文字 / 按住说话 / ＋面板（相册、拍照、一起听歌、约会、戳一戳、健身、学习、哄睡、休息、共同的家、心跳、平行时空……）；compact 时没有＋面板 */
+/** 输入栏：文字 / 按住说话 / 表情包面板 / ＋面板（相册、拍照、一起听歌、约会、戳一戳、健身、学习、哄睡、休息、共同的家、心跳、平行时空……）；compact 时没有＋面板 */
 const props = withDefaults(defineProps<{ busy?: boolean; voiceBusy?: boolean; placeholder?: string; compact?: boolean }>(), {
   busy: false,
   placeholder: '说点什么…',
@@ -16,11 +19,27 @@ const emit = defineEmits<{
   (e: 'voice', recording: VoiceRecording): void;
   (e: 'voice-error', error: unknown): void;
   (e: 'action', id: string): void;
+  (e: 'sticker', sticker: { name: string; url: string; pack: string }): void;
 }>();
 
 const text = ref('');
 const voiceMode = ref(false);
 const plusOpen = ref(false);
+/** 表情包面板：一套一个标签，点一张直接发 */
+const stickerOpen = ref(false);
+const stickerStore = useStickerStore();
+const packs = computed(() => stickerStore.packs.filter((p) => p.stickers.length));
+const packId = ref('');
+const pack = computed(() => packs.value.find((p) => p.id === packId.value) ?? packs.value[0]);
+const router = useRouter();
+function toggleStickers() {
+  stickerOpen.value = !stickerOpen.value;
+  plusOpen.value = false;
+}
+function togglePlus() {
+  plusOpen.value = !plusOpen.value;
+  stickerOpen.value = false;
+}
 const holding = ref(false);
 const cancelling = ref(false);
 const input = ref<HTMLTextAreaElement | null>(null);
@@ -151,6 +170,7 @@ function toggleVoice() {
   cancelRecording();
   voiceMode.value = !voiceMode.value;
   plusOpen.value = false;
+  stickerOpen.value = false;
 }
 
 function act(id: string) {
@@ -193,15 +213,18 @@ defineExpose({ focus: () => input.value?.focus() });
         aria-label="输入消息"
         @input="autosize"
         @keydown="onKey"
-        @focus="plusOpen = false"
+        @focus="plusOpen = false; stickerOpen = false"
       />
+      <button v-if="!compact && packs.length" class="icon-btn shrink-0" :aria-label="stickerOpen ? '收起表情包' : '表情包'" :aria-expanded="stickerOpen" data-testid="sticker-toggle" @click="toggleStickers">
+        <span class="i-lucide-smile text-[22px]" :class="stickerOpen ? 'text-accent-ink' : 'text-ink-2'" />
+      </button>
       <button v-if="busy" class="send stop" aria-label="停止生成" @click="emit('stop')">
         <span class="i-lucide-square text-[15px]" />
       </button>
       <button v-else-if="text.trim()" class="send" aria-label="发送" @click="send">
         <span class="i-lucide-send-horizontal text-[18px]" />
       </button>
-      <button v-else-if="!compact" class="icon-btn shrink-0" aria-label="更多" @click="plusOpen = !plusOpen">
+      <button v-else-if="!compact" class="icon-btn shrink-0" aria-label="更多" @click="togglePlus">
         <span class="i-lucide-circle-plus text-[23px] text-ink-2 transition-transform" :class="{ 'rotate-45': plusOpen }" />
       </button>
     </div>
@@ -210,6 +233,18 @@ defineExpose({ focus: () => input.value?.focus() });
         <span class="plus-icon"><span :class="a.icon" class="text-[22px]" /></span>
         <span class="text-[11.5px] text-ink-2">{{ a.label }}</span>
       </button>
+    </div>
+    <div v-if="stickerOpen && pack" class="stickers" data-testid="sticker-panel">
+      <div class="sticker-grid">
+        <button v-for="st in pack.stickers" :key="st.name" type="button" class="sticker-cell press" :aria-label="`发表情包：${st.name}`" @click="emit('sticker', { name: st.name, url: st.url, pack: pack.name })">
+          <StickerImage :name="st.name" :url="st.url" :size="64" />
+          <span class="sticker-name">{{ st.name }}</span>
+        </button>
+      </div>
+      <div class="sticker-tabs">
+        <button v-for="p in packs" :key="p.id" type="button" class="sticker-tab" :class="{ on: p.id === pack.id }" @click="packId = p.id">{{ p.name }}</button>
+        <button type="button" class="sticker-tab manage" aria-label="管理表情包" @click="router.push('/me/stickers')"><span class="i-lucide-settings-2" /></button>
+      </div>
     </div>
     <div v-if="holding" class="hold-overlay" :class="{ cancel: cancelling }">
       <span class="i-lucide-mic text-[34px]" />
@@ -304,6 +339,64 @@ defineExpose({ focus: () => input.value?.focus() });
   border-radius: 16px;
   background: var(--panel);
   color: var(--ink);
+}
+.stickers {
+  display: flex;
+  flex-direction: column;
+  height: 268px;
+}
+.sticker-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px 6px;
+  padding: 6px 10px 10px;
+  align-content: start;
+}
+.sticker-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  min-width: 0;
+  min-height: 86px;
+}
+.sticker-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+.sticker-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--glass-line);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.sticker-tab {
+  flex-shrink: 0;
+  padding: 4px 12px;
+  border-radius: 99px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.sticker-tab.on {
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+}
+.sticker-tab.manage {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  font-size: 16px;
 }
 .hold-overlay {
   position: absolute;

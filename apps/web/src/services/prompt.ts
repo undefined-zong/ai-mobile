@@ -44,6 +44,7 @@ import { useMemoryStore } from '@/stores/memory';
 import { lastN, useMessageSettingsStore } from '@/stores/messageSettings';
 import { useRealWorldStore } from '@/stores/realworld';
 import { useRhythmStore } from '@/stores/rhythm';
+import { useStickerStore } from '@/stores/stickers';
 import { useWeatherStore } from '@/stores/weather';
 import { economyFills, homeBlock, lifeFlags } from './homeBlock';
 import { memoryBlocks } from './memoryBlocks';
@@ -73,6 +74,9 @@ function partToText(p: MessagePart, character: Character, user: string, mapText?
       return `[图片：${p.title || p.caption}]`;
     case 'music':
       return `[分享歌曲：${p.title} - ${p.artist}]`;
+    // 表情包写成她发表情包的写法：她看得懂你发了哪张，自己发时也照这样写
+    case 'sticker':
+      return `[sticker:${p.name}]`;
     case 'poke':
       return `（${pokeLine(p, user, character.name)}）`;
     case 'call-log':
@@ -318,8 +322,11 @@ export function sceneTags(scene: ReturnType<typeof getScene>, character: Charact
 }
 
 function tagsLine(scene: ReturnType<typeof getScene>, character: Character, allowed = sceneTags(scene, character)): string {
-  const tags = allowed.map((t) => `- ${CONTROL_TAG_DOCS[t].syntax}：${CONTROL_TAG_DOCS[t].desc}`);
-  return `回复里可以夹带这些隐藏标签（对方看不到，程序会执行）：\n${tags.join('\n')}\n${expressionPromptLines(character.portraits, { poses: allowed.includes('pose') })}`;
+  // 表情包：她一套都发不了时不写这个标签
+  const stickers = allowed.includes('sticker') ? useStickerStore().promptLines(character.id) : '';
+  const kinds = stickers ? allowed : allowed.filter((t) => t !== 'sticker');
+  const tags = kinds.map((t) => `- ${CONTROL_TAG_DOCS[t].syntax}：${CONTROL_TAG_DOCS[t].desc}`);
+  return [`回复里可以夹带这些隐藏标签（对方看不到，程序会执行）：\n${tags.join('\n')}`, expressionPromptLines(character.portraits, { poses: allowed.includes('pose') }), stickers].filter(Boolean).join('\n');
 }
 
 /** 这个角色的对话预设；没选或失效时回退到日常对话。 */

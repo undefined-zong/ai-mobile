@@ -53,6 +53,8 @@ export type MessagePart =
       seenError?: string;
     }
   | { type: 'music'; songId: string; title: string; artist: string; cover?: string | null }
+  /** 表情包：她写的 [sticker:名字]、你在表情面板里点的；图是链接，pack 是哪一套 */
+  | { type: 'sticker'; name: string; url: string; pack?: string }
   /**
    * 拍一拍："你拍了拍她的头" / "她拍了拍你"。
    * 戳戳乐里还写怎么碰的（how：用手、用嘴、蹭蹭）、是不是久一点（hold：长按）、连着几下（times），

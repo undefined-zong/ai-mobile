@@ -27,6 +27,7 @@ import InstallPage from '@/pages/me/InstallPage.vue';
 import LorebookEditPage from '@/pages/me/LorebookEditPage.vue';
 import LorebooksPage from '@/pages/me/LorebooksPage.vue';
 import MessagesPage from '@/pages/me/MessagesPage.vue';
+import StickersPage from '@/pages/me/StickersPage.vue';
 import ObfuscationPage from '@/pages/me/ObfuscationPage.vue';
 import PersonasPage from '@/pages/me/PersonasPage.vue';
 import PersonaHealthPage from '@/pages/me/PersonaHealthPage.vue';
@@ -109,6 +110,7 @@ export const routes: RouteRecordRaw[] = [
   { path: '/me/presets', component: PresetsPage, meta: { title: '预设' } },
   { path: '/me/presets/:id', component: PresetEditPage, meta: { title: '编辑预设' } },
   { path: '/me/messages', component: MessagesPage, meta: { title: '消息设置' } },
+  { path: '/me/stickers', component: StickersPage, meta: { title: '表情包' } },
   { path: '/me/obfuscation', component: ObfuscationPage, meta: { title: '混淆设置' } },
   { path: '/me/api', component: ApiPage, meta: { title: 'API 设置' } },
   { path: '/me/requests', component: RequestLogPage, meta: { title: '请求记录' } },

@@ -12,6 +12,7 @@ import CommunitySettings from '@/components/settings/CommunitySettings.vue';
 import MomentsSettings from '@/components/settings/MomentsSettings.vue';
 import { pwa } from '@/pwa';
 import { useLibraryStore } from '@/stores/library';
+import { useStickerStore } from '@/stores/stickers';
 import { services, writeSidestory, type SidestoryOutcome } from '@/services';
 import { pendingForSummary, SUMMARY_KEEP_RECENT } from '@/services/summary';
 import { useMessageSettingsStore } from '@/stores/messageSettings';
@@ -39,6 +40,7 @@ const app = useAppStore();
 const chars = useCharacterStore();
 const chat = useChatStore();
 const lib = useLibraryStore();
+const stickers = useStickerStore();
 const assistant = useAssistantStore();
 const ai = useAiStore();
 const liveAgents = computed(() => (Object.keys(AGENT_META) as AgentRole[]).filter((r) => ai.isLive(r)).length);
@@ -168,6 +170,7 @@ const groups = computed((): { title: string; rows: Row[] }[] => [
       { icon: 'i-lucide-library-big', label: '世界书', value: `${lib.lorebooks.length} 本`, to: '/me/lorebooks' },
       { icon: 'i-lucide-sliders-horizontal', label: '预设', value: `${lib.presets.length} 套`, to: '/me/presets' },
       { icon: 'i-lucide-messages-square', label: '消息设置', value: '', to: '/me/messages' },
+      { icon: 'i-lucide-smile', label: '表情包', value: `${stickers.packs.length} 套`, to: '/me/stickers' },
       { icon: 'i-lucide-file-down', label: '导入 ST 文件', value: '', to: '/import' },
       { icon: 'i-lucide-bot', label: '助手', value: assistantValue.value, to: '/me/assistant' },
     ],

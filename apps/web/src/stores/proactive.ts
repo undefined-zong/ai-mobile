@@ -21,6 +21,7 @@ import { useAppStore } from './app';
 import { useCharacterStore } from './characters';
 import { useChatStore } from './chat';
 import { useMemoryStore } from './memory';
+import { useStickerStore } from './stickers';
 import { DEMO_PROACTIVE, GENERIC_PROACTIVE } from '@/mock/proactive';
 import { useEnvironmentStore } from './environment';
 import { useHubStore } from './hub';
@@ -42,7 +43,7 @@ export type PlannedTouchpoint = Touchpoint & { log?: ProactiveLogEntry; synced: 
 export type FireResult = { ok: true; message?: Message } | { ok: false; reason: string; error?: unknown };
 
 /** 主动消息里能用的标签：表情、配图（允许自拍时）、分享歌曲 */
-const TAGS = FREE_SCENE.allowedTags.filter((k) => k === 'expr' || k === 'cg' || k === 'music');
+const TAGS = FREE_SCENE.allowedTags.filter((k) => k === 'expr' || k === 'cg' || k === 'music' || k === 'sticker');
 
 export const useProactiveStore = defineStore('proactive', () => {
   const rules = DEFAULT_PROACTIVE_RULES;
@@ -116,8 +117,20 @@ export const useProactiveStore = defineStore('proactive', () => {
     });
     // 预设里改存下来的消息的正则（作用在"她的回复"上的），同聊天里的回复
     const parsed = parseControlTags(storeRegex(ch, c, r.text, 'assistant', { preset: prompt.preset }), TAGS.filter((k) => k !== 'cg' || c.proactive.allowSelfies));
-    const text = parsed.visible.trim();
-    const parts: MessagePart[] = text ? [{ type: 'text', text }] : [];
+    const parts: MessagePart[] = [];
+    // 表情包按写到的位置夹在字中间（同聊天里的回复）
+    let last = 0;
+    for (const { tag, at } of parsed.tags) {
+      if (tag.kind !== 'sticker') continue;
+      const s = useStickerStore().find(tag.value, c.id);
+      if (!s) continue;
+      const t = parsed.visible.slice(last, at).trim();
+      if (t) parts.push({ type: 'text', text: t });
+      parts.push({ type: 'sticker', name: s.name, url: s.url, pack: s.pack });
+      last = at;
+    }
+    const rest = parsed.visible.slice(last).trim();
+    if (rest) parts.push({ type: 'text', text: rest });
     let expression: string | null = null;
     for (const { tag } of parsed.tags) {
       if (tag.kind === 'expr') expression = tag.value;

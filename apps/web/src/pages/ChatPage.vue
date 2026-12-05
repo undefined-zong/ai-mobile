@@ -167,6 +167,23 @@ onMounted(() => {
   else void scrollToBottom();
 });
 
+// 输入栏下面展开了表情包、＋面板，键盘弹起来：聊天区变矮了，本来在底部的还停在底部
+let nearBottom = true;
+function onScroll() {
+  const el = scroller.value;
+  if (el) nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+}
+let resize: ResizeObserver | null = null;
+onMounted(() => {
+  if (!scroller.value || typeof ResizeObserver === 'undefined') return;
+  resize = new ResizeObserver(() => {
+    const el = scroller.value;
+    if (el && nearBottom && !focusingMessage.value) el.scrollTop = el.scrollHeight;
+  });
+  resize.observe(scroller.value);
+});
+onBeforeUnmount(() => resize?.disconnect());
+
 /** 从记忆本或导入目录定位：先读旧消息，再展开、滚过去；期间不自动滚回底部。 */
 async function focusMessage(id: string) {
   focusingMessage.value = true;
@@ -227,8 +244,8 @@ watch(chatId, (_, old) => {
   if (old) void chatStore.trimWindow(old);
 });
 watch(
-  // 最后一条的正文变了、出错了、配图画好了：都滚到底（离底部不远时）
-  () => [messages.value.length, messages.value.at(-1)?.text, messages.value.at(-1)?.meta.error, messages.value.at(-1)?.parts.map((p) => (p.type === 'image' ? p.assetKey : '')).join()],
+  // 最后一条的正文变了、出错了、配图画好了、她发了表情包：都滚到底（离底部不远时）
+  () => [messages.value.length, messages.value.at(-1)?.text, messages.value.at(-1)?.meta.error, messages.value.at(-1)?.parts.map((p) => (p.type === 'image' ? p.assetKey : p.type === 'sticker' ? p.name : '')).join()],
   () => {
     chatStore.markRead(chatId.value);
     if (focusingMessage.value) return;
@@ -609,7 +626,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
           </template>
         </PageHeader>
 
-        <div ref="scroller" class="page-scroll" :class="{ 'chat-bg': !hasWall && !focusLook }" @click="toolsFor = null">
+        <div ref="scroller" class="page-scroll" :class="{ 'chat-bg': !hasWall && !focusLook }" @click="toolsFor = null" @scroll.passive="onScroll">
           <div class="py-3">
             <button v-if="shownFrom > 0" type="button" class="earlier press" data-testid="show-earlier" @click.stop="showEarlier">
               <span class="i-lucide-history" />查看更早的消息（{{ shownFrom }}）
@@ -649,7 +666,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
             </template>
           </div>
         </div>
-        <Composer :key="chatId" :busy="!!stream" :voice-busy="recognizing > 0" @send="(t) => chatStore.send(chatId, t)" @stop="chatStore.stop(chatId)" @voice="onVoice" @voice-error="(e) => showErrorDialog('录音失败', e)" @action="onAction" />
+        <Composer :key="chatId" :busy="!!stream" :voice-busy="recognizing > 0" @send="(t) => chatStore.send(chatId, t)" @stop="chatStore.stop(chatId)" @voice="onVoice" @voice-error="(e) => showErrorDialog('录音失败', e)" @action="onAction" @sticker="(st) => chatStore.sendSticker(chatId, st)" />
       </div>
       <!-- 相册（可以多选）、系统相机：真的系统选择器，选完先预览再发 -->
       <input ref="albumInput" type="file" accept="image/*" multiple class="file-hidden" aria-hidden="true" tabindex="-1" data-testid="album-input" @change="onPhotoFiles" />

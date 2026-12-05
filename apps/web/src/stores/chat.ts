@@ -41,6 +41,7 @@ import { latestRecall, noteRecallUsed, prefetchRecall } from '@/services/recall'
 import { backfillChat, pendingForSummary, summarizable, summarizeChat, SUMMARY_KEEP_RECENT, type BackfillProgress, type SummaryOutcome } from '@/services/summary';
 import { useMemoryStore } from './memory';
 import { useMessageSettingsStore } from './messageSettings';
+import { useStickerStore } from './stickers';
 import { useToyStore } from './toys';
 import { ReplyTimeline, type TimedCommand } from '@/services/toyPlayer';
 import { secondaryChat } from '@/services/secondaryChat';
@@ -113,6 +114,27 @@ interface StreamState {
 /** 每个聊天在内存里至少放最近几条；没整理的那段也放进来，但最多这么多（更早的在本机库里，往上翻时再读） */
 const WINDOW = 400;
 const WINDOW_CAP = 3000;
+
+/**
+ * 她的回复按写到的位置排好：表情包（[sticker:名字]）前后的字各是一段，表情包夹在中间单独显示。
+ * 名字对不上任何一张的表情包不发；一张都没有时就是一段正文（可以是空的，流式刚开始时）
+ */
+function textWithStickers(visible: string, tags: ParsedReply['tags'], characterId: string): MessagePart[] {
+  const out: MessagePart[] = [];
+  let last = 0;
+  for (const { tag, at } of tags) {
+    if (tag.kind !== 'sticker') continue;
+    const s = useStickerStore().find(tag.value, characterId);
+    if (!s) continue;
+    const t = visible.slice(last, at).trim();
+    if (t) out.push({ type: 'text', text: t });
+    out.push({ type: 'sticker', name: s.name, url: s.url, pack: s.pack });
+    last = at;
+  }
+  const t = visible.slice(last).trim();
+  if (t || !out.length) out.push({ type: 'text', text: t });
+  return out;
+}
 
 export const useChatStore = defineStore('chat', () => {
   const messages = ref<Record<string, Message[]>>(buildMessages());
@@ -519,7 +541,7 @@ export const useChatStore = defineStore('chat', () => {
             if (!msg) return;
             const parsed = parseControlTags(full, mainTags);
             msg.text = parsed.visible.trimStart();
-            msg.parts = [{ type: 'text', text: msg.text }];
+            msg.parts = textWithStickers(parsed.visible, parsed.tags, character.id);
             opts.onParsed?.(parsed, false);
             const expr = [...parsed.tags].reverse().find((t) => t.tag.kind === 'expr')?.tag;
             if (expr && 'value' in expr) {
@@ -541,7 +563,7 @@ export const useChatStore = defineStore('chat', () => {
       let parsed = parseControlTags(raw, mainTags);
       msg.text = parsed.visible.trim();
       // 主回复先显示完整正文，再交给副对话；副对话写的只往末尾追加
-      msg.parts = [{ type: 'text', text: msg.text }];
+      msg.parts = textWithStickers(parsed.visible, parsed.tags, character.id);
       msg.meta.error = undefined;
       msg.meta.errorDetail = undefined;
       msg.meta.interrupted = undefined;
@@ -586,7 +608,7 @@ export const useChatStore = defineStore('chat', () => {
       msg.updatedAt = Date.now();
       opts.onParsed?.(parsed, true);
       opts.onText?.(msg.text);
-      const parts: MessagePart[] = [{ type: 'text', text: msg.text }];
+      const parts: MessagePart[] = textWithStickers(parsed.visible, parsed.tags, character.id);
       const toySteps: TimedCommand[] = [];
       for (const { tag, at } of parsed.tags) {
         // 歌曲卡片：点"一起听"时按歌名 + 歌手去网易云搜（还没有 id）
@@ -952,6 +974,14 @@ export const useChatStore = defineStore('chat', () => {
     // 正则把整句都删了：不留空消息，她照常回
     const said = regexUserText(chatId, t);
     if (said) push(chatId, 'user', [{ type: 'text', text: said }]);
+    await generate(chatId);
+  }
+
+  /** 你在表情面板里点了一张：发过去，她照常回 */
+  async function sendSticker(chatId: string, sticker: { name: string; url: string; pack?: string }) {
+    const last = list(chatId).at(-1);
+    if (last?.meta.choices) last.meta.choices = undefined;
+    push(chatId, 'user', [{ type: 'sticker', name: sticker.name, url: sticker.url, ...(sticker.pack ? { pack: sticker.pack } : {}) }]);
     await generate(chatId);
   }
 
@@ -1381,6 +1411,7 @@ export const useChatStore = defineStore('chat', () => {
     markRead,
     push,
     send,
+    sendSticker,
     stop,
     generate,
     sceneReply,

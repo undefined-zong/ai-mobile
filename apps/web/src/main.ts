@@ -22,6 +22,7 @@ import { useChatStore } from './stores/chat';
 import { useLibraryStore } from './stores/library';
 import { useProactiveStore } from './stores/proactive';
 import { useSoupStore } from './stores/soups';
+import { useStickerStore } from './stores/stickers';
 import { useDecorStore } from './stores/decor';
 import { useWorkshopStore } from './stores/workshop';
 import { useBrawlStore } from './stores/brawl';
@@ -98,6 +99,7 @@ const hydrated = Promise.allSettled([
   useHubStore().hydrate(),
   useEnvironmentStore().hydrate(),
   useSoupStore().hydrate(),
+  useStickerStore().hydrate(),
   // 一起游戏 · 装修小屋：每个角色的小屋和你们俩的小人
   useDecorStore().hydrate(),
   // 一起游戏 · 创意工坊：你写的小说和画的画
