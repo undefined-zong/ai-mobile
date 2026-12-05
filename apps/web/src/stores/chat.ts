@@ -115,27 +115,6 @@ interface StreamState {
 const WINDOW = 400;
 const WINDOW_CAP = 3000;
 
-/**
- * 她的回复按写到的位置排好：表情包（[sticker:名字]）前后的字各是一段，表情包夹在中间单独显示。
- * 名字对不上任何一张的表情包不发；一张都没有时就是一段正文（可以是空的，流式刚开始时）
- */
-function textWithStickers(visible: string, tags: ParsedReply['tags'], characterId: string): MessagePart[] {
-  const out: MessagePart[] = [];
-  let last = 0;
-  for (const { tag, at } of tags) {
-    if (tag.kind !== 'sticker') continue;
-    const s = useStickerStore().find(tag.value, characterId);
-    if (!s) continue;
-    const t = visible.slice(last, at).trim();
-    if (t) out.push({ type: 'text', text: t });
-    out.push({ type: 'sticker', name: s.name, url: s.url, pack: s.pack });
-    last = at;
-  }
-  const t = visible.slice(last).trim();
-  if (t || !out.length) out.push({ type: 'text', text: t });
-  return out;
-}
-
 export const useChatStore = defineStore('chat', () => {
   const messages = ref<Record<string, Message[]>>(buildMessages());
   const chats = ref<Chat[]>(buildChats(messages.value));
@@ -541,7 +520,7 @@ export const useChatStore = defineStore('chat', () => {
             if (!msg) return;
             const parsed = parseControlTags(full, mainTags);
             msg.text = parsed.visible.trimStart();
-            msg.parts = textWithStickers(parsed.visible, parsed.tags, character.id);
+            msg.parts = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
             opts.onParsed?.(parsed, false);
             const expr = [...parsed.tags].reverse().find((t) => t.tag.kind === 'expr')?.tag;
             if (expr && 'value' in expr) {
@@ -563,7 +542,7 @@ export const useChatStore = defineStore('chat', () => {
       let parsed = parseControlTags(raw, mainTags);
       msg.text = parsed.visible.trim();
       // 主回复先显示完整正文，再交给副对话；副对话写的只往末尾追加
-      msg.parts = textWithStickers(parsed.visible, parsed.tags, character.id);
+      msg.parts = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
       msg.meta.error = undefined;
       msg.meta.errorDetail = undefined;
       msg.meta.interrupted = undefined;
@@ -608,7 +587,7 @@ export const useChatStore = defineStore('chat', () => {
       msg.updatedAt = Date.now();
       opts.onParsed?.(parsed, true);
       opts.onText?.(msg.text);
-      const parts: MessagePart[] = textWithStickers(parsed.visible, parsed.tags, character.id);
+      const parts: MessagePart[] = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
       const toySteps: TimedCommand[] = [];
       for (const { tag, at } of parsed.tags) {
         // 歌曲卡片：点"一起听"时按歌名 + 歌手去网易云搜（还没有 id）

@@ -1,0 +1,41 @@
+{
+  "name": "表情包 · {{sticker_pack}}",
+  "description": "绑到角色卡上（我的 → 角色卡 → 世界书，或者我的 → 表情包里点她的名字），她就能发这套表情包。第一条写给她看：能发哪些、怎么发；第二条是每张的图片链接，一直关着，不发给她，程序按名字从这里找图。（这是导入表情包时用的模板：{{sticker_pack}} 换成套名，{{sticker_names}} 换成名字，用顿号隔开，{{sticker_links}} 换成导入的文字。）",
+  "scan_depth": 4,
+  "token_budget": 0,
+  "recursive_scanning": false,
+  "entries": {
+    "0": {
+      "uid": 0,
+      "key": [],
+      "keysecondary": [],
+      "comment": "表情包「{{sticker_pack}}」· 能发哪些",
+      "content": "表情包「{{sticker_pack}}」：想发的时候，在那个位置写 [sticker:名字]，程序会把它换成这张图，单独占一条发出去，像发微信那样。名字照下面的写，一字不差。\n- 想发才发，一次回复一般不超过一张；可以接在一句话后面，可以代替一句话，没什么好说的时候也可以只回一张。\n- 挑和你这会儿的语气、你的性格对得上的。\n能发的：{{sticker_names}}",
+      "constant": true,
+      "selective": false,
+      "disable": false,
+      "position": 1,
+      "order": 300,
+      "depth": 4,
+      "probability": 100,
+      "useProbability": true,
+      "displayIndex": 0
+    },
+    "1": {
+      "uid": 1,
+      "key": [],
+      "keysecondary": [],
+      "comment": "表情包「{{sticker_pack}}」· 图片链接（关着，不发给她）",
+      "content": "{{sticker_links}}",
+      "constant": false,
+      "selective": false,
+      "disable": true,
+      "position": 1,
+      "order": 301,
+      "depth": 4,
+      "probability": 100,
+      "useProbability": true,
+      "displayIndex": 1
+    }
+  }
+}

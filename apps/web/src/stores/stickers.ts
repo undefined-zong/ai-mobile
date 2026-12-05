@@ -1,92 +1,65 @@
-import { findSticker, parseStickerText, stickerPromptLines, type StickerPack } from '@app/shared';
+import { packsFromLorebooks, parseLorebook, parseStickerText, stickerParts, type Character, type Lorebook, type ParsedReply } from '@app/shared';
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
-import { autoSave, getOne, write } from '@/db/idb';
+import { computed } from 'vue';
+import template from '@/lorebooks/templates/sticker-pack.json';
 import { uid } from '@/utils/id';
+import { useCharacterStore } from './characters';
+import { useLibraryStore } from './library';
 
 /**
- * 表情包（设计文档 §5.7）：src/stickers/ 里的表情包文件（一行"名字--链接"），
- * 第一次打开时放进来，之后能删、能改谁能发；删掉的不会再放回来；往文件夹里加一个文件就多一套。
- * 你自己导入的（粘贴文字或选 .txt 文件）也放在这里。图片是链接，不存进本机。
+ * 表情包（设计文档 §5.7）：一套表情包是一本世界书（自带的在 src/lorebooks/stickers-*.json，同别的自带世界书一样放进世界书库）。
+ * 她绑了哪本就能发哪套；你在表情面板里所有的都能发。这里不另存东西，都从世界书里读。
+ * 导入一份"名字--链接"的文字时，照 src/lorebooks/templates/sticker-pack.json 建一本新的世界书
  */
-const FILES = import.meta.glob<string>('../stickers/*.txt', { eager: true, query: '?raw', import: 'default' });
-
-function readSeeds(): StickerPack[] {
-  const out: StickerPack[] = [];
-  for (const [path, text] of Object.entries(FILES)) {
-    const file = path.split('/').pop() ?? path;
-    const pack = parseStickerText(text, file.replace(/\.txt$/i, ''));
-    if (pack) out.push({ ...pack, id: `stickers-${file.replace(/\.txt$/i, '')}`, seedFile: file });
-  }
-  return out;
-}
-
-const SEEDS = readSeeds();
-
-function validPack(p: unknown): p is StickerPack {
-  const x = p as StickerPack | null;
-  return !!x && typeof x.id === 'string' && typeof x.name === 'string' && Array.isArray(x.stickers);
-}
-
 export const useStickerStore = defineStore('stickers', () => {
-  const packs = ref<StickerPack[]>([]);
-  // 别的设备改了（同步）：放进来
-  const saver = autoSave('settings', () => [{ key: 'stickerPacks', value: packs.value }], () => packs.value, {
-    apply: ([c]) => {
-      if (c && !c.deleted && Array.isArray(c.value)) packs.value = (c.value as unknown[]).filter(validPack);
-    },
-  });
+  const lib = useLibraryStore();
+  const chars = useCharacterStore();
+  const packs = computed(() => packsFromLorebooks(lib.lorebooks));
 
-  async function hydrate() {
-    const [saved, seeded] = await Promise.all([getOne<StickerPack[]>('settings', 'stickerPacks'), getOne<string[]>('settings', 'seededStickerFiles')]);
-    const done = new Set(Array.isArray(seeded) ? seeded : []);
-    const list = Array.isArray(saved) ? saved.filter(validPack) : [];
-    // 新的表情包文件（第一次打开，或者 App 更新后多了一个）：放进来；放进来过、又被你删掉的不再放回来
-    for (const s of SEEDS) {
-      if (done.has(s.seedFile ?? s.id)) continue;
-      if (!list.some((p) => p.id === s.id)) list.push(s);
-      done.add(s.seedFile ?? s.id);
-    }
-    packs.value = list;
-    await write('settings', [
-      { key: 'stickerPacks', value: JSON.parse(JSON.stringify(list)) },
-      { key: 'seededStickerFiles', value: [...done] },
-    ]);
-    saver.start();
+  /** 她能发的：绑在她角色卡上的世界书里的 */
+  function packsOf(character: Pick<Character, 'lorebookIds'>) {
+    const ids = new Set(character.lorebookIds);
+    return packs.value.filter((p) => ids.has(p.bookId));
   }
 
-  /** 导入一份表情包文本；读不出来返回 null */
-  function importText(text: string, fallbackName?: string): StickerPack | null {
-    const parsed = parseStickerText(text, fallbackName);
-    if (!parsed) return null;
-    const pack: StickerPack = { ...parsed, id: uid('stickers') };
-    packs.value.push(pack);
-    return pack;
+  /** 她的回复：正文和她发的表情包按位置排好 */
+  function replyParts(visible: string, tags: ParsedReply['tags'], character: Pick<Character, 'lorebookIds'>) {
+    return stickerParts(visible, tags, packsOf(character));
   }
 
-  function remove(id: string) {
-    packs.value = packs.value.filter((p) => p.id !== id);
+  /** 导入一份表情包文字：照模板建一本世界书；读不出来返回 null */
+  function importText(text: string, fallbackName?: string): Lorebook | null {
+    const pack = parseStickerText(text, fallbackName);
+    if (!pack) return null;
+    const lines = text.replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+    // 没有标题行时补上套名，表情面板里显示这个名字
+    const links = pack.name === lines[0]?.split(/\s+/)[0] ? lines.join('\n') : [pack.name, ...lines].join('\n');
+    const fill = (s: string) =>
+      s.replaceAll('{{sticker_pack}}', pack.name).replaceAll('{{sticker_names}}', pack.stickers.map((x) => x.name).join('、')).replaceAll('{{sticker_links}}', links);
+    const parsed = parseLorebook(template, pack.name);
+    const now = Date.now();
+    return lib.addLorebook({
+      ...parsed,
+      id: uid('lb'),
+      name: fill(parsed.name),
+      description: parsed.description.replace(/（这是导入表情包时用的模板[^）]*）/, ''),
+      entries: parsed.entries.map((e) => ({ ...e, comment: fill(e.comment), content: fill(e.content) })),
+      createdAt: now,
+      updatedAt: now,
+    });
   }
 
-  /** 这个角色能不能发这套：点一下换；全都勾上时存成"都能发"（以后新来的角色也能发） */
-  function toggleCharacter(id: string, characterId: string, allIds: string[]) {
-    const p = packs.value.find((x) => x.id === id);
-    if (!p) return;
-    const now = new Set(p.characterIds ?? allIds);
-    if (now.has(characterId)) now.delete(characterId);
-    else now.add(characterId);
-    if (allIds.every((c) => now.has(c))) delete p.characterIds;
-    else p.characterIds = [...now];
+  function isBound(bookId: string, characterId: string) {
+    return !!chars.byId(characterId)?.lorebookIds.includes(bookId);
   }
 
-  function find(name: string, characterId?: string) {
-    return findSticker(packs.value, name, characterId);
+  /** 绑上 / 解绑（同角色卡 → 世界书里勾选） */
+  function toggleBind(bookId: string, characterId: string) {
+    const c = chars.byId(characterId);
+    if (!c) return;
+    c.lorebookIds = c.lorebookIds.includes(bookId) ? c.lorebookIds.filter((x) => x !== bookId) : [...c.lorebookIds, bookId];
+    c.updatedAt = Date.now();
   }
 
-  /** 拼进提示词的：她能发哪些 */
-  function promptLines(characterId: string) {
-    return stickerPromptLines(packs.value, characterId);
-  }
-
-  return { packs, hydrate, importText, remove, toggleCharacter, find, promptLines };
+  return { packs, packsOf, replyParts, importText, isBound, toggleBind };
 });

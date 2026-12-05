@@ -22,7 +22,7 @@ import { INVITE_GAMES, inviteGame, parseHomeInvite, parseRestInvite, parseStudyI
  *   [rest:午睡]           约你一起休息（午睡、散步、泡澡、静坐、听音乐；不写就是"歇会儿"，进去再选）
  *   [home:洗衣服]          叫你去共同的家做家务（冒号后面是哪件；不写就照今天的清单按顺序来）
  *   [heart]               邀请你去心跳（只属于你们两个人的时间：打字或连麦，连着玩具时她的话传到你身上）
- *   [sticker:桀桀桀]       发一张表情包（名字照她能发的那几套里的，见 stickers.ts）；显示在她写到的那个位置
+ *   [sticker:桀桀桀]       发一张表情包（她绑了的表情包世界书里的，见 stickers.ts）；显示在她写到的那个位置
  *   <device>"VIBRATE": 40</device>   玩具的控制指令（尖括号写法，可以跨行；内容见 device.ts）
  *
  * 日常聊天支持全部主动卡片和游戏，世界书只提供提示词内容。
@@ -80,7 +80,7 @@ export const CONTROL_TAG_DOCS: Record<ControlTagKind, { syntax: string; desc: st
   heart: { syntax: '[heart]', desc: '邀对方去心跳（只属于你们两个人的亲密时间：打字或连麦，对方连着玩具时你的话会传到对方身上），显示成心跳邀请卡片；对方接受后进入心跳' },
   sticker: {
     syntax: '[sticker:名字]',
-    desc: '发一张表情包，像发微信时那样单独占一条：接一句话、代替一句话，或者没什么好说的时候回一张。名字只能用下面列出的；想发才发，一次回复一般不超过一张',
+    desc: '发一张表情包，单独占一条；能发哪些写在绑给你的表情包世界书里',
   },
   device: {
     syntax: '<device>"VIBRATE": 强度</device>',

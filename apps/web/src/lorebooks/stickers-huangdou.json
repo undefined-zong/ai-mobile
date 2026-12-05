@@ -1,0 +1,41 @@
+{
+  "name": "表情包 · 黄豆",
+  "description": "绑到角色卡上（我的 → 角色卡 → 世界书，或者我的 → 表情包里点她的名字），她就能发这套表情包。第一条写给她看：能发哪些、怎么发；第二条是每张的图片链接，一直关着，不发给她，程序按名字从这里找图。",
+  "scan_depth": 4,
+  "token_budget": 0,
+  "recursive_scanning": false,
+  "entries": {
+    "0": {
+      "uid": 0,
+      "key": [],
+      "keysecondary": [],
+      "comment": "表情包「黄豆」· 能发哪些",
+      "content": "表情包「黄豆」：想发的时候，在那个位置写 [sticker:名字]，程序会把它换成这张图，单独占一条发出去，像发微信那样。名字照下面的写，一字不差。\n这套是黄豆小人：夸张、沙雕，起哄、震惊、阴阳怪气的时候用。\n- 想发才发，一次回复一般不超过一张；可以接在一句话后面，可以代替一句话，没什么好说的时候也可以只回一张。\n- 挑和你这会儿的语气、你的性格对得上的。\n能发的：开枪、我的天、喝酒、不、小弟膜拜膜拜你、我对你失禁了、桀桀桀、哦不（灰飞烟灭）、拜拜、哦不、喝杯小酒、眨眼、我失禁的看着你、准备开枪（怎么是香蕉）、人生啊、偷笑、你惹怒我了、哦是吗？、鬼脸、乖乖牌、不赞、我的天啊、实力就是如此、被逮捕、震惊、睡觉、吃手手、你马的放我出去！",
+      "constant": true,
+      "selective": false,
+      "disable": false,
+      "position": 1,
+      "order": 300,
+      "depth": 4,
+      "probability": 100,
+      "useProbability": true,
+      "displayIndex": 0
+    },
+    "1": {
+      "uid": 1,
+      "key": [],
+      "keysecondary": [],
+      "comment": "表情包「黄豆」· 图片链接（关着，不发给她）",
+      "content": "黄豆 来源🐧频道\n开枪--https://i.postimg.cc/7h4ZHx0T/IMG_9292.gif\n我的天--https://i.postimg.cc/Znm5bTpP/IMG_9293.gif\n喝酒--https://i.postimg.cc/xCMdVkJG/IMG_9295.gif\n不--https://i.postimg.cc/V6nNPSrq/IMG_9296.gif\n小弟膜拜膜拜你--https://i.postimg.cc/cHwJGKgw/IMG_9297.gif\n我对你失禁了--https://i.postimg.cc/xCMdVkJb/IMG_9298.gif\n桀桀桀--https://i.postimg.cc/760LrCGz/IMG_9299.gif\n哦不（灰飞烟灭）--https://i.postimg.cc/1twz1gnV/IMG_9300.gif\n拜拜--https://i.postimg.cc/B6Hvf8L8/IMG_9301.gif\n哦不--https://i.postimg.cc/JnZhCyDs/IMG_9302.gif\n喝杯小酒--https://i.postimg.cc/Qt1MZB9t/IMG_9303.gif\n眨眼--https://i.postimg.cc/d1r0c7kv/IMG_9305.gif\n我失禁的看着你--https://i.postimg.cc/XJdv6ZGb/IMG_9307.jpg\n准备开枪（怎么是香蕉）--https://i.postimg.cc/Y9YSB4GM/IMG_9308.gif\n人生啊--https://i.postimg.cc/qRy7Hthd/IMG_9309.png\n偷笑--https://i.postimg.cc/fb6bP7LR/IMG_9310.jpg\n桀桀桀--https://i.postimg.cc/mr0rn3DZ/IMG_9311.jpg\n你惹怒我了--https://i.postimg.cc/Bvdvz56S/IMG_9313.png\n哦是吗？--https://i.postimg.cc/s2t2LPXV/IMG_9314.jpg\n鬼脸--https://i.postimg.cc/LsrsWkXm/IMG_9315.jpg\n乖乖牌--https://i.postimg.cc/Zq1qQPRS/IMG_9316.jpg\n不赞--https://i.postimg.cc/CKWK2C1y/IMG_9317.jpg\n我的天啊--https://i.postimg.cc/KYdYW7zS/IMG_9318.jpg\n实力就是如此--https://i.postimg.cc/VN3Nh96P/IMG_9319.png\n实力就是如此--https://i.postimg.cc/3wPwqjws/IMG_9320.jpg\n被逮捕--https://i.postimg.cc/QMRMzgMv/IMG_9321.jpg\n震惊--https://i.postimg.cc/Jh9hF3hg/IMG_9322.jpg\n睡觉--https://i.postimg.cc/1zLzd0zd/IMG_9323.jpg\n吃手手--https://i.postimg.cc/W4Q4ym4Q/IMG_9324.gif\n你马的放我出去！--https://i.postimg.cc/25P5td59/IMG_9325.gif",
+      "constant": false,
+      "selective": false,
+      "disable": true,
+      "position": 1,
+      "order": 301,
+      "depth": 4,
+      "probability": 100,
+      "useProbability": true,
+      "displayIndex": 1
+    }
+  }
+}

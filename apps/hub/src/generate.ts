@@ -1,7 +1,7 @@
 import { AgentSystem, fromOpenAIBody } from '@app/ai';
 import {
   anniversaryLine, applyRegexScripts, assemblePrompt, buildChatRequest, estimateTokens, formatEnvironmentBlock, FREE_SCENE,
-  parseControlTags, proactiveMessageText, substituteMacros,
+  packsFromLorebooks, parseControlTags, proactiveMessageText, stickerParts, substituteMacros,
   type Message, type MessagePart, type ProactiveContext, type ProactiveCredentials, type Touchpoint,
 } from '@app/shared';
 
@@ -69,9 +69,10 @@ export async function generateMessage(context: ProactiveContext, credentials: Pr
     const r = await system.chat('proactive', request, { stream: false, signal: AbortSignal.timeout(120_000) });
     // 预设里改存下来的消息的正则（作用在"她的回复"上的），同 App 里的回复
     const reply = applyRegexScripts(context.preset?.regex, r.text, { target: 'store', placement: 'ai_output', char: c.name, user: context.persona.name });
-    const parsed = parseControlTags(reply, FREE_SCENE.allowedTags.filter((k) => ['expr', 'music'].includes(k)));
+    const parsed = parseControlTags(reply, FREE_SCENE.allowedTags.filter((k) => ['expr', 'music', 'sticker'].includes(k)));
     text = parsed.visible.trim();
-    parts = text ? [{ type: 'text', text }] : [];
+    // 表情包：从她绑的世界书里找图，按写到的位置夹在字中间（同 App 里）
+    parts = stickerParts(parsed.visible, parsed.tags, packsFromLorebooks(context.lorebooks)).filter((p) => p.type !== 'text' || p.text);
     for (const { tag } of parsed.tags) {
       if (tag.kind === 'expr') expression = tag.value;
       if (tag.kind === 'music') parts.push({ type: 'music', songId: '', title: tag.title, artist: tag.artist });

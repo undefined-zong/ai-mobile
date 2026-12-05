@@ -1,55 +1,59 @@
 <script setup lang="ts">
-import { packForCharacter, type StickerPack } from '@app/shared';
+import type { StickerPack } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 import PageHeader from '@/layouts/PageHeader.vue';
 import StickerImage from '@/components/common/StickerImage.vue';
 import { useCharacterStore } from '@/stores/characters';
+import { useLibraryStore } from '@/stores/library';
 import { useStickerStore } from '@/stores/stickers';
 
 /**
- * 我的 → 表情包（stores/stickers.ts）：一套一套的，每套能选谁能发；粘贴文字或选 .txt 文件导入新的。
- * 文件格式：一行"名字--链接"，第一行可以写套名和来源
+ * 我的 → 表情包（stores/stickers.ts，设计文档 §5.7）：每套表情包是一本世界书。
+ * 这里看图、点名字把这本世界书绑给谁（同角色卡 → 世界书里勾选）、删掉这本世界书；
+ * 粘贴文字或选 .txt 文件（一行"名字--链接"，第一行可以写套名和来源）照模板建一本新的
  */
 const store = useStickerStore();
 const chars = useCharacterStore();
-const allIds = computed(() => chars.list.map((c) => c.id));
+const lib = useLibraryStore();
 const open = ref<string | null>(null);
 const paste = ref('');
 const fileInput = ref<HTMLInputElement | null>(null);
+const BAD = '没读到表情包：一行写一张，"名字--链接"';
 
 function preview(p: StickerPack) {
   return open.value === p.id ? p.stickers : p.stickers.slice(0, 8);
 }
 
 function importPaste() {
-  const pack = store.importText(paste.value);
-  if (!pack) {
-    showToast('没读到表情包：一行写一张，"名字--链接"');
+  const book = store.importText(paste.value);
+  if (!book) {
+    showToast(BAD);
     return;
   }
   paste.value = '';
-  open.value = pack.id;
-  showToast(`导入了「${pack.name}」${pack.stickers.length} 张`);
+  open.value = store.packs.find((p) => p.bookId === book.id)?.id ?? null;
+  showToast(`建好了世界书「${book.name}」，点下面的名字绑给她`);
 }
 
 async function importFiles(e: Event) {
   const files = [...((e.target as HTMLInputElement).files ?? [])];
   (e.target as HTMLInputElement).value = '';
   let ok = 0;
-  for (const f of files) {
-    const pack = store.importText(await f.text(), f.name.replace(/\.[^.]+$/, ''));
-    if (pack) ok++;
-  }
-  showToast(ok ? `导入了 ${ok} 套` : '没读到表情包：一行写一张，"名字--链接"');
+  for (const f of files) if (store.importText(await f.text(), f.name.replace(/\.[^.]+$/, ''))) ok++;
+  showToast(ok ? `建好了 ${ok} 本表情包世界书` : BAD);
 }
 
 async function remove(p: StickerPack) {
-  const yes = await showConfirmDialog({ title: `删掉「${p.name}」？`, message: '聊天里已经发过的还在。', confirmButtonText: '删掉' }).then(
+  const yes = await showConfirmDialog({
+    title: `删掉世界书「${p.bookName}」？`,
+    message: '绑着它的角色就发不了这套了；聊天里已经发过的还在。',
+    confirmButtonText: '删掉',
+  }).then(
     () => true,
     () => false,
   );
-  if (yes) store.remove(p.id);
+  if (yes) lib.removeLorebook(p.bookId);
 }
 </script>
 
@@ -57,7 +61,7 @@ async function remove(p: StickerPack) {
   <div class="page" data-page="stickers">
     <PageHeader title="表情包" fallback="/me" />
     <div class="page-scroll pb-10">
-      <p class="note mt-2">她在聊天里按名字发；你在输入框旁边的笑脸里点一张就发出去。图片是链接，要联网才看得到。</p>
+      <p class="note mt-2">每套表情包是一本世界书：绑给谁，谁就能在聊天里发这套（点下面的名字，或者在角色卡 → 世界书里勾）。你在输入框旁边的笑脸里每套都能发。图片是链接，要联网才看得到。</p>
 
       <div v-for="p in store.packs" :key="p.id" class="pack" :data-testid="`pack-${p.name}`">
         <div class="pack-head">
@@ -65,6 +69,7 @@ async function remove(p: StickerPack) {
             <span class="name">{{ p.name }}</span>
             <span class="meta">{{ p.stickers.length }} 张<template v-if="p.source"> · {{ p.source }}</template></span>
           </button>
+          <RouterLink :to="`/me/lorebooks/${p.bookId}`" class="del" :aria-label="`在世界书里改${p.name}`"><span class="i-lucide-library-big" /></RouterLink>
           <button type="button" class="del" :aria-label="`删掉${p.name}`" @click="remove(p)"><span class="i-lucide-trash-2" /></button>
         </div>
         <div class="grid">
@@ -77,22 +82,22 @@ async function remove(p: StickerPack) {
           {{ open === p.id ? '收起' : `全部 ${p.stickers.length} 张` }}
         </button>
         <div v-if="chars.list.length" class="who">
-          <span class="who-label">谁能发</span>
+          <span class="who-label">绑给</span>
           <button
             v-for="c in chars.list"
             :key="c.id"
             type="button"
             class="chip"
-            :class="{ on: packForCharacter(p, c.id) }"
-            :aria-pressed="packForCharacter(p, c.id)"
-            @click="store.toggleCharacter(p.id, c.id, allIds)"
+            :class="{ on: store.isBound(p.bookId, c.id) }"
+            :aria-pressed="store.isBound(p.bookId, c.id)"
+            @click="store.toggleBind(p.bookId, c.id)"
           >
             {{ c.name }}
           </button>
         </div>
       </div>
 
-      <div class="group-title">导入</div>
+      <div class="group-title">导入一套（建一本新的世界书）</div>
       <div class="import">
         <textarea v-model="paste" class="paste" rows="5" placeholder="粘贴一套：第一行可以写套名，下面一行一张&#10;小猫 来源某某&#10;开心--https://…/a.gif&#10;哼--https://…/b.jpg" />
         <div class="flex gap-2">
