@@ -902,6 +902,16 @@ function upgradeSeeded(list: Preset[], done: Set<string>): Preset[] {
       }
     }
   }
+  // 主动消息的上下文预算 8000 → 24000（同"陪伴 · 日常"）：角色卡、世界书、记忆重的角色在 8000 里放不下，聊天记录被整段扔掉，
+  // 她看不到你们刚聊了什么，有的接口还回空的。预算是上限，放得下的角色不多花；你改过的不动
+  const proactiveContextUpgrade = 'proactive:context-24000';
+  if (!done.has(proactiveContextUpgrade)) {
+    done.add(proactiveContextUpgrade);
+    for (const p of list.filter((p) => p.seedFile === 'proactive.json' && p.sampler.contextTokens === 8000)) {
+      p.sampler.contextTokens = 24000;
+      changed.add(p);
+    }
+  }
   const callUpgrade = 'chat-call:tasks-only';
   if (!done.has(callUpgrade)) {
     done.add(callUpgrade);

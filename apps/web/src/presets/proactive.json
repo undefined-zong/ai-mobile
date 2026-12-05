@@ -373,7 +373,7 @@
     "temperature": 0.95,
     "topP": 0.95,
     "maxTokens": 300,
-    "contextTokens": 8000,
+    "contextTokens": 24000,
     "frequencyPenalty": 0.2,
     "presencePenalty": 0.1,
     "stream": true
