@@ -4,7 +4,10 @@ import { httpError } from '../core/errors.ts';
 import { request } from '../core/http.ts';
 import { claudeModelInfo } from './claude.ts';
 import { inlineNames, postProcessMessages, toClaude, toGemini, toOpenAIMessage } from './messages.ts';
-import { claudeThinking, deepseekThinking, geminiHasThinkingConfig, geminiThinking, openaiReasoningEffort } from './reasoning.ts';
+import {
+  claudeReserve, claudeThinking, deepseekThinking, geminiHasThinkingConfig, geminiReserve, geminiThinking, openaiReasoningEffort, openaiReserve,
+  THINKING_RESERVE, thinksByName, withReserve,
+} from './reasoning.ts';
 import { dropField, sendFixing, type RequestFix } from './retry.ts';
 import { readAIStream, readWhole } from './stream.ts';
 import type { ChatCallbacks, ChatRequest, ChatResult } from './types.ts';
@@ -35,6 +38,8 @@ export interface OpenAIDialect {
   processing?: PromptProcessing;
   /** 在并入连接的额外字段之前转换该协议的请求字段。 */
   tweak?: (body: Record<string, unknown>, messages: Record<string, unknown>[]) => void;
+  /** 输出上限之外给思考留的余量；不写时按模型名和推理强度算（openaiReserve） */
+  reserve?: number;
 }
 
 /**
@@ -95,7 +100,9 @@ export async function openaiCompatible(ep: Endpoint, req: ChatRequest, call: Pro
     else body[tokenField] = max;
     return request(transportOf(ep), ep.name, url, { method: 'POST', headers: d.headers, body: JSON.stringify(body), signal: call.signal });
   };
-  const { response, errText } = await sendFixing(`${url}|${String(body.model)}`, req.maxTokens, call.onState, send, fixes);
+  // 会思考的模型：预设的上限是给正文的，思考另外留余量
+  const maxTokens = withReserve(req.maxTokens, d.reserve ?? openaiReserve(String(body.model), req.reasoningEffort));
+  const { response, errText } = await sendFixing(`${url}|${String(body.model)}`, maxTokens, call.onState, send, fixes);
   if (!response.ok) throw httpError(ep.name, response.status, errText ?? '', response);
   const textOf = (j: Json) => j.choices?.[0]?.message?.content ?? null;
   const opts = { onDelta: call.onDelta, onState: call.onState, signal: call.signal, textOf };
@@ -118,9 +125,12 @@ export const deepseekChat: ChatProvider = (ep, req, call) => {
   const think = req.minimal ? {} : deepseekThinking(req.reasoningEffort);
   const prefill = official && !req.minimal ? req.prefill?.trimEnd() : undefined;
   const url = prefill ? `${new URL(base).origin}/beta/chat/completions` : isFullChatUrl(ep.baseUrl) ? trimUrl(ep.baseUrl) : joinUrl(base, 'chat/completions');
+  // 关了思考不留；开了，或者官方现在的模型（默认思考）没设强度时留
+  const thinks = think.thinking ? think.thinking.type === 'enabled' : official ? !/-chat(?![a-z])/i.test(ep.model) : thinksByName(ep.model);
   return openaiCompatible(ep, req, call, {
     url,
     headers: bearerHeaders(ep),
+    reserve: thinks ? THINKING_RESERVE : 0,
     tweak: (body, messages) => {
       delete body.reasoning_effort;
       if (think.thinking) body.thinking = think.thinking;
@@ -187,7 +197,8 @@ export const anthropicChat: ChatProvider = async (ep, req, call) => {
       signal: call.signal,
     });
   };
-  const { response, errText } = await sendFixing(`${url}|${ep.model}`, requested, call.onState, send, fixes);
+  // 思考算在 max_tokens 里（传统思考还要求 max_tokens 大于预算）：预设的上限是给正文的，思考另外留余量
+  const { response, errText } = await sendFixing(`${url}|${ep.model}`, requested + claudeReserve(info, think), call.onState, send, fixes);
   if (!response.ok) throw httpError(ep.name, response.status, errText ?? '', response);
   const textOf = (d: Json) => (Array.isArray(d.content) ? d.content.filter((x: Json) => x.type === 'text').map((x: Json) => x.text).join('') : null);
   const opts = { onDelta: call.onDelta, onState: call.onState, signal: call.signal, textOf };
@@ -259,7 +270,9 @@ export async function geminiGenerate(ep: Endpoint, req: ChatRequest, call: Provi
       signal: call.signal,
     });
   };
-  const { response, errText } = await sendFixing(t.cacheKey, req.maxTokens, call.onState, send, fixes);
+  // 思考算在 maxOutputTokens 里：预设的上限是给正文的，思考另外留余量
+  const maxTokens = withReserve(req.maxTokens, geminiReserve(GEMINI_THINKS.test(model), effort));
+  const { response, errText } = await sendFixing(t.cacheKey, maxTokens, call.onState, send, fixes);
   if (!response.ok) throw httpError(ep.name, response.status, errText ?? '', response);
   // 流式时每个事件也是这种结构，只含新增的一段正文。标着 thought 的片段是思考内容，不算正文
   const textOf = (j: Json) => {

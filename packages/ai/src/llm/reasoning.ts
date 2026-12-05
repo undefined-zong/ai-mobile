@@ -1,5 +1,5 @@
 import type { ReasoningEffort } from '@app/shared';
-import type { ClaudeModelInfo } from './claude.ts';
+import { claudeModelInfo, type ClaudeModelInfo } from './claude.ts';
 
 /**
  * 推理强度 → 各家的参数（对照 SillyTavern 的 calculateClaudeBudgetTokens / calculateGoogleBudgetTokens
@@ -109,4 +109,53 @@ export function deepseekThinking(
   }
   const map = { min: 'low', low: 'low', medium: 'high', high: 'high', max: 'max' } as const;
   return { thinking: { type: 'enabled' }, effort: map[effort] };
+}
+
+/**
+ * 思考的余量（DESIGN §4.5）：会思考的模型把思考的 token 也算在输出上限里（Gemini 的 maxOutputTokens、Claude 的 max_tokens、
+ * 多数中转的 max_tokens）。预设里的"最长回复"是给正文的，短回复的功能（主动消息 300、通话 160……）会被思考吃光，回复是空的。
+ * 所以发请求时在预设的上限之外再留这么多；只多占上限，不会多花——按实际用的 token 计费。
+ */
+export const THINKING_RESERVE = 8192;
+
+/** 输出上限加上思考的余量；没写上限（不限制）时原样 */
+export function withReserve(maxTokens: number | undefined, reserve: number): number | undefined {
+  return maxTokens === undefined || reserve <= 0 ? maxTokens : maxTokens + reserve;
+}
+
+/** Gemini 原生：设了思考预算按预算留（-1 动态按默认），设了等级按等级留，都没设时会思考的型号留默认的，预算 0 不留 */
+export function geminiReserve(thinks: boolean, effort: { thinkingBudget?: number; thinkingLevel?: string }): number {
+  if (effort.thinkingBudget !== undefined) return effort.thinkingBudget < 0 ? THINKING_RESERVE : effort.thinkingBudget;
+  if (effort.thinkingLevel) {
+    const byLevel: Record<string, number> = { minimal: 1024, low: 4096, medium: 8192, high: 16384 };
+    return byLevel[effort.thinkingLevel.toLowerCase()] ?? THINKING_RESERVE;
+  }
+  return thinks ? THINKING_RESERVE : 0;
+}
+
+/** Claude 原生：传统思考按预算留，自适应思考按强度留，默认就会思考的型号没设强度时留默认的 */
+export function claudeReserve(info: ClaudeModelInfo | null, think: ClaudeThinking): number {
+  if (think.budget) return think.budget;
+  if (think.effort) return ({ low: 4096, medium: 8192, high: 16384, max: 32768 } as Record<string, number>)[think.effort] ?? THINKING_RESERVE;
+  return info?.thinksByDefault ? THINKING_RESERVE : 0;
+}
+
+/** 名字看得出默认会思考的模型（中转上的 Gemini 2.5 起、o 系列、GPT-5、DeepSeek R1、QwQ、Grok 3 mini / 4、GLM 4.5 起……） */
+const THINKS_BY_NAME = /gemini-(?:2\.5|[3-9])|(?:^|[/:_-])o[1-9](?![0-9])|gpt-[5-9]|deepseek-r1|reasoner|qwq|grok-3-mini|grok-[4-9]|glm-(?:4\.[5-9]|[5-9])|thinking/i;
+/** 名字写明不思考的 */
+const NO_THINKING_NAME = /-chat(?![a-z])|-instruct|no-?think|non-?think|non-?reasoning/i;
+
+/** 只看模型名猜它默认会不会思考（OpenAI 格式的中转、DeepSeek）；Claude 按 claudeModelInfo 认 */
+export function thinksByName(model: string): boolean {
+  if (NO_THINKING_NAME.test(model)) return false;
+  return THINKS_BY_NAME.test(model) || !!claudeModelInfo(model)?.thinksByDefault;
+}
+
+/**
+ * OpenAI 格式（中转）：请求设了推理强度（不是自动、不是关）时留；名字看得出默认会思考的留，名字写明不思考的不留。
+ * 推理强度设成关时照名字算：中转不一定认这个参数
+ */
+export function openaiReserve(model: string, effort: ReasoningEffort | undefined): number {
+  if (effort && effort !== 'auto' && effort !== 'none') return THINKING_RESERVE;
+  return thinksByName(model) ? THINKING_RESERVE : 0;
 }

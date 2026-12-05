@@ -189,7 +189,10 @@ async function fire(env: Env, point: PointRow, credentials: ProactiveCredentials
     if (!committed[1]!.meta.changes) throw new Error('提交前上下文或总开关有更新，下次检测重试');
   } catch (e) {
     // Do not persist provider responses/URLs: they may contain credentials. Details remain in provider logs.
-    const reason = e instanceof AiError ? `${e.code}${e.status ? ` / HTTP ${e.status}` : ''}` : e instanceof Error ? e.name : 'Error';
+    // 结束原因（length、MAX_TOKENS、SAFETY……）不含凭据，带上它才看得出空回复是上限用完了还是被拦了
+    const reason = e instanceof AiError
+      ? [e.code, e.status && `HTTP ${e.status}`, e.context.finishReason && `结束原因 ${e.context.finishReason}`].filter(Boolean).join(' / ')
+      : e instanceof Error ? e.name : 'Error';
     await env.DB.prepare('UPDATE touchpoints SET lease = NULL, lease_until = 0, retry_at = ?, last_error = ? WHERE id = ? AND lease = ?')
       .bind(now + Math.min(30, 5 * 2 ** Math.min(point.attempts, 3)) * 60_000, `生成失败（${reason}），将自动重试`, point.id, lease).run();
   } finally {
