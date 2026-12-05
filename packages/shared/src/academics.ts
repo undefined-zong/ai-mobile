@@ -39,10 +39,13 @@ export interface RoadStep {
   state: 'done' | 'now' | 'later';
 }
 
+/** 作品集（传记）里的一条：你证出来的东西 */
 export interface ProofEntry {
   id: string;
   date: string;
   title: string;
+  /** 出处："Abstract Algebra · Problem Set 7 第 1 题" */
+  from?: string;
 }
 
 export interface Academics {
@@ -102,4 +105,42 @@ export function todayPick(courses: Course[], today: string): { course: Course; i
     if (!best || lead < best.lead) best = { course, item, lead };
   }
   return best ? { course: best.course, item: best.item } : null;
+}
+
+// —— 传记：作品集按将来传记的样子排 ——
+
+export type BioRow =
+  | { kind: 'month'; key: string; label: string }
+  | { kind: 'entry'; key: string; entry: ProofEntry }
+  | { kind: 'blank'; key: string; days: number };
+
+const SEASON = ['冬', '冬', '春', '春', '春', '夏', '夏', '夏', '秋', '秋', '秋', '冬'];
+
+/** 月份那一节的标题："2026 年 12 月 · 冬" */
+function monthLabel(date: string): string {
+  const [y, m] = date.split('-').map(Number) as [number, number];
+  return `${y} 年 ${m} 月 · ${SEASON[m - 1]}`;
+}
+
+/**
+ * 传记的一页页：新的在前，按月分节；两条之间没写的日子是空白页（今天不算，今天这页还能写）
+ */
+export function bioRows(proofs: ProofEntry[], today: string): BioRow[] {
+  const sorted = [...proofs].sort((a, b) => b.date.localeCompare(a.date));
+  const rows: BioRow[] = [];
+  let month = '';
+  let newer = today;
+  for (const entry of sorted) {
+    const gap = dayNumber(newer) - dayNumber(entry.date) - 1;
+    if (gap > 0) rows.push({ kind: 'blank', key: `blank:${entry.id}`, days: gap });
+    const m = entry.date.slice(0, 7);
+    if (m !== month) {
+      month = m;
+      rows.push({ kind: 'month', key: `month:${m}`, label: monthLabel(entry.date) });
+    }
+    rows.push({ kind: 'entry', key: entry.id, entry });
+    // 同一天的几条之间不算空白
+    if (entry.date < newer) newer = entry.date;
+  }
+  return rows;
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { courseLead, itemLead, leadLabel, nextItem, targetDate, todayPick, type AcademicItem, type Course } from '@app/shared';
+import { bioRows, courseLead, itemLead, leadLabel, nextItem, targetDate, todayPick, type AcademicItem, type Course } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -8,13 +8,15 @@ import PageHeader from '@/layouts/PageHeader.vue';
 import { useAcademicsStore } from '@/stores/academics';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import { usePersonaStore } from '@/stores/personas';
 
 /**
  * 我的 → 学业（设计文档 §9.19）：
  * - 最上面是你写的大目标和数学家之路，你在哪一站；
  * - 今天的书桌：领先最少的那门课的下一项，整份摆好（全部题目、开头那题、讲义位置），点一下和她去书桌；
  * - 课程：每门课领先几天 / 正在追几天，点开才看日期（App 的目标比真截止早几天）；
- * - 作品集：你证出来的东西，一条一条攒着。
+ * - 传记：作品集按将来那本传记的样子排，你的名字是书名，数学家之路上的这一站是这一章；
+ *   按月分节，两条之间没写的日子是空白页。
  */
 const router = useRouter();
 const store = useAcademicsStore();
@@ -30,6 +32,15 @@ const her = computed(() => chars.byId(app.activeCharacterId) ?? chars.list[0]);
 const pick = computed(() => (data.value ? todayPick(data.value.courses, store.today) : null));
 const pickLead = computed(() => (pick.value ? leadLabel(itemLead(pick.value.item, store.today)) : null));
 const nowStep = computed(() => data.value?.road.findIndex((s) => s.state === 'now') ?? -1);
+const me = computed(() => usePersonaStore().defaultPersona);
+const rows = computed(() => (data.value ? bioRows(data.value.proofs, store.today) : []));
+const CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+/** 传记的这一章：数学家之路上现在这一站 */
+const chapter = computed(() => {
+  const i = nowStep.value;
+  const step = i >= 0 ? data.value?.road[i] : undefined;
+  return step ? { no: CN[i] ?? String(i + 1), title: step.title } : null;
+});
 
 const open = ref<string | null>(null);
 function toggle(id: string) {
@@ -61,7 +72,7 @@ function saveProof() {
   if (!proof.value.trim()) return;
   store.addProof(proof.value);
   proof.value = '';
-  showToast('收进作品集了');
+  showToast('写进传记了');
 }
 </script>
 
@@ -137,18 +148,29 @@ function saveProof() {
         </div>
       </section>
 
-      <!-- 作品集 -->
-      <div class="group-title">作品集 · {{ data.proofs.length }}</div>
-      <section class="mx-4 card-box">
-        <form class="flex gap-2" @submit.prevent="saveProof">
-          <input v-model="proof" class="field" maxlength="80" placeholder="今天证出来的东西" aria-label="今天证出来的东西" />
-          <van-button size="small" round type="primary" native-type="submit" :disabled="!proof.trim()">收进来</van-button>
+      <!-- 传记（作品集）：将来那本传记的样子 -->
+      <div class="group-title">传记 · {{ data.proofs.length }} 条</div>
+      <section class="mx-4 bio" data-testid="bio">
+        <div class="bio-name">{{ me.name }}传</div>
+        <div v-if="chapter" class="bio-chapter">第{{ chapter.no }}章 · {{ chapter.title }}</div>
+        <form class="page-today" @submit.prevent="saveProof">
+          <div class="text-[11.5px] text-ink-3 mb-1.5">今天这一页 · {{ md(store.today) }}</div>
+          <div class="flex gap-2">
+            <input v-model="proof" class="field" maxlength="80" placeholder="今天证出来的东西" aria-label="今天证出来的东西" />
+            <van-button size="small" round type="primary" native-type="submit" :disabled="!proof.trim()">写进去</van-button>
+          </div>
         </form>
-        <div v-for="p in data.proofs" :key="p.id" class="proof">
-          <span class="i-lucide-sigma shrink-0 mt-[3px] text-accent-ink" />
-          <span class="flex-1 min-w-0">{{ p.title }}</span>
-          <span class="text-[11.5px] text-ink-3 shrink-0">{{ md(p.date) }}</span>
-        </div>
+        <template v-for="r in rows" :key="r.key">
+          <div v-if="r.kind === 'month'" class="bio-month">{{ r.label }}</div>
+          <div v-else-if="r.kind === 'blank'" class="bio-blank">空白 · {{ r.days }} 天</div>
+          <div v-else class="bio-entry">
+            <div class="bio-date">{{ md(r.entry.date) }}</div>
+            <div class="flex-1 min-w-0">
+              <div class="bio-title">{{ r.entry.title }}</div>
+              <div v-if="r.entry.from" class="bio-from">{{ r.entry.from }}</div>
+            </div>
+          </div>
+        </template>
       </section>
     </div>
   </div>
@@ -371,17 +393,73 @@ function saveProof() {
   color: var(--ink);
   font-size: 13px;
 }
-.proof {
+.bio {
+  padding: 18px 16px 10px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 7%, var(--surface)), var(--surface) 140px);
+  border: 1px solid var(--border);
+  font-family: var(--font-serif);
+}
+.bio-name {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--ink);
+}
+.bio-chapter {
+  margin-top: 4px;
+  font-size: 12.5px;
+  text-align: center;
+  color: var(--accent-ink);
+}
+.page-today {
+  margin: 14px 0 4px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--accent-line);
+  font-family: var(--font-sans);
+}
+.bio-month {
+  margin: 16px 0 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+  letter-spacing: 0.04em;
+}
+.bio-entry {
   display: flex;
-  gap: 8px;
+  gap: 12px;
   padding: 9px 0;
-  font-size: 13.5px;
-  line-height: 1.5;
 }
-.proof:first-of-type {
-  margin-top: 6px;
-}
-.proof + .proof {
+.bio-entry + .bio-entry {
   border-top: 1px solid var(--border);
+}
+.bio-date {
+  flex-shrink: 0;
+  width: 64px;
+  white-space: nowrap;
+  padding-top: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.bio-title {
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.bio-from {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.bio-blank {
+  margin: 4px 0;
+  padding: 6px 0;
+  border-top: 1px dashed var(--border);
+  border-bottom: 1px dashed var(--border);
+  font-size: 11.5px;
+  text-align: center;
+  color: var(--ink-3);
+  opacity: 0.8;
 }
 </style>

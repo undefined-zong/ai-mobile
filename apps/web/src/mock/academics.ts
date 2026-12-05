@@ -70,10 +70,10 @@ export function demoAcademics(today: string): Academics {
       },
     ],
     proofs: [
-      { id: 'p1', date: d(-2), title: '用 Baire 纲定理证明一致有界原理' },
-      { id: 'p2', date: d(-4), title: '紧度量空间上的连续函数一致连续' },
-      { id: 'p3', date: d(-7), title: 'Sylow 第一定理' },
-      { id: 'p4', date: d(-9), title: 'Heine–Borel：欧氏空间里的闭有界集是紧的' },
+      { id: 'p1', date: d(-2), title: '用 Baire 纲定理证明一致有界原理', from: 'Real Analysis · 讲义第 4 章' },
+      { id: 'p2', date: d(-4), title: '紧度量空间上的连续函数一致连续', from: 'Real Analysis · Problem Set 5 第 3 题' },
+      { id: 'p3', date: d(-7), title: 'Sylow 第一定理', from: 'Abstract Algebra · 自己重证了一遍' },
+      { id: 'p4', date: d(-9), title: 'Heine–Borel：欧氏空间里的闭有界集是紧的', from: 'Topology · 期末 project 引理 2' },
     ],
   };
 }
