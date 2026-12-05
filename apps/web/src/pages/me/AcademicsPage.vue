@@ -12,7 +12,7 @@ import { useCharacterStore } from '@/stores/characters';
 import { usePersonaStore } from '@/stores/personas';
 
 /**
- * 我的 → 学业（设计文档 §9.19）：
+ * 学业（设计文档 §9.19，主栏上的页签）：
  * - 最上面是你写的大目标和数学家之路，你在哪一站；
  * - 今天的书桌：领先最少的那门课的下一项，整份摆好（全部题目、开头那题、讲义位置），点一下和她去书桌；
  * - 课程：每门课领先几天 / 正在追几天，点开才看日期（App 的目标比真截止早几天）；
@@ -206,7 +206,7 @@ function saveProof() {
 
 <template>
   <div class="page" data-page="academics">
-    <PageHeader title="学业" :subtitle="data ? `今天 ${md(store.today)}` : ''" fallback="/me" />
+    <PageHeader title="学业" :subtitle="data ? `今天 ${md(store.today)}` : ''" :back="false" />
     <div v-if="data" class="page-scroll pb-8">
       <!-- 大目标和数学家之路 -->
       <section class="mx-4 mt-3 goal">

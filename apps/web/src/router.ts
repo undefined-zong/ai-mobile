@@ -76,6 +76,8 @@ export const routes: RouteRecordRaw[] = [
         ],
       },
       { path: 'map', component: MapPage, meta: { title: '地图' } },
+      // 学业：主栏上的一个页签（§9.19），一打开就看得到
+      { path: 'academics', component: AcademicsPage, meta: { title: '学业' } },
       { path: 'memories', component: MemoriesPage, meta: { title: '回忆' } },
       { path: 'me', component: MePage, meta: { title: '我的' } },
     ],
@@ -100,7 +102,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/me/personas/:id/health', component: PersonaHealthPage, meta: { title: '健康系统' } },
   { path: '/me/personas/:id/economy', component: PersonaMoneyPage, meta: { title: '经济系统' } },
   { path: '/me/health', component: HealthPlanPage, meta: { title: '健康计划' } },
-  { path: '/me/academics', component: AcademicsPage, meta: { title: '学业' } },
+  // 以前学业在「我的」里面：旧链接转到主栏的学业页签
+  { path: '/me/academics', redirect: '/academics' },
   { path: '/me/workout-data', component: WorkoutDataPage, meta: { title: '手表数据' } },
   { path: '/me/personas/:id/planner', component: PersonaPlannerPage, meta: { title: '日程系统' } },
   { path: '/me/personas/:id/image', component: PersonaImagePage, meta: { title: '生图' } },
