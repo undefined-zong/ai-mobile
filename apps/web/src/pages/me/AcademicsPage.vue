@@ -4,6 +4,7 @@ import { showToast } from 'vant';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
+import RichText from '@/components/common/RichText.vue';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { useAcademicsStore } from '@/stores/academics';
 import { useAppStore } from '@/stores/app';
@@ -15,7 +16,8 @@ import { usePersonaStore } from '@/stores/personas';
  * - 最上面是你写的大目标和数学家之路，你在哪一站；
  * - 今天的书桌：领先最少的那门课的下一项，整份摆好（全部题目、开头那题、讲义位置），点一下和她去书桌；
  * - 课程：每门课领先几天 / 正在追几天，点开才看日期（App 的目标比真截止早几天）；
- * - 传记：作品集按将来那本传记的样子排，你的名字是书名，数学家之路上的这一站是这一章；
+ * - 作品集：证出来的东西一篇一篇摆着，点开看誊干净的证明全文（公式用 KaTeX 显示），没誊的点开就誊；
+ * - 传记：同一批东西按将来那本传记的样子排，你的名字是书名，数学家之路上的这一站是这一章；
  *   按月分节，两条之间没写的日子是空白页。
  */
 const router = useRouter();
@@ -65,6 +67,28 @@ function toDesk() {
   if (!p) return;
   const task = [p.course.name, p.item.title, p.item.scope].filter(Boolean).join(' · ');
   void router.push({ path: '/scene/study', query: { task } });
+}
+
+/** 作品集：新的在前，编号按先后 */
+const works = computed(() => {
+  const list = [...(data.value?.proofs ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+  return list.map((p, i) => ({ p, no: i + 1 })).reverse();
+});
+const openId = ref<string | null>(null);
+const opened = computed(() => works.value.find((w) => w.p.id === openId.value) ?? null);
+const editing = ref(false);
+const draft = ref('');
+function openWork(id: string) {
+  openId.value = id;
+  const w = works.value.find((x) => x.p.id === id);
+  draft.value = w?.p.body ?? '';
+  editing.value = !w?.p.body;
+}
+function saveBody() {
+  if (!opened.value) return;
+  store.saveProofBody(opened.value.p.id, draft.value);
+  editing.value = !opened.value.p.body;
+  if (opened.value.p.body) showToast('誊进作品集了');
 }
 
 const proof = ref('');
@@ -148,7 +172,21 @@ function saveProof() {
         </div>
       </section>
 
-      <!-- 传记（作品集）：将来那本传记的样子 -->
+      <!-- 作品集：证出来的东西一篇一篇摆着 -->
+      <div class="group-title">作品集 · {{ works.length }} 篇</div>
+      <section class="mx-4 works" data-testid="works">
+        <button v-for="w in works" :key="w.p.id" class="work" @click="openWork(w.p.id)">
+          <div class="work-no">No. {{ w.no }}</div>
+          <div class="work-title">{{ w.p.title }}</div>
+          <div class="work-foot">
+            <span>{{ md(w.p.date) }}</span>
+            <span v-if="w.p.body" class="i-lucide-scroll-text text-accent-ink" aria-label="有全文" />
+            <span v-else class="text-[11px]">待誊写</span>
+          </div>
+        </button>
+      </section>
+
+      <!-- 传记：将来那本传记的样子 -->
       <div class="group-title">传记 · {{ data.proofs.length }} 条</div>
       <section class="mx-4 bio" data-testid="bio">
         <div class="bio-name">{{ me.name }}传</div>
@@ -173,6 +211,26 @@ function saveProof() {
         </template>
       </section>
     </div>
+
+    <!-- 作品集里的一篇：证明全文 -->
+    <van-popup :show="!!opened" position="bottom" round :style="{ height: '86%' }" @update:show="(v: boolean) => !v && (openId = null)">
+      <div v-if="opened" class="sheet" data-testid="work-sheet">
+        <div class="text-[12px] text-ink-3">No. {{ opened.no }} · {{ md(opened.p.date) }}</div>
+        <div class="sheet-title">{{ opened.p.title }}</div>
+        <div v-if="opened.p.from" class="text-[12px] text-ink-3 mt-1">{{ opened.p.from }}</div>
+        <template v-if="editing">
+          <textarea v-model="draft" class="area" rows="12" placeholder="把证明誊干净：$…$ 是行内公式，$$…$$ 单独一行" aria-label="证明全文" />
+          <div class="flex gap-2 mt-3">
+            <van-button v-if="opened.p.body" round block @click="editing = false">算了</van-button>
+            <van-button type="primary" round block :disabled="!draft.trim()" @click="saveBody">誊进去</van-button>
+          </div>
+        </template>
+        <template v-else>
+          <RichText class="proof-body" :text="opened.p.body ?? ''" block />
+          <van-button round block class="mt-4" @click="editing = true">改一改</van-button>
+        </template>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -392,6 +450,75 @@ function saveProof() {
   background: var(--panel);
   color: var(--ink);
   font-size: 13px;
+}
+.works {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.work {
+  display: flex;
+  flex-direction: column;
+  min-height: 118px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.work-no {
+  font-family: var(--font-num);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--accent-ink);
+}
+.work-title {
+  flex: 1;
+  margin-top: 6px;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.work-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.sheet {
+  padding: 20px 18px calc(20px + var(--safe-bottom));
+}
+.sheet-title {
+  margin-top: 4px;
+  font-family: var(--font-serif);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.proof-body {
+  margin-top: 14px;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+.area {
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: vertical;
 }
 .bio {
   padding: 18px 16px 10px;

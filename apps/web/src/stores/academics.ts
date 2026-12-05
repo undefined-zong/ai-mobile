@@ -49,5 +49,14 @@ export const useAcademicsStore = defineStore('academics', () => {
     state.data.proofs.unshift({ id: `p${Date.now().toString(36)}`, date: today.value, title: t.slice(0, 80) });
   }
 
-  return { state, today, hydrate, toggleDone, addProof };
+  /** 把证明全文誊进作品集（空的就清掉） */
+  function saveProofBody(id: string, body: string) {
+    const p = state.data?.proofs.find((x) => x.id === id);
+    if (!p) return;
+    const t = body.trim();
+    if (t) p.body = t.slice(0, 20000);
+    else delete p.body;
+  }
+
+  return { state, today, hydrate, toggleDone, addProof, saveProofBody };
 });

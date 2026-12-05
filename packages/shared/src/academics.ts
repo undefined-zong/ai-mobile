@@ -46,6 +46,8 @@ export interface ProofEntry {
   title: string;
   /** 出处："Abstract Algebra · Problem Set 7 第 1 题" */
   from?: string;
+  /** 誊干净的证明全文（$…$ 行内公式，$$…$$ 单独一行） */
+  body?: string;
 }
 
 export interface Academics {
