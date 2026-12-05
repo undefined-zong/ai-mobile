@@ -131,7 +131,7 @@ export interface RegexScript {
  * - health 健康：按你人设里的健康设置排这周和今天的健身计划、饮食计划；
  * - economy 经济：按角色卡和世界书写Ta的经济（用什么钱、生活水平、每月进账、每个月的钱花在哪）；
  * - planner 计划：日程系统里按邮件、日程、家务和健康排你这周和今天的计划；
- * - academics 学业：AI 帮你填学业（从程序里收集课、作业、考试和进度，照你随口说的、粘进来的大纲填，补全一项）；
+ * - academics 学业：AI 帮你填学业（从程序里收集课、作业、考试和进度，照你随口说的、粘进来的大纲填，补全一项），AI 写作品集和传记；
  * - parallel 平行时空：她看着你们俩今天的安排给你留言、回你的留言，你请她改日程时决定答不答应、怎么改；
  * - device 控制指令：心跳里按她说的话给连着的玩具写指令（Intiface Central）；
  * - novel 小说：创意工坊里和你商量设定、写章节和番外；
@@ -160,7 +160,7 @@ export const PRESET_CATEGORIES: Record<PresetCategory, { label: string; desc: st
   },
   academics: {
     label: '学业',
-    desc: '学业页的"AI 帮你填"：从程序里收集（人设、Ta们知道的你、记忆、最近的聊天、陪伴学习和一起看书的记录、日程计划、平行时空、Google 日历）找出课、作业、考试、截止日期和进度；照你随口说的、粘进来的课程大纲和作业要求填；加一项时补全空着的。收集哪些地方（程序填充块的开关）、怎么认、输出格式都在这里改（用"学业"的 API）',
+    desc: '学业页的"AI 帮你填"：从程序里收集（人设、Ta们知道的你、记忆、最近的聊天、陪伴学习和一起看书的记录、日程计划、平行时空、Google 日历）找出课、作业、考试、截止日期和进度；照你随口说的、粘进来的课程大纲和作业要求填；加一项时补全空着的。作品集和传记也是它写：找出你证出来的东西誊成全文，按月写传记的一节。收集哪些地方（程序填充块的开关）、怎么认、怎么写、输出格式都在这里改（用"学业"的 API）',
     icon: 'i-lucide-school',
   },
   parallel: {
@@ -342,6 +342,8 @@ export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | '
     academicsParallel: '平行时空里你自己记的事（往后几天）',
     academicsCalendar: 'Google 日历里往后的安排（开着同步时）',
     academicsCanvas: 'Canvas 上的课、作业和考试（接了 Canvas 时）',
+    academicsWorks: '作品集（编号、哪天、题目、出处、全文写了没有）',
+    academicsBio: '传记（书名、现在这一章、已经写好的几节）',
   },
   parallel: {
     parallelCharacter: '角色（名字、描述、性格、场景）',

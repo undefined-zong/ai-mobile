@@ -1,6 +1,7 @@
 import {
   academicsAiSettings,
   academicsCanvasSettings,
+  currentChapter,
   rhythmDate,
   type AcademicItem,
   type AcademicItemDraft,
@@ -11,6 +12,7 @@ import {
   type AcademicsScan,
   type AcademicsSuggestion,
   type AcademicsTask,
+  type BioSection,
 } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref } from 'vue';
@@ -19,9 +21,10 @@ import { uid } from '@/utils/id';
 import { useEnvironmentStore } from './environment';
 
 /**
- * 学业（设计文档 §9.19）：课程、作业和考试、数学家之路、作品集。
+ * 学业（设计文档 §9.19）：课程、作业和考试、数学家之路、作品集、传记。
  * 存在本机（settings 表的 academics 一项），多设备同步。
  * 可以自己填，也可以让 AI 填（services/academics.ts）：AI 看出来的放在 pending 里给你挑，用上后能撤销；AI 的设置、最近一次看了什么也存在这一项里。
+ * 作品集和传记由 AI 写：写好的直接放进去（lastWritten 能撤销）；你删掉的作品记下来（proofSkip），AI 不再加回来。
  * 接 Canvas 的地址也在这一项里（令牌只在这台设备，stores/services.ts）；删掉连着 Canvas 的课和项时记下来，程序不再从 Canvas 补回来。
  */
 
@@ -67,8 +70,10 @@ export const useAcademicsStore = defineStore('academics', () => {
   const canvasSettings = computed(() => academicsCanvasSettings(state.data?.canvas));
   /** 正在让 AI 看（只在内存里）：哪件事、到哪一步 */
   const run = reactive<{ task: AcademicsTask | null; step: string }>({ task: null, step: '' });
-  /** 刚才用上的 AI 改动（只在内存里）：用上之前的样子，能撤销 */
-  const lastApplied = ref<{ before: Pick<Academics, 'goal' | 'road' | 'courses' | 'proofs'>; count: number; at: number } | null>(null);
+  /** 刚才用上的 AI 改动（只在内存里）：用上之前的样子（改到的那几样），能撤销 */
+  const lastApplied = ref<{ before: Partial<Pick<Academics, 'goal' | 'road' | 'courses' | 'proofs'>>; count: number; at: number } | null>(null);
+  /** AI 刚写进作品集和传记的（只在内存里）：写之前的作品集和传记，能撤销 */
+  const lastWritten = ref<{ before: { proofs: Academics['proofs']; bio: BioSection[] | null }; count: number; at: number } | null>(null);
 
   const saver = autoSave('settings', () => (state.data ? [{ key: 'academics', value: state.data }] : []), () => state.data, {
     apply: ([c]) => {
@@ -197,12 +202,14 @@ export const useAcademicsStore = defineStore('academics', () => {
 
   // —— 作品集 ——
 
-  /** 收进作品集（哪天、出处不给时是今天、不写出处） */
-  function addProof(title: string, extra: { date?: string; from?: string } = {}) {
-    const t = title.trim();
-    if (!t || !state.data) return;
+  /** 收进作品集（哪天、出处不给时是今天、不写出处）；作品集里已经有这个题目的不再加，返回加了没有 */
+  function addProof(title: string, extra: { date?: string; from?: string; body?: string } = {}): boolean {
+    const t = title.trim().slice(0, 80);
+    if (!t || !state.data || state.data.proofs.some((p) => p.title.trim().toLowerCase() === t.toLowerCase())) return false;
     const from = extra.from?.trim().slice(0, 120);
-    state.data.proofs.unshift({ id: uid('p'), date: extra.date && DATE_RE.test(extra.date) ? extra.date : today.value, title: t.slice(0, 80), ...(from ? { from } : {}) });
+    const body = extra.body?.trim().slice(0, 20000);
+    state.data.proofs.unshift({ id: uid('p'), date: extra.date && DATE_RE.test(extra.date) ? extra.date : today.value, title: t, ...(from ? { from } : {}), ...(body ? { body } : {}) });
+    return true;
   }
 
   /** 改作品集里的一篇：题目、哪天、出处、誊干净的全文（出处和全文空着就清掉） */
@@ -221,8 +228,26 @@ export const useAcademicsStore = defineStore('academics', () => {
     return true;
   }
 
+  /** 删掉作品集里的一篇：记下题目，AI 不再从材料里把它加回来 */
   function removeProof(id: string) {
-    if (state.data) state.data.proofs = state.data.proofs.filter((p) => p.id !== id);
+    const p = state.data?.proofs.find((x) => x.id === id);
+    if (!state.data || !p) return;
+    const key = p.title.trim().toLowerCase();
+    if (!state.data.proofSkip?.includes(key)) state.data.proofSkip = [...(state.data.proofSkip ?? []), key];
+    state.data.proofs = state.data.proofs.filter((x) => x.id !== id);
+  }
+
+  // —— 传记 ——
+
+  /** 写进传记的一节（一个月一节，有就换掉）：这个月的记在现在这一站，早先的月份照原来那一章 */
+  function setBioSection(month: string, text: string) {
+    const d = state.data;
+    const t = text.trim();
+    if (!d || !t) return;
+    const old = d.bio?.find((x) => x.month === month);
+    const chapter = month === today.value.slice(0, 7) ? currentChapter(d.road) : (old?.chapter ?? currentChapter(d.road));
+    const section: BioSection = { month, text: t, ...(chapter ? { chapter } : {}), at: Date.now() };
+    d.bio = [...(d.bio ?? []).filter((x) => x.month !== month), section].sort((a, b) => a.month.localeCompare(b.month));
   }
 
   // —— AI 帮你填 ——
@@ -254,6 +279,10 @@ export const useAcademicsStore = defineStore('academics', () => {
     run.task = null;
     run.step = '';
     if (!state.data) return;
+    if (scan.task === 'academics-write') {
+      state.data.write = scan;
+      return;
+    }
     state.data.scan = scan;
     if (scan.task === 'academics-scan') state.data.collectedAt = scan.at;
     if (pending !== undefined) state.data.pending = pending;
@@ -302,18 +331,37 @@ export const useAcademicsStore = defineStore('academics', () => {
         return true;
       }
       case 'proof-add':
-        addProof(c.title, { date: c.date, from: c.from });
+        return addProof(c.title, { date: c.date, from: c.from, body: c.body });
+      case 'proof-body': {
+        const p = state.data?.proofs.find((x) => x.id === c.proofId);
+        if (!p) return false;
+        p.body = c.body.trim().slice(0, 20000);
+        return true;
+      }
+      case 'bio':
+        setBioSection(c.month, c.text);
         return true;
     }
   }
 
-  /** 用上几处 AI 的改动；记下用上之前的样子，能撤销。返回用上了几处 */
+  /** 用上几处 AI 的改动；记下用上之前的样子（改到作品集时连作品集），能撤销。返回用上了几处 */
   function applyChanges(changes: AcademicsChange[]): number {
     const d = state.data;
     if (!d || !changes.length) return 0;
-    const before = clone({ goal: d.goal, road: d.road, courses: d.courses, proofs: d.proofs });
+    const proofs = changes.some((c) => c.kind === 'proof-add' || c.kind === 'proof-body');
+    const before = clone({ goal: d.goal, road: d.road, courses: d.courses, ...(proofs ? { proofs: d.proofs } : {}) });
     const n = changes.filter(applyOne).length;
     if (n) lastApplied.value = { before, count: n, at: Date.now() };
+    return n;
+  }
+
+  /** AI 写的作品集和传记直接放进去；记下写之前的作品集和传记，能撤销。返回写进去几处 */
+  function applyWriting(changes: AcademicsChange[]): number {
+    const d = state.data;
+    if (!d || !changes.length) return 0;
+    const before = clone({ proofs: d.proofs, bio: d.bio ?? null });
+    const n = changes.filter(applyOne).length;
+    if (n) lastWritten.value = { before, count: n, at: Date.now() };
     return n;
   }
 
@@ -338,6 +386,17 @@ export const useAcademicsStore = defineStore('academics', () => {
     lastApplied.value = null;
   }
 
+  /** 撤销 AI 刚写进作品集和传记的 */
+  function undoWritten() {
+    const l = lastWritten.value;
+    if (!l || !state.data) return;
+    const { proofs, bio } = clone(l.before);
+    state.data.proofs = proofs;
+    if (bio) state.data.bio = bio;
+    else delete state.data.bio;
+    lastWritten.value = null;
+  }
+
   return {
     state,
     today,
@@ -345,6 +404,7 @@ export const useAcademicsStore = defineStore('academics', () => {
     canvasSettings,
     run,
     lastApplied,
+    lastWritten,
     hydrate,
     setGoal,
     setRoad,
@@ -365,9 +425,11 @@ export const useAcademicsStore = defineStore('academics', () => {
     setStep,
     finishRun,
     applyChanges,
+    applyWriting,
     applyPending,
     dismissPending,
     undoApplied,
+    undoWritten,
   };
 });
 

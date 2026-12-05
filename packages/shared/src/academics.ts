@@ -1,7 +1,8 @@
 /**
- * 学业（设计文档 §9.19）：课程、作业和考试、数学家之路、作品集。
+ * 学业（设计文档 §9.19）：课程、作业和考试、数学家之路、作品集、传记。
  * 截止日期由 App 扛着：给你看的是"领先几天 / 正在追几天"，具体日期点开才看。
  * App 给自己的目标比真截止早几天（`TARGET_LEAD_DAYS`）。
+ * 作品集和传记由 AI 写（academics-write）：从材料里找出你证出来的东西誊成全文，按月写传记的一节。
  */
 
 /** App 给自己定的目标比真截止早几天 */
@@ -48,7 +49,7 @@ export interface RoadStep {
   state: 'done' | 'now' | 'later';
 }
 
-/** 作品集（传记）里的一条：你证出来的东西 */
+/** 作品集里的一篇：你证出来的东西（AI 从材料里找出来、誊成全文） */
 export interface ProofEntry {
   id: string;
   date: string;
@@ -59,16 +60,31 @@ export interface ProofEntry {
   body?: string;
 }
 
+/** 传记里的一节：一个月，AI 用将来那本传记的口吻写 */
+export interface BioSection {
+  /** YYYY-MM */
+  month: string;
+  text: string;
+  /** 写这一节时数学家之路上的那一站（这一章） */
+  chapter?: string;
+  /** 什么时候写的 */
+  at: number;
+}
+
 export interface Academics {
   /** 你写的大目标 */
   goal: string;
   road: RoadStep[];
   courses: Course[];
   proofs: ProofEntry[];
+  /** 传记：AI 写好的一节一节（一个月一节） */
+  bio?: BioSection[];
   /** AI 帮你填的设置（没设过时按 DEFAULT_ACADEMICS_AI） */
   ai?: AcademicsAiSettings;
   /** 最近一次让 AI 看（从程序里收集、照你给的填） */
   scan?: AcademicsScan;
+  /** 最近一次让 AI 写作品集和传记（自动写按它算隔了多久，没写成也算） */
+  write?: AcademicsScan;
   /** 最近一次从程序里收集的时刻（自动收集按它算隔了多久，没看成也算，免得每次打开都重试） */
   collectedAt?: number;
   /** AI 看出来、还没用上的 */
@@ -77,6 +93,8 @@ export interface Academics {
   canvas?: AcademicsCanvasSettings;
   /** 你删掉过的连着 Canvas 的课和项（"course:…"、"assignment:…"）：程序不再从 Canvas 补回来 */
   canvasSkip?: string[];
+  /** 你从作品集里删掉过的（题目，小写）：AI 写作品集时不再加回来 */
+  proofSkip?: string[];
 }
 
 // —— AI 帮你填（「学业」的 API + "学业"预设）——
@@ -86,12 +104,15 @@ export interface Academics {
  * - academics-scan 从程序里收集：程序把人设、画像卡、记忆、最近的聊天、陪伴学习和一起看书的记录、日程计划、平行时空、Google 日历交给模型，
  *   模型找出和学业有关的，和现在填着的比，写出要加的和要改的；
  * - academics-fill 照你给的填：你随口说一句，或者粘一段课程大纲、作业要求，模型拆成课和一项一项的作业、考试；
- * - academics-item 补全一项：加 / 改一项时，模型按你写了的和收集到的补上空着的。
+ * - academics-item 补全一项：加 / 改一项时，模型按你写了的和收集到的补上空着的；
+ * - academics-write 写作品集和传记：程序把同样的材料、作品集、传记已经写好的几节交给模型，
+ *   模型找出你证出来的东西、把还没写全文的誊成全文，按月写传记的一节（写好的直接放进去，能撤销）。
  */
 export const ACADEMICS_TASKS = {
   'academics-scan': '从程序里收集',
   'academics-fill': '照你给的填',
   'academics-item': '补全一项',
+  'academics-write': '写作品集和传记',
 } as const;
 export type AcademicsTask = keyof typeof ACADEMICS_TASKS;
 
@@ -224,7 +245,9 @@ export type AcademicsChange = { key: string; why?: string } & (
   | { kind: 'course-edit'; courseId: string; name?: string; incomplete?: boolean; canvas?: string }
   | { kind: 'item-add'; courseId: string; item: AcademicItemDraft }
   | { kind: 'item-edit'; courseId: string; itemId: string; patch: AcademicItemPatch }
-  | { kind: 'proof-add'; title: string; date: string; from?: string }
+  | { kind: 'proof-add'; title: string; date: string; from?: string; body?: string }
+  | { kind: 'proof-body'; proofId: string; body: string }
+  | { kind: 'bio'; month: string; text: string }
 );
 
 /** 一处改动去掉 key（按 kind 分开，各自的字段都还在） */
@@ -247,8 +270,11 @@ function pct(p: number): string {
   return `${Math.round(Math.min(1, Math.max(0, p)) * 100)}%`;
 }
 
-/** 现在填着的学业写成给模型看的几行（课和项带编号；作品集旧的在前，太长时截掉的是旧的） */
-export function academicsOutline(a: Academics): string {
+/**
+ * 现在填着的学业写成给模型看的几行（课和项带编号；作品集旧的在前，太长时截掉的是旧的）。
+ * withProofs 为 false 时不列作品集（写作品集和传记时作品集另有一块，带编号）
+ */
+export function academicsOutline(a: Academics, withProofs = true): string {
   const now = a.road.findIndex((s) => s.state === 'now');
   const lines = [
     `大目标：${a.goal || '（还没写）'}`,
@@ -270,11 +296,120 @@ export function academicsOutline(a: Academics): string {
       lines.push(`  ${itemCode(ci, ii)} ${it.title}｜${parts.join('｜')}`);
     });
   });
-  if (a.proofs.length) {
+  if (withProofs && a.proofs.length) {
     lines.push('作品集（已经收进去的）：');
-    for (const p of [...a.proofs].sort((x, y) => x.date.localeCompare(y.date))) lines.push(`- ${p.date} ${p.title}${p.from ? `（${p.from}）` : ''}`);
+    for (const p of proofsInOrder(a.proofs)) lines.push(`- ${p.date} ${p.title}${p.from ? `（${p.from}）` : ''}`);
   }
   return lines.join('\n');
+}
+
+// —— 作品集和传记（academics-write）——
+
+/** 作品集按先后排（旧的在前）：编号 P1、P2 和页面上的 No. 1、No. 2 都按这个 */
+export function proofsInOrder(proofs: ProofEntry[]): ProofEntry[] {
+  return [...proofs].sort((x, y) => x.date.localeCompare(y.date));
+}
+
+export const proofCode = (i: number) => `P${i + 1}`;
+
+/** 让 AI 重写的那一篇、那一节：给模型看时当作还没写，写回来的盖过原来的 */
+export interface AcademicsRedo {
+  proof?: string;
+  month?: string;
+}
+
+/** 作品集写成给模型看的几行：编号、哪天、题目、出处、全文写了没有 */
+export function worksOutline(a: Academics, redo: AcademicsRedo = {}): string {
+  const list = proofsInOrder(a.proofs);
+  if (!list.length) return '作品集：（还没有）';
+  return [
+    '作品集（旧的在前）：',
+    ...list.map((p, i) => `${proofCode(i)} ${p.date} ${p.title}${p.from ? `（${p.from}）` : ''}｜${p.body && p.id !== redo.proof ? '全文写好了' : '全文还没写'}`),
+  ].join('\n');
+}
+
+const CN_NUM = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五'];
+
+/** 数学家之路上的一站当作传记的一章："第二章 · 资格考"（路上没有这一站时只写站名） */
+export function chapterLabel(road: RoadStep[], title: string): string {
+  const i = road.findIndex((s) => s.title === title);
+  return i < 0 ? title : `第${CN_NUM[i] ?? String(i + 1)}章 · ${title}`;
+}
+
+/** 数学家之路上现在这一站（传记的这一章）；还没写路时没有 */
+export function currentChapter(road: RoadStep[]): string | undefined {
+  return road.find((s) => s.state === 'now')?.title;
+}
+
+/** 传记写成给模型看的：书名、这一章、这个月、已经写好的几节（旧的在前，太长时截掉的是旧的）、还没写的月份（有作品的、要重写的） */
+export function bioOutline(a: Academics, name: string, today: string, redo: AcademicsRedo = {}): string {
+  const now = currentChapter(a.road);
+  const sections = [...(a.bio ?? [])].filter((s) => s.month !== redo.month).sort((x, y) => x.month.localeCompare(y.month));
+  const written = new Set(sections.map((s) => s.month));
+  const missing = [...new Set([...a.proofs.map((p) => p.date.slice(0, 7)), ...(redo.month ? [redo.month] : [])])].filter((m) => !written.has(m)).sort();
+  return [
+    `书名：${name}传`,
+    `现在这一章：${now ? chapterLabel(a.road, now) : '（数学家之路还没写）'}`,
+    `这个月：${today.slice(0, 7)}`,
+    sections.length ? `已经写好的几节（旧的在前）：\n${sections.map((s) => `【${s.month}${s.chapter ? ` · ${chapterLabel(a.road, s.chapter)}` : ''}】\n${s.text}`).join('\n\n')}` : '已经写好的：（还没有）',
+    missing.length ? `还没写的月份：${missing.join('、')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * 写作品集和传记（academics-write）写回来的：
+ * {note, works: [{id: "P2", body} | {title, date, from?, body, why?}], bio: [{month: "YYYY-MM", text}]}
+ * - works 写了编号（或题目和作品集里的一篇对得上）的是给那一篇写全文：全文写好了的不动（重写的那一篇除外）；
+ *   对不上的是新找到的一篇，要有题目，作品集里已有的、你删掉过的不加，哪天写错了、写成以后的算今天；
+ * - bio 一个月一节：还没写的月份、这个月（接着写）、重写的那个月收下；早先写好的月份不动，以后的月份不要；和原来一字不差的不算。
+ * 不是对象时为 null。
+ */
+export function parseAcademicsWriting(v: unknown, a: Academics, today: string, redo: AcademicsRedo = {}): { note: string; changes: AcademicsChange[] } | null {
+  if (!isObj(v)) return null;
+  const changes: AcademicsChange[] = [];
+  let n = 0;
+  const push = (c: ChangeInput): void => {
+    const { why, ...rest } = c;
+    changes.push({ ...rest, key: `${c.kind}:${n++}`, ...(why ? { why } : {}) } as AcademicsChange);
+  };
+  const order = proofsInOrder(a.proofs);
+  const titles = new Set([...a.proofs.map((p) => p.title.trim().toLowerCase()), ...(a.proofSkip ?? [])]);
+  const bodied = new Set<string>();
+  for (const raw of Array.isArray(v.works) ? v.works : []) {
+    if (!isObj(raw)) continue;
+    const body = text(raw.body, 20000);
+    const title = text(raw.title, 80);
+    const why = text(raw.why, 160);
+    const code = /^\s*P\s*(\d{1,4})\s*$/i.exec(typeof raw.id === 'string' ? raw.id : '');
+    const target = code ? order[Number(code[1]) - 1] : title ? a.proofs.find((p) => same(p.title, title)) : undefined;
+    if (target) {
+      if (!body || bodied.has(target.id) || (target.body && target.id !== redo.proof)) continue;
+      bodied.add(target.id);
+      push({ kind: 'proof-body', proofId: target.id, body, why });
+      continue;
+    }
+    if (!title || titles.has(title.toLowerCase())) continue;
+    titles.add(title.toLowerCase());
+    const date = text(raw.date, 10);
+    const from = text(raw.from, 120);
+    push({ kind: 'proof-add', title, date: DATE_ONLY.test(date) && date <= today ? date : today, ...(from ? { from } : {}), ...(body ? { body } : {}), why });
+  }
+  const month = today.slice(0, 7);
+  const old = new Map((a.bio ?? []).map((s) => [s.month, s.text]));
+  const seen = new Set<string>();
+  for (const raw of Array.isArray(v.bio) ? v.bio : []) {
+    if (!isObj(raw)) continue;
+    const m = text(raw.month, 7);
+    const body = text(raw.text, 8000);
+    if (!/^\d{4}-\d{2}$/.test(m) || m > month || !body || seen.has(m)) continue;
+    if (old.has(m) && m !== month && m !== redo.month) continue;
+    if (old.get(m) === body) continue;
+    seen.add(m);
+    push({ kind: 'bio', month: m, text: body });
+  }
+  return { note: text(v.note, 300), changes };
 }
 
 // —— 读模型写回来的 ——
@@ -468,7 +603,7 @@ export function parseAcademicsProposal(v: unknown, a: Academics, today: string, 
   for (const raw of Array.isArray(v.proofs) ? v.proofs : []) {
     if (!isObj(raw)) continue;
     const title = text(raw.title, 80);
-    if (!title || a.proofs.some((p) => same(p.title, title))) continue;
+    if (!title || a.proofs.some((p) => same(p.title, title)) || a.proofSkip?.includes(title.toLowerCase())) continue;
     const date = text(raw.date, 10);
     const from = text(raw.from, 120);
     push({ kind: 'proof-add', title, date: DATE_ONLY.test(date) && date <= today ? date : today, ...(from ? { from } : {}), why: text(raw.why, 160) });
@@ -579,40 +714,58 @@ export function todayPick(courses: Course[], today: string): { course: Course; i
   return best ? { course: best.course, item: best.item } : null;
 }
 
-// —— 传记：作品集按将来传记的样子排 ——
+// —— 传记：将来那本传记的样子 ——
 
 export type BioRow =
-  | { kind: 'month'; key: string; label: string }
+  | { kind: 'chapter'; key: string; label: string }
+  | { kind: 'month'; key: string; month: string; label: string }
+  | { kind: 'text'; key: string; section: BioSection }
+  | { kind: 'unwritten'; key: string; month: string }
   | { kind: 'entry'; key: string; entry: ProofEntry }
   | { kind: 'blank'; key: string; days: number };
 
 const SEASON = ['冬', '冬', '春', '春', '春', '夏', '夏', '夏', '秋', '秋', '秋', '冬'];
 
 /** 月份那一节的标题："2026 年 12 月 · 冬" */
-function monthLabel(date: string): string {
-  const [y, m] = date.split('-').map(Number) as [number, number];
+export function monthLabel(month: string): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
   return `${y} 年 ${m} 月 · ${SEASON[m - 1]}`;
 }
 
 /**
- * 传记的一页页：新的在前，按月分节；两条之间没写的日子是空白页（今天不算，今天这页还能写）
+ * 传记的一页页：新的在前，一个月一节（AI 写的正文，下面是这个月收进作品集的几篇）；
+ * 某一节写的时候在数学家之路的另一站，就在它前面起一章；两篇之间没写的日子是空白页（今天不算，今天这页还能写）
  */
-export function bioRows(proofs: ProofEntry[], today: string): BioRow[] {
-  const sorted = [...proofs].sort((a, b) => b.date.localeCompare(a.date));
+export function bioRows(proofs: ProofEntry[], sections: BioSection[], road: RoadStep[], today: string): BioRow[] {
+  const entries = new Map<string, ProofEntry[]>();
+  for (const p of [...proofs].sort((a, b) => b.date.localeCompare(a.date))) {
+    const m = p.date.slice(0, 7);
+    entries.set(m, [...(entries.get(m) ?? []), p]);
+  }
+  const bySection = new Map(sections.map((s) => [s.month, s]));
+  const months = [...new Set([...entries.keys(), ...bySection.keys()])].sort().reverse();
   const rows: BioRow[] = [];
-  let month = '';
+  let chapter = currentChapter(road);
   let newer = today;
-  for (const entry of sorted) {
-    const gap = dayNumber(newer) - dayNumber(entry.date) - 1;
-    if (gap > 0) rows.push({ kind: 'blank', key: `blank:${entry.id}`, days: gap });
-    const m = entry.date.slice(0, 7);
-    if (m !== month) {
-      month = m;
-      rows.push({ kind: 'month', key: `month:${m}`, label: monthLabel(entry.date) });
+  for (const m of months) {
+    const list = entries.get(m) ?? [];
+    const first = list[0];
+    const gap = first ? dayNumber(newer) - dayNumber(first.date) - 1 : 0;
+    if (gap > 0) rows.push({ kind: 'blank', key: `blank:${first?.id}`, days: gap });
+    const section = bySection.get(m);
+    if (section?.chapter && section.chapter !== chapter) {
+      chapter = section.chapter;
+      rows.push({ kind: 'chapter', key: `chapter:${m}`, label: chapterLabel(road, chapter) });
     }
-    rows.push({ kind: 'entry', key: entry.id, entry });
-    // 同一天的几条之间不算空白
-    if (entry.date < newer) newer = entry.date;
+    rows.push({ kind: 'month', key: `month:${m}`, month: m, label: monthLabel(m) });
+    rows.push(section ? { kind: 'text', key: `text:${m}`, section } : { kind: 'unwritten', key: `unwritten:${m}`, month: m });
+    list.forEach((entry, i) => {
+      const between = i > 0 ? dayNumber(newer) - dayNumber(entry.date) - 1 : 0;
+      if (between > 0) rows.push({ kind: 'blank', key: `blank:${entry.id}`, days: between });
+      rows.push({ kind: 'entry', key: entry.id, entry });
+      // 同一天的几篇之间不算空白
+      if (entry.date < newer) newer = entry.date;
+    });
   }
   return rows;
 }

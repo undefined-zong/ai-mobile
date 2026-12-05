@@ -1,19 +1,24 @@
 import { academicsWanted, buildAcademicsMessages, errorText, samplerRequest, type AcademicsFill } from '@app/ai';
 import {
+  ACADEMICS_TASKS,
   academicsOutline,
   AGENT_META,
+  bioOutline,
   clockOf,
   courseCode,
   itemCode,
   markerName,
   parseAcademicsItem,
   parseAcademicsProposal,
+  parseAcademicsWriting,
   plannerDayText,
   plannerWeekText,
   shiftDate,
   WEEKDAY_LABEL,
+  worksOutline,
   type AcademicItemPatch,
   type Academics,
+  type AcademicsRedo,
   type AcademicsScan,
   type AcademicsTask,
   type CanvasSnapshot,
@@ -43,7 +48,10 @@ import { usePlannerStore } from '@/stores/planner';
  * 学业 · AI 帮你填（设计文档 §9.19）：「学业」的 API + "学业"预设（自带"学业 · AI 帮你填"）。
  * - 从程序里收集（academics-scan）：打开学业页时离上次超过设置的小时数就自己看一遍，也能点"从程序里收集"；
  * - 照你给的填（academics-fill）：你随口说一句、粘一段课程大纲或作业要求；
- * - 补全一项（academics-item）：加 / 改一项时补上空着的。
+ * - 补全一项（academics-item）：加 / 改一项时补上空着的；
+ * - 写作品集和传记（academics-write）：收集完、照你给的填完接着写（用同一批材料，照你给的那句也交给它），
+ *   打开学业页时离上次写超过设置的小时数也自己写一遍，作品集和传记里也能点"让 AI 接着写"、重写一篇 / 一节。
+ *   写好的直接放进作品集和传记（能撤销），不用你挑。
  * 收集哪些地方就是预设里开着的程序填充块：关掉的那块程序不去读（例如关掉"Google 日历"就不连日历，关掉"Canvas"就不连 Canvas）。
  * 接了 Canvas 时（services/canvas.ts）：连着 Canvas 的项截止、交没交以 Canvas 为准；从程序里收集时 AI 漏掉的还没交的作业由程序补上。
  * 看出来的先放着给你看（设置里开了"直接用上"就直接用上，能撤销）；往前、往后看几天在学业页的 AI 设置里改。
@@ -54,12 +62,23 @@ export function academicsPreset(): Preset | undefined {
   return useLibraryStore().presetForUse('academics');
 }
 
+type Status = { ok: true } | { ok: false; reason: string; fix: string };
+
 /** 能不能让 AI 填（API 接通了、有"学业"预设）；不能时说明原因、去哪改 */
-export function academicsStatus(): { ok: true } | { ok: false; reason: string; fix: string } {
+export function academicsStatus(): Status {
   const s = useAiStore().status('academics');
   if (!s.live) return { ok: false, reason: `「${AGENT_META.academics.label}」的 API 还没接通：${s.reason}`, fix: '/me/api?feature=academics' };
   if (!academicsPreset()) return { ok: false, reason: new MissingPresetError('学业').message, fix: '/me/presets?cat=academics' };
   return { ok: true };
+}
+
+/** 能不能让 AI 写作品集和传记：在 academicsStatus 之外，学业预设里要有开着的"写作品集和传记"那几块（复制、导入的旧预设可能没有） */
+export function academicsWriteStatus(): Status {
+  const s = academicsStatus();
+  if (!s.ok) return s;
+  const preset = academicsPreset() as Preset;
+  const has = preset.blocks.some((b) => !b.marker && b.enabled && b.triggers?.includes('academics-write'));
+  return has ? s : { ok: false, reason: `学业预设"${preset.name}"里没有开着的"${ACADEMICS_TASKS['academics-write']}"那几块：换回自带的"学业 · AI 帮你填"，或者把那几块复制过来`, fix: '/me/presets?cat=academics' };
 }
 
 // —— 从程序里收集 ——
@@ -76,6 +95,9 @@ interface GatherCtx {
   input: string;
   /** 这次从 Canvas 拉回来的（没接、预设里关掉了那块时没有） */
   canvas: CanvasSnapshot | null;
+  /** 写作品集和传记时要重写的那一篇、那一节 */
+  redo: AcademicsRedo;
+  task: AcademicsTask;
 }
 
 function dayLabel(date: ISODate): string {
@@ -145,7 +167,9 @@ function canvasText(s: CanvasSnapshot, c: GatherCtx): string {
 /** 每一块程序填充块从哪收集（缺了哪块类型检查就过不去） */
 const GATHER: Record<AcademicsFill, (c: GatherCtx) => string | Promise<string>> = {
   academicsNow: (c) => `今天：${dayLabel(c.today)}，时区 ${c.timeZone}`,
-  academicsCurrent: (c) => academicsOutline(c.data),
+  academicsCurrent: (c) => academicsOutline(c.data, c.task !== 'academics-write'),
+  academicsWorks: (c) => worksOutline(c.data, c.redo),
+  academicsBio: (c) => bioOutline(c.data, c.persona.name, c.today, c.redo),
   academicsInput: (c) => c.input,
   academicsPersona: (c) => `${c.persona.name}${c.persona.description.trim() ? `：${c.persona.description.trim()}` : ''}`,
   academicsProfile: () => {
@@ -232,8 +256,11 @@ async function loadCanvas(c: GatherCtx, onStep: (s: string) => void): Promise<Ca
   return fetchCanvas(conn, canvasWindow(c), c.data.canvasSkip ?? []);
 }
 
-/** 收集预设这次要的几块；没读到的写进 notes */
-async function gather(preset: Preset, task: AcademicsTask, input: string, onStep: (s: string) => void) {
+/**
+ * 收集预设这次要的几块；没读到的写进 notes。
+ * reuse.canvas：刚才收集时已经从 Canvas 拉过（接着写作品集和传记时），不再拉一遍
+ */
+async function gather(preset: Preset, task: AcademicsTask, input: string, onStep: (s: string) => void, reuse: { canvas?: CanvasSnapshot | null; redo?: AcademicsRedo } = {}) {
   const store = useAcademicsStore();
   const data = store.state.data as Academics;
   const settings = store.aiSettings;
@@ -247,13 +274,15 @@ async function gather(preset: Preset, task: AcademicsTask, input: string, onStep
     since: now - settings.pastDays * 86_400_000,
     ahead: Array.from({ length: settings.aheadDays }, (_, i) => shiftDate(today, i)),
     input,
-    canvas: null,
+    canvas: reuse.canvas ?? null,
+    redo: reuse.redo ?? {},
+    task,
   };
   const wanted = academicsWanted(preset, task);
   const fills: Partial<Record<AcademicsFill, string>> = {};
   const sources: AcademicsScan['sources'] = [];
   const notes: string[] = [];
-  if (wanted.has('academicsCanvas')) {
+  if (wanted.has('academicsCanvas') && reuse.canvas === undefined) {
     try {
       ctx.canvas = await loadCanvas(ctx, onStep);
     } catch (e) {
@@ -309,6 +338,8 @@ export async function runAcademics(task: 'academics-scan' | 'academics-fill', op
     // 放着给你看的：有新的就换成新的；用上了、或者没看出来什么时，从程序里收集那次把旧的清掉（旧的没用上的这次会再看出来），照你给的填不动旧的
     const pending = !apply && value.changes.length ? { at, task, note: value.note, model: result.model, changes: value.changes } : task === 'academics-scan' ? null : undefined;
     store.finishRun(scan, pending);
+    // 接着写作品集和传记：用同一批材料（Canvas 不再拉一遍），照你给的那句也交给它
+    void runWriting({ via: opts.via, input: task === 'academics-fill' ? input : '', canvas });
     return { ok: true, found: value.changes.length, applied: apply };
   } catch (e) {
     const reason = errorText(e);
@@ -317,14 +348,54 @@ export async function runAcademics(task: 'academics-scan' | 'academics-fill', op
   }
 }
 
-/** 打开学业页时：开了自动收集、接通了、离上次收集过了设置的小时数，就让 AI 自己看一遍 */
+export type AcademicsWriteResult = { ok: true; written: number } | { ok: false; reason: string; fix?: string };
+
+/**
+ * 写作品集和传记（academics-write）：AI 找出你证出来的东西誊成全文、按月写传记的一节，写好的直接放进去（能撤销）。
+ * input：你刚随口说的（照你给的填之后接着写时）；redo：要重写的那一篇（作品集里的 id）、那一节（YYYY-MM）；
+ * canvas：刚才收集时拉回来的 Canvas（接着写时不再拉一遍）
+ */
+export async function runWriting(opts: { via: 'auto' | 'manual'; input?: string; redo?: AcademicsRedo; canvas?: CanvasSnapshot | null }): Promise<AcademicsWriteResult> {
+  const store = useAcademicsStore();
+  if (!store.state.data) return { ok: false, reason: '学业还没读出来' };
+  if (store.run.task) return { ok: false, reason: '上一次还没看完' };
+  const status = academicsWriteStatus();
+  if (!status.ok) return status;
+  const preset = academicsPreset() as Preset;
+  const task = 'academics-write';
+  const redo = opts.redo ?? {};
+  store.startRun(task);
+  const at = Date.now();
+  let scan: AcademicsScan = { at, task, via: opts.via, sources: [], found: 0 };
+  try {
+    const { fills, sources, notes } = await gather(preset, task, opts.input?.trim() ?? '', store.setStep, { canvas: opts.canvas, redo });
+    scan = { ...scan, sources, ...(notes.length ? { notes } : {}) };
+    store.setStep('动笔写');
+    const messages = buildAcademicsMessages({ task, userName: usePersonaStore().defaultPersona.name, fills }, preset);
+    const data = store.state.data as Academics;
+    const { value, result } = await useAiStore().system.json('academics', { messages, ...samplerRequest(preset.sampler) }, (v) => parseAcademicsWriting(v, data, store.today, redo));
+    const written = store.applyWriting(value.changes);
+    store.finishRun({ ...scan, model: result.model, found: written }, undefined);
+    return { ok: true, written };
+  } catch (e) {
+    const reason = errorText(e);
+    store.finishRun({ ...scan, error: reason }, undefined);
+    return { ok: false, reason };
+  }
+}
+
+/**
+ * 打开学业页时：开了自动收集、接通了，离上次收集过了设置的小时数就让 AI 自己看一遍（看完接着写作品集和传记）；
+ * 收集还没到点，离上次写作品集和传记过了设置的小时数（或者还没写过）就只写一遍
+ */
 export function maybeAutoScan(): void {
   const store = useAcademicsStore();
   const hours = store.aiSettings.autoHours;
-  if (!store.state.data || hours <= 0 || store.run.task || !academicsStatus().ok) return;
-  const last = store.state.data.collectedAt ?? 0;
-  if (Date.now() - last < hours * 3_600_000) return;
-  void runAcademics('academics-scan', { via: 'auto' });
+  const data = store.state.data;
+  if (!data || hours <= 0 || store.run.task || !academicsStatus().ok) return;
+  const due = (last: number | undefined) => Date.now() - (last ?? 0) >= hours * 3_600_000;
+  if (due(data.collectedAt)) void runAcademics('academics-scan', { via: 'auto' });
+  else if (due(data.write?.at) && academicsWriteStatus().ok) void runWriting({ via: 'auto' });
 }
 
 /** 表单里正在填的那一项，写成给模型看的几行（空着的写明空着） */
