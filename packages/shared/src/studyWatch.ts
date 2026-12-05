@@ -67,8 +67,9 @@ export interface StudySnapshot {
 /**
  * 学业上动过的一样，App 里真记着的才算：
  * - 陪伴学习专注满 STUDY_SESSION_MIN 分钟（聊天里的学习卡：几分钟、勾掉几件、约定做到没有、中途离开几次）；
- * - 学业页：进度往前推、做完一项、记一笔、抄一张卡片、挑了最想啃的题、录了新作业、作品集多了一篇。
- * 一起看书不算（读的可能是小说），日程里勾掉的不算（大多是生活上的事）。
+ * - 学业页：进度往前推、做完一项、记一笔、抄一张卡片、挑了最想啃的题、录了新作业、作品集多了一篇；
+ * - 日程计划上勾掉的一项（日程是从 Canvas、邮箱里读出来排的）。
+ * 一起看书不算（读的可能是小说）。
  */
 export interface StudyMove {
   /** 哪天（YYYY-MM-DD）；有 at 时按 at 算 */
@@ -161,7 +162,7 @@ const movedToday = (s: StudySnapshot, today: string, timeZone: string) => (s.mov
  * - 哪门课在追（学业页上的"正在追几天"）；
  * - 每一项还挂着的：到了该动手的时候（领先 ≤ 0）、进度是 0，有一样就记；
  * - 欠着这些，今天还打开了 B 站、游戏这类 App（快捷指令报上来的）；
- * - 起床满几个小时（设置里的小时数），学业上还一样都没动：陪伴学习、学业页上的进度、做完、记一笔、卡片、挑题、录作业、作品集，有一样就算动了；
+ * - 起床满几个小时（设置里的小时数），学业上还一样都没动：陪伴学习、学业页上的进度、做完、记一笔、卡片、挑题、录作业、作品集、日程上勾掉的，有一样就算动了；
  *   嘴上在拖、在推、在敷衍，交给角色读聊天、对照"今天手上动过的"自己认；
  * - 好久没来找她（设置里的小时数）；
  * - 昨晚过了睡觉时间一个钟头还没睡（还在跟她聊、还开着 App）。
@@ -197,7 +198,7 @@ export function studySignals(s: StudySnapshot, history: WatchMessage[], now: num
     const due = zonedInstant(today, wakeMin, timeZone) + s.watch.stillHours * HOUR;
     const talked = mine.filter((m) => m.createdAt >= dayStart).length;
     if (now >= due && !movedToday(s, today, timeZone).length) {
-      out.push({ key: 'still', text: `起床 ${s.watch.stillHours} 个小时了，今天学业上一样都还空着（陪伴学习、进度、做完、记一笔、卡片、挑题、录作业、作品集都是 0）${talked ? `，今天跟你聊了 ${talked} 条` : ''}`, at: due });
+      out.push({ key: 'still', text: `起床 ${s.watch.stillHours} 个小时了，今天学业上一样都还空着（陪伴学习、进度、做完、记一笔、卡片、挑题、录作业、作品集、日程上勾掉的都是 0）${talked ? `，今天跟你聊了 ${talked} 条` : ''}`, at: due });
     }
   }
   const last = mine.at(-1);
