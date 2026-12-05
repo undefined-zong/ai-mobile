@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import {
   ACADEMICS_AI_LIMITS,
+  ACADEMICS_CANVAS_LIMITS,
   ACADEMICS_TASKS,
   bioRows,
   courseLead,
+  DEFAULT_ITEM_DAYS,
   itemLead,
   leadLabel,
   nextItem,
@@ -14,6 +16,7 @@ import {
   type AcademicItemDraft,
   type AcademicItemPatch,
   type AcademicsAiSettings,
+  type AcademicsCanvasSettings,
   type AcademicsChange,
   type Course,
 } from '@app/shared';
@@ -26,9 +29,12 @@ import PageHeader from '@/layouts/PageHeader.vue';
 import { useAcademicsStore } from '@/stores/academics';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import { useHubStore } from '@/stores/hub';
 import { useLibraryStore } from '@/stores/library';
 import { usePersonaStore } from '@/stores/personas';
+import { SECRET_IDS, useServicesStore } from '@/stores/services';
 import { academicsStatus, draftAcademicItem, itemFormText, maybeAutoScan, runAcademics, type AcademicsRunResult } from '@/services/academics';
+import { testCanvas } from '@/services/canvas';
 
 /**
  * 我的 → 学业（设计文档 §9.19）：
@@ -40,6 +46,7 @@ import { academicsStatus, draftAcademicItem, itemFormText, maybeAutoScan, runAca
  *   按月分节，两条之间没写的日子是空白页。
  * - AI 帮你填（「学业」的 API + "学业"预设）：打开这页时离上次超过设置的小时数就自己从程序里收集一遍，也能点"从程序里收集"；
  *   随口说一句、粘一段大纲让 AI 照着填；加一项时让 AI 补全空着的。看出来的先给你挑（AI 设置里开了"直接用上"就直接用上），用上后能撤销。
+ * - 接 Canvas（AI 设置里填学校 Canvas 的地址和访问令牌，经过云端 Hub 读）：收集时课、作业、截止、交没交一起拉回来，连着 Canvas 的项能点开 Canvas 上的那一页。
  * 目标、路线、课程、每一项作业和考试也都能自己填、自己改、自己删；没填的地方空着，写着怎么填。
  */
 const router = useRouter();
@@ -186,7 +193,7 @@ interface ItemForm {
 }
 const itemForm = ref<ItemForm | null>(null);
 function newItem(c: Course) {
-  itemForm.value = { courseId: c.id, courseName: c.name, id: null, title: '', scope: '', first: '', ref: '', due: '', days: 1, pct: 0 };
+  itemForm.value = { courseId: c.id, courseName: c.name, id: null, title: '', scope: '', first: '', ref: '', due: '', days: DEFAULT_ITEM_DAYS, pct: 0 };
 }
 function editItem(c: Course, it: AcademicItem) {
   itemForm.value = {
@@ -332,7 +339,7 @@ function alive(c: AcademicsChange) {
 }
 const pctOf = (p: number) => `${Math.round(p * 100)}%`;
 function itemLine(d: AcademicItemDraft) {
-  return [d.title, `截止 ${md(d.due)}`, `要 ${d.days} 天`, d.done ? '做完了' : d.progress ? `做了 ${pctOf(d.progress)}` : '', d.scope ?? ''].filter(Boolean).join(' · ');
+  return [d.title, `截止 ${md(d.due)}`, `要 ${d.days} 天`, d.done ? '做完了' : d.progress ? `做了 ${pctOf(d.progress)}` : '', d.scope ?? '', d.canvas ? '连着 Canvas' : ''].filter(Boolean).join(' · ');
 }
 function patchLines(old: AcademicItem, p: AcademicItemPatch) {
   const out: string[] = [];
@@ -344,6 +351,7 @@ function patchLines(old: AcademicItem, p: AcademicItemPatch) {
   if (p.days !== undefined) out.push(`要几天：${old.days} → ${p.days}`);
   if (p.progress !== undefined) out.push(`做了：${pctOf(old.progress)} → ${pctOf(p.progress)}`);
   if (p.done !== undefined) out.push(p.done ? '勾掉：做完了' : '取消勾掉');
+  if (p.canvas !== undefined) out.push('连上 Canvas 上的这一项');
   return out;
 }
 /** 一处改动写成给你看的：标题和几行 */
@@ -355,11 +363,11 @@ function describe(c: AcademicsChange): { head: string; lines: string[] } {
     case 'road':
       return { head: '数学家之路', lines: [c.stops.map((s, i) => (i === c.now ? `【${s}】` : s)).join(' → ')] };
     case 'course-add':
-      return { head: `加一门课：${c.name}${c.incomplete ? '（Incomplete）' : ''}`, lines: c.items.map(itemLine) };
+      return { head: `加一门课：${c.name}${c.incomplete ? '（Incomplete）' : ''}${c.canvas ? '（连着 Canvas）' : ''}`, lines: c.items.map(itemLine) };
     case 'course-edit': {
       const co = courseOf(c.courseId);
       if (!co) return gone;
-      const lines = [c.name ? `改名叫 ${c.name}` : '', c.incomplete === undefined ? '' : c.incomplete ? '标成 Incomplete' : '不再是 Incomplete'].filter(Boolean);
+      const lines = [c.name ? `改名叫 ${c.name}` : '', c.incomplete === undefined ? '' : c.incomplete ? '标成 Incomplete' : '不再是 Incomplete', c.canvas ? '连上 Canvas 上的这门课' : ''].filter(Boolean);
       return { head: `改课：${co.name}`, lines };
     }
     case 'item-add': {
@@ -376,14 +384,39 @@ function describe(c: AcademicsChange): { head: string; lines: string[] } {
   }
 }
 
-// —— AI 设置 ——
+// —— AI 设置（连同接 Canvas）——
 const aiForm = ref<AcademicsAiSettings | null>(null);
+const services = useServicesStore();
+const hub = useHubStore();
+/** Canvas 的地址、发几个字；访问令牌存在这台设备的 secrets 里 */
+const canvasForm = ref<AcademicsCanvasSettings & { token: string }>({ ...store.canvasSettings, token: '' });
+const canvasTest = ref<{ ok: boolean; text: string; fix?: string } | null>(null);
+const canvasTesting = ref(false);
+const hubCanvasState = computed(() => (hub.connected ? (hub.status && !hub.supportsCanvas ? '版本太旧' : '已连接') : '未连接'));
 function openAiSettings() {
   aiForm.value = { ...store.aiSettings };
+  canvasForm.value = { ...store.canvasSettings, token: services.canvasToken };
+  canvasTest.value = null;
+  void hub.ensureStatus();
+}
+function saveCanvas() {
+  const { token, ...settings } = canvasForm.value;
+  store.setCanvasSettings(settings);
+  services.setSecret(SECRET_IDS.canvasToken, token);
 }
 function saveAiSettings() {
   if (aiForm.value) store.setAiSettings(aiForm.value);
+  saveCanvas();
   aiForm.value = null;
+}
+/** 测试连接：先存下填的地址和令牌，再读一下你是谁 */
+async function testCanvasNow() {
+  if (canvasTesting.value) return;
+  saveCanvas();
+  canvasTesting.value = true;
+  const r = await testCanvas();
+  canvasTesting.value = false;
+  canvasTest.value = r.ok ? { ok: true, text: `连上了${r.name ? `：${r.name}` : ''}` } : { ok: false, text: r.reason, fix: r.fix };
 }
 function goFix(path: string) {
   aiForm.value = null;
@@ -590,6 +623,7 @@ function saveProof() {
                 <div class="flex items-center gap-2">
                   <span class="title text-[13.5px] flex-1 min-w-0 truncate">{{ it.title }}</span>
                   <span :class="['lead sm', itemState(it).tone]">{{ itemState(it).text }}</span>
+                  <a v-if="it.url" :href="it.url" target="_blank" rel="noopener noreferrer" class="icon-btn" :aria-label="`在 Canvas 上打开${it.title}`"><span class="i-lucide-external-link" /></a>
                   <button type="button" class="icon-btn" :aria-label="`改${it.title}`" @click="editItem(c, it)"><span class="i-lucide-pencil" /></button>
                 </div>
                 <div v-if="it.scope" class="text-[12px] text-ink-2 mt-0.5">{{ it.scope }}</div>
@@ -727,6 +761,43 @@ function saveProof() {
         <button type="button" class="link-row" @click="goFix('/me/presets?cat=academics')">
           <span class="i-lucide-scroll-text" /><span class="flex-1">学业预设</span><span class="text-ink-3 truncate max-w-[50%]">{{ aiPresetName || '没有' }}</span><span class="i-lucide-chevron-right text-ink-3" />
         </button>
+        <div class="sheet-title mt-5">接 Canvas</div>
+        <label class="lbl">
+          学校 Canvas 的地址
+          <input v-model="canvasForm.base" class="box" inputmode="url" autocomplete="off" placeholder="https://canvas.你的学校.edu" />
+        </label>
+        <label class="lbl">
+          访问令牌（只存在这台设备）
+          <input v-model="canvasForm.token" class="box" type="password" autocomplete="off" placeholder="Canvas → 账户 → 设置 → 新访问许可证" />
+        </label>
+        <div class="flex gap-3">
+          <label class="lbl flex-1">
+            每项作业的说明最多发几个字（0 = 不发）
+            <input v-model.number="canvasForm.detailChars" class="box" type="number" :min="ACADEMICS_CANVAS_LIMITS.detailChars.min" :max="ACADEMICS_CANVAS_LIMITS.detailChars.max" step="100" />
+          </label>
+          <label class="lbl flex-1">
+            每门课的大纲最多发几个字（0 = 不发）
+            <input v-model.number="canvasForm.syllabusChars" class="box" type="number" :min="ACADEMICS_CANVAS_LIMITS.syllabusChars.min" :max="ACADEMICS_CANVAS_LIMITS.syllabusChars.max" step="500" />
+          </label>
+        </div>
+        <div class="text-[11.5px] text-ink-3 mt-3 leading-relaxed">
+          令牌在 Canvas 左边的"账户 → 设置"里，"已批准的集成"下面点"新访问许可证"生成（英文界面是 Account → Settings → New Access Token）。
+          Canvas 不让浏览器直接读，经过你的云端 Hub 转一下，令牌只随每次请求带过去，Hub 不存。
+          接上以后，从程序里收集时把 Canvas 上的课、作业、截止、交没交、课程大纲和日历上的考试一起交给 AI（往前、往后看几天按上面的设置）；截止日期和交没交以 Canvas 为准，AI 漏掉的还没交的作业程序自己补上。
+        </div>
+        <div class="flex items-center gap-3 mt-3">
+          <button type="button" class="add-btn" :disabled="canvasTesting" @click="testCanvasNow">
+            <span :class="canvasTesting ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-plug-zap'" />测试连接
+          </button>
+          <span v-if="canvasTest" :class="['text-[12px] flex-1 min-w-0', canvasTest.ok ? 'text-ink-2' : 'text-warn']">{{ canvasTest.text }}</span>
+        </div>
+        <button type="button" class="link-row mt-2" @click="goFix('/me/sync')">
+          <span class="i-lucide-cloud" /><span class="flex-1">云端 Hub</span><span class="text-ink-3">{{ hubCanvasState }}</span><span class="i-lucide-chevron-right text-ink-3" />
+        </button>
+        <div v-if="data?.canvasSkip?.length" class="src-row items-center">
+          <span class="flex-1">你删掉过的 {{ data.canvasSkip.length }} 门课和项，程序不再从 Canvas 补回来</span>
+          <button type="button" class="text-accent-ink" @click="store.clearCanvasSkip()">清空</button>
+        </div>
         <template v-if="data?.scan?.sources.length">
           <div class="text-[12px] text-ink-3 mt-4">上次发给 AI 的材料</div>
           <div v-for="src in data.scan.sources" :key="src.name" class="src-row">

@@ -1,10 +1,12 @@
 import {
   academicsAiSettings,
+  academicsCanvasSettings,
   rhythmDate,
   type AcademicItem,
   type AcademicItemDraft,
   type Academics,
   type AcademicsAiSettings,
+  type AcademicsCanvasSettings,
   type AcademicsChange,
   type AcademicsScan,
   type AcademicsSuggestion,
@@ -20,6 +22,7 @@ import { useEnvironmentStore } from './environment';
  * 学业（设计文档 §9.19）：课程、作业和考试、数学家之路、作品集。
  * 存在本机（settings 表的 academics 一项），多设备同步。
  * 可以自己填，也可以让 AI 填（services/academics.ts）：AI 看出来的放在 pending 里给你挑，用上后能撤销；AI 的设置、最近一次看了什么也存在这一项里。
+ * 接 Canvas 的地址也在这一项里（令牌只在这台设备，stores/services.ts）；删掉连着 Canvas 的课和项时记下来，程序不再从 Canvas 补回来。
  */
 
 /** 早先版本放进去的演示内容（按 id 和名字一起认，你自己加的不会碰到） */
@@ -60,6 +63,8 @@ export const useAcademicsStore = defineStore('academics', () => {
   const today = computed(() => rhythmDate(new Date(), useEnvironmentStore().settings.timezone));
   /** AI 帮你填的设置（没设过的按默认） */
   const aiSettings = computed(() => academicsAiSettings(state.data?.ai));
+  /** 接 Canvas 的设置 */
+  const canvasSettings = computed(() => academicsCanvasSettings(state.data?.canvas));
   /** 正在让 AI 看（只在内存里）：哪件事、到哪一步 */
   const run = reactive<{ task: AcademicsTask | null; step: string }>({ task: null, step: '' });
   /** 刚才用上的 AI 改动（只在内存里）：用上之前的样子，能撤销 */
@@ -107,11 +112,11 @@ export const useAcademicsStore = defineStore('academics', () => {
 
   // —— 课程 ——
 
-  function addCourse(name: string, incomplete: boolean): string | null {
+  function addCourse(name: string, incomplete: boolean, canvas?: string): string | null {
     const n = name.trim().slice(0, 60);
     if (!n || !state.data) return null;
     const id = uid('c');
-    state.data.courses.push({ id, name: n, ...(incomplete ? { incomplete: true } : {}), items: [] });
+    state.data.courses.push({ id, name: n, ...(incomplete ? { incomplete: true } : {}), ...(canvas ? { canvas } : {}), items: [] });
     return id;
   }
 
@@ -124,8 +129,18 @@ export const useAcademicsStore = defineStore('academics', () => {
     else delete c.incomplete;
   }
 
+  /** 删掉的连着 Canvas 的课和项记下来：程序不再从 Canvas 补回来 */
+  function skipCanvas(refs: (string | undefined)[]) {
+    if (!state.data) return;
+    const add = refs.filter((r): r is string => !!r && !state.data?.canvasSkip?.includes(r));
+    if (add.length) state.data.canvasSkip = [...(state.data.canvasSkip ?? []), ...add];
+  }
+
   function removeCourse(courseId: string) {
-    if (state.data) state.data.courses = state.data.courses.filter((c) => c.id !== courseId);
+    const c = course(courseId);
+    if (!state.data || !c) return;
+    skipCanvas([c.canvas, ...c.items.map((i) => i.canvas)]);
+    state.data.courses = state.data.courses.filter((x) => x.id !== courseId);
   }
 
   // —— 作业、考试、project ——
@@ -138,6 +153,8 @@ export const useAcademicsStore = defineStore('academics', () => {
       const v = f[k]?.trim();
       if (v) out[k] = v.slice(0, 400);
     }
+    if (f.canvas) out.canvas = f.canvas;
+    if (f.url) out.url = f.url;
     return out;
   }
 
@@ -157,13 +174,17 @@ export const useAcademicsStore = defineStore('academics', () => {
     const old = c.items[i] as AcademicItem;
     // 进度动了：到 100% 算做完；没动：照旧（勾掉又取消的那项，改个名字不会自己变回做完）
     const done = f.progress !== old.progress ? f.progress >= 1 : !!old.done;
-    c.items[i] = { id: old.id, ...f, ...(done ? { done } : {}) };
+    // 表单里不改 Canvas 的连接：没给的照旧连着
+    const link = { ...(old.canvas ? { canvas: old.canvas } : {}), ...(old.url ? { url: old.url } : {}) };
+    c.items[i] = { id: old.id, ...link, ...f, ...(done ? { done } : {}) };
     return true;
   }
 
   function removeItem(courseId: string, itemId: string) {
     const c = course(courseId);
-    if (c) c.items = c.items.filter((i) => i.id !== itemId);
+    if (!c) return;
+    skipCanvas([c.items.find((i) => i.id === itemId)?.canvas]);
+    c.items = c.items.filter((i) => i.id !== itemId);
   }
 
   /** 勾掉 / 取消勾掉一项 */
@@ -210,6 +231,15 @@ export const useAcademicsStore = defineStore('academics', () => {
     if (state.data) state.data.ai = academicsAiSettings({ ...aiSettings.value, ...patch });
   }
 
+  function setCanvasSettings(patch: Partial<AcademicsCanvasSettings>) {
+    if (state.data) state.data.canvas = academicsCanvasSettings({ ...canvasSettings.value, ...patch });
+  }
+
+  /** 删掉过的 Canvas 课和项不再记着：下次从程序里收集时又会补回来 */
+  function clearCanvasSkip() {
+    if (state.data) delete state.data.canvasSkip;
+  }
+
   function startRun(task: AcademicsTask) {
     run.task = task;
     run.step = '';
@@ -244,7 +274,7 @@ export const useAcademicsStore = defineStore('academics', () => {
         setRoad(c.stops, c.now);
         return true;
       case 'course-add': {
-        const id = addCourse(c.name, c.incomplete);
+        const id = addCourse(c.name, c.incomplete, c.canvas);
         if (!id) return false;
         for (const d of c.items) addDraft(id, d);
         return true;
@@ -253,6 +283,7 @@ export const useAcademicsStore = defineStore('academics', () => {
         const co = course(c.courseId);
         if (!co) return false;
         updateCourse(co.id, c.name ?? co.name, c.incomplete ?? !!co.incomplete);
+        if (c.canvas) co.canvas = c.canvas;
         return true;
       }
       case 'item-add':
@@ -311,6 +342,7 @@ export const useAcademicsStore = defineStore('academics', () => {
     state,
     today,
     aiSettings,
+    canvasSettings,
     run,
     lastApplied,
     hydrate,
@@ -327,6 +359,8 @@ export const useAcademicsStore = defineStore('academics', () => {
     updateProof,
     removeProof,
     setAiSettings,
+    setCanvasSettings,
+    clearCanvasSkip,
     startRun,
     setStep,
     finishRun,

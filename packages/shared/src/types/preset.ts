@@ -341,6 +341,7 @@ export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | '
     academicsPlanner: '日程计划（这周的、今天的）',
     academicsParallel: '平行时空里你自己记的事（往后几天）',
     academicsCalendar: 'Google 日历里往后的安排（开着同步时）',
+    academicsCanvas: 'Canvas 上的课、作业和考试（接了 Canvas 时）',
   },
   parallel: {
     parallelCharacter: '角色（名字、描述、性格、场景）',

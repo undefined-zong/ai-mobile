@@ -3,6 +3,8 @@ import {
   academicsOutline,
   AGENT_META,
   clockOf,
+  courseCode,
+  itemCode,
   markerName,
   parseAcademicsItem,
   parseAcademicsProposal,
@@ -14,6 +16,7 @@ import {
   type Academics,
   type AcademicsScan,
   type AcademicsTask,
+  type CanvasSnapshot,
   type ISODate,
   type Message,
   type MessagePart,
@@ -21,6 +24,7 @@ import {
   type Preset,
 } from '@app/shared';
 import { calendarBusy, calendarState } from './calendarSync';
+import { canvasConnection, fetchCanvas } from './canvas';
 import { MissingPresetError } from './prompt';
 import { MEMORY_TYPE_META } from '@/mock/memories';
 import { useAcademicsStore } from '@/stores/academics';
@@ -40,7 +44,8 @@ import { usePlannerStore } from '@/stores/planner';
  * - 从程序里收集（academics-scan）：打开学业页时离上次超过设置的小时数就自己看一遍，也能点"从程序里收集"；
  * - 照你给的填（academics-fill）：你随口说一句、粘一段课程大纲或作业要求；
  * - 补全一项（academics-item）：加 / 改一项时补上空着的。
- * 收集哪些地方就是预设里开着的程序填充块：关掉的那块程序不去读（例如关掉"Google 日历"就不连日历）。
+ * 收集哪些地方就是预设里开着的程序填充块：关掉的那块程序不去读（例如关掉"Google 日历"就不连日历，关掉"Canvas"就不连 Canvas）。
+ * 接了 Canvas 时（services/canvas.ts）：连着 Canvas 的项截止、交没交以 Canvas 为准；从程序里收集时 AI 漏掉的还没交的作业由程序补上。
  * 看出来的先放着给你看（设置里开了"直接用上"就直接用上，能撤销）；往前、往后看几天在学业页的 AI 设置里改。
  */
 
@@ -69,6 +74,8 @@ interface GatherCtx {
   /** 往后看的这几天（含今天） */
   ahead: ISODate[];
   input: string;
+  /** 这次从 Canvas 拉回来的（没接、预设里关掉了那块时没有） */
+  canvas: CanvasSnapshot | null;
 }
 
 function dayLabel(date: ISODate): string {
@@ -101,6 +108,39 @@ function partsOf<T extends MessagePart['type']>(since: number, type: T): { at: n
 }
 
 const join = (lines: string[]) => lines.filter(Boolean).join('\n');
+
+/** 从 Canvas 拉哪几天的：往前、往后看几天和聊天、日历一样，按 AI 设置 */
+function canvasWindow(c: GatherCtx): { from: ISODate; to: ISODate } {
+  return { from: shiftDate(c.today, -useAcademicsStore().aiSettings.pastDays), to: c.ahead[c.ahead.length - 1] ?? c.today };
+}
+
+/** Canvas 拉回来的写成给模型看的：课程大纲在前、作业和日历上的事按日子旧的在前、课在最后（太长时截掉的是前面的）；标着学业里已填的编号 */
+function canvasText(s: CanvasSnapshot, c: GatherCtx): string {
+  const filledCourse = new Map<string, string>();
+  const filledItem = new Map<string, string>();
+  c.data.courses.forEach((co, ci) => {
+    if (co.canvas) filledCourse.set(co.canvas, courseCode(ci));
+    co.items.forEach((it, ii) => it.canvas && filledItem.set(it.canvas, itemCode(ci, ii)));
+  });
+  const nameOf = new Map(s.courses.map((x) => [x.ref, x.name]));
+  const works = [...s.works].sort((x, y) => (x.due ?? '').localeCompare(y.due ?? '')).map((w) => {
+    const parts = [
+      nameOf.get(w.courseRef) ?? w.courseRef,
+      w.kind === 'event' ? `日历上的事，${w.due}` : w.due ? `截止 ${w.due}` : '没写截止',
+      w.kind === 'assignment' ? (w.done ? '交了' : '没交') : '',
+      w.points ? `${w.points} 分` : '',
+      filledItem.has(w.ref) ? `已填 ${filledItem.get(w.ref)}` : '还没填',
+    ].filter(Boolean);
+    return `${w.ref} ${w.title}｜${parts.join('｜')}${w.detail ? `\n  说明：${w.detail.replace(/\n+/g, ' ')}` : ''}`;
+  });
+  const { from, to } = canvasWindow(c);
+  const courses = s.courses.map((x) => `${x.ref} ${x.name}${x.code && x.code !== x.name ? `（${x.code}）` : ''}${x.term ? `，${x.term}` : ''}｜${filledCourse.has(x.ref) ? `已填 ${filledCourse.get(x.ref)}` : '还没填'}`);
+  return join([
+    s.courses.filter((x) => x.syllabus).map((x) => `【${x.name} 的课程大纲】\n${x.syllabus}`).join('\n\n'),
+    works.length ? `Canvas 上 ${from} 到 ${to} 的作业和日历上的事（旧的在前）：\n${works.join('\n')}` : `Canvas 上 ${from} 到 ${to} 没有作业和日历上的事`,
+    courses.length ? `Canvas 上这学期的课：\n${courses.join('\n')}` : 'Canvas 上没有在上的课',
+  ]);
+}
 
 /** 每一块程序填充块从哪收集（缺了哪块类型检查就过不去） */
 const GATHER: Record<AcademicsFill, (c: GatherCtx) => string | Promise<string>> = {
@@ -178,7 +218,19 @@ const GATHER: Record<AcademicsFill, (c: GatherCtx) => string | Promise<string>> 
       ),
     );
   },
+  academicsCanvas: (c) => (c.canvas ? canvasText(c.canvas, c) : ''),
 };
+
+/** 预设要 Canvas 那块时拉一次（截止、交没交给解析用，不只给模型看）；没接的不算没读到 */
+async function loadCanvas(c: GatherCtx, onStep: (s: string) => void): Promise<CanvasSnapshot | null> {
+  const conn = await canvasConnection();
+  if (!conn.ok) {
+    if (conn.configured) throw new Error(conn.reason);
+    return null;
+  }
+  onStep('读 Canvas');
+  return fetchCanvas(conn, canvasWindow(c), c.data.canvasSkip ?? []);
+}
 
 /** 收集预设这次要的几块；没读到的写进 notes */
 async function gather(preset: Preset, task: AcademicsTask, input: string, onStep: (s: string) => void) {
@@ -195,11 +247,19 @@ async function gather(preset: Preset, task: AcademicsTask, input: string, onStep
     since: now - settings.pastDays * 86_400_000,
     ahead: Array.from({ length: settings.aheadDays }, (_, i) => shiftDate(today, i)),
     input,
+    canvas: null,
   };
   const wanted = academicsWanted(preset, task);
   const fills: Partial<Record<AcademicsFill, string>> = {};
   const sources: AcademicsScan['sources'] = [];
   const notes: string[] = [];
+  if (wanted.has('academicsCanvas')) {
+    try {
+      ctx.canvas = await loadCanvas(ctx, onStep);
+    } catch (e) {
+      notes.push(`${markerName('academicsCanvas') ?? 'Canvas'}没读到：${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   for (const id of Object.keys(GATHER) as AcademicsFill[]) {
     if (!wanted.has(id)) continue;
     const name = markerName(id) ?? id;
@@ -212,7 +272,7 @@ async function gather(preset: Preset, task: AcademicsTask, input: string, onStep
       notes.push(`${name}没读到：${e instanceof Error ? e.message : String(e)}`);
     }
   }
-  return { fills, sources, notes };
+  return { fills, sources, notes, canvas: ctx.canvas };
 }
 
 export type AcademicsRunResult = { ok: true; found: number; applied: boolean } | { ok: false; reason: string; fix?: string };
@@ -235,12 +295,14 @@ export async function runAcademics(task: 'academics-scan' | 'academics-fill', op
   const at = Date.now();
   let scan: AcademicsScan = { at, task, via: opts.via, sources: [], found: 0 };
   try {
-    const { fills, sources, notes } = await gather(preset, task, input, store.setStep);
+    const { fills, sources, notes, canvas } = await gather(preset, task, input, store.setStep);
     scan = { ...scan, sources, ...(notes.length ? { notes } : {}) };
     store.setStep('想想怎么填');
     const messages = buildAcademicsMessages({ task, userName: usePersonaStore().defaultPersona.name, fills }, preset);
     const data = store.state.data as Academics;
-    const { value, result } = await ai.system.json('academics', { messages, ...samplerRequest(preset.sampler) }, (v) => parseAcademicsProposal(v, data, store.today));
+    // 从程序里收集时程序跟着 Canvas 补：截止改了、交了的，AI 漏掉的还没交的作业
+    const facts = canvas ? { snapshot: canvas, complete: task === 'academics-scan' } : null;
+    const { value, result } = await ai.system.json('academics', { messages, ...samplerRequest(preset.sampler) }, (v) => parseAcademicsProposal(v, data, store.today, facts));
     scan = { ...scan, model: result.model, found: value.changes.length };
     const apply = store.aiSettings.autoApply && value.changes.length > 0;
     if (apply) store.applyChanges(value.changes);

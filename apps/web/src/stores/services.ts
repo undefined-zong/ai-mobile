@@ -3,7 +3,7 @@ import { computed, reactive } from 'vue';
 import { autoSave, getEntries, getOne } from '@/db/idb';
 
 /**
- * 真实世界的服务（"我的 → 地图、天气、音乐"）：网易云音乐、Google 地图、和风天气；还有"我的 → 观影设置"的 B 站 Cookie。
+ * 真实世界的服务（"我的 → 地图、天气、音乐"）：网易云音乐、Google 地图、和风天气；还有"我的 → 观影设置"的 B 站 Cookie、学业接 Canvas 的访问令牌。
  * 地址这类设置存在 settings 表（services 一项）；Key 和 Cookie 单独存在 secrets 表（svc: 开头），不进同步数据，
  * 请求从浏览器直接发给服务商（或者你自己部署的 Worker）。给云端的 Google 地图 Key 另外加密传到你的 Worker（stores/hub.ts）。
  * Open-Meteo（你那边的天气）、美国气象局的预警、网页定位不用 Key。
@@ -67,6 +67,8 @@ export const SECRET_IDS = {
   cookieCloudPassword: 'svc:cookiecloud-password',
   /** 自己部署的微信读书 MCP 的请求头的值 */
   wereadHeader: 'svc:weread-header',
+  /** 学业接 Canvas 的访问令牌：随请求发给你自己的云端 Hub，Hub 转给学校的 Canvas，不存 */
+  canvasToken: 'svc:canvas-token',
 } as const;
 
 /** 去掉多余的空白和末尾的斜杠；没写 https:// 的补上 */
@@ -140,6 +142,7 @@ export const useServicesStore = defineStore('services', () => {
   const qweatherReady = computed(() => !!qweatherBase.value && !!qweatherKey.value);
 
   const biliCookie = computed(() => secrets[SECRET_IDS.biliCookie] ?? '');
+  const canvasToken = computed(() => secrets[SECRET_IDS.canvasToken] ?? '');
 
   return {
     netease,
@@ -158,6 +161,7 @@ export const useServicesStore = defineStore('services', () => {
     qweatherKey,
     qweatherReady,
     biliCookie,
+    canvasToken,
     weread,
   };
 });

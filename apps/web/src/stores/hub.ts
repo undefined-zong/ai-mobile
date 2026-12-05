@@ -118,6 +118,8 @@ export const useHubStore = defineStore('hub', () => {
   const supportsVideoInfo = computed(() => status.value?.videoInfo === true);
   /** 云端能用存着的登录信息调日历的单个工具（平行时空把记的事同步进 Google 日历） */
   const supportsMcpCall = computed(() => status.value?.mcpCall === true);
+  /** 云端能替学业读 Canvas（/v1/canvas/get） */
+  const supportsCanvas = computed(() => status.value?.canvas === true);
   /** 云端有多设备同步（聊天、朋友圈、社群、记忆、角色、设置……连着同一个 Worker 的设备都一样） */
   const supportsSync = computed(() => status.value?.sync === true);
   /** 云端能收手表的运动数据（快捷指令、Health Auto Export 推到 /v1/ingest/*） */
@@ -934,6 +936,10 @@ export const useHubStore = defineStore('hub', () => {
     const { result } = await request<{ result: PlannerRunResult }>(`/v1/planner/run/${encodeURIComponent(personaId)}`, 'POST', want, 600_000);
     return result;
   }
+  /** 学业读 Canvas 的一页：令牌只随这一次请求带给你自己的 Worker（Canvas 不让浏览器跨域读） */
+  async function canvasGet(url: string, token: string): Promise<{ status: number; data: unknown; next: string | null }> {
+    return request('/v1/canvas/get', 'POST', { url, token });
+  }
   /** 用云端存的登录信息调日历的一个工具（Token 不回到手机） */
   async function mcpCall(server: McpServerConfig, tool: string, args: Record<string, unknown>): Promise<McpCallResult> {
     if (!supportsMcpCall.value) throw new Error('云端的 Worker 版本太旧，不能替你写 Google 日历：部署最新 main 的 Worker');
@@ -1201,5 +1207,5 @@ export const useHubStore = defineStore('hub', () => {
     }, { deep: true });
   }
   return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, ledgerErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsLedger, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsVideoInfo, supportsSync, supportsIngest, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, videoInfo, endpoint,
-    ensureStatus, pushMcpSecret, syncPlannerNow, runPlanner, mcpCall, plannerTools, oauthDiscover, oauthRegister, oauthToken, pullWatchWorkouts, createIngestToken, revokeIngestToken, start };
+    ensureStatus, pushMcpSecret, syncPlannerNow, runPlanner, mcpCall, canvasGet, supportsCanvas, plannerTools, oauthDiscover, oauthRegister, oauthToken, pullWatchWorkouts, createIngestToken, revokeIngestToken, start };
 });

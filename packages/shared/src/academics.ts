@@ -24,13 +24,22 @@ export interface AcademicItem {
   /** 做了多少（0–1） */
   progress: number;
   done?: boolean;
+  /** 连着的 Canvas 作业或日历上的事（"assignment:456"、"event:789"）：截止和交没交以 Canvas 为准 */
+  canvas?: string;
+  /** 在 Canvas 上打开这一项 */
+  url?: string;
 }
+
+/** 新加的一项没写要几天时按几天算 */
+export const DEFAULT_ITEM_DAYS = 1;
 
 export interface Course {
   id: string;
   name: string;
   /** 这门课是 incomplete，补完的期限写在它的项目上 */
   incomplete?: boolean;
+  /** 连着的 Canvas 课（"course:123"） */
+  canvas?: string;
   items: AcademicItem[];
 }
 
@@ -64,6 +73,10 @@ export interface Academics {
   collectedAt?: number;
   /** AI 看出来、还没用上的 */
   pending?: AcademicsSuggestion | null;
+  /** 接 Canvas 的设置（访问令牌只存在这台设备，不在这里） */
+  canvas?: AcademicsCanvasSettings;
+  /** 你删掉过的连着 Canvas 的课和项（"course:…"、"assignment:…"）：程序不再从 Canvas 补回来 */
+  canvasSkip?: string[];
 }
 
 // —— AI 帮你填（「学业」的 API + "学业"预设）——
@@ -119,6 +132,71 @@ export function academicsAiSettings(v: Partial<AcademicsAiSettings> | null | und
   };
 }
 
+// —— 接 Canvas ——
+
+/** 接 Canvas 的设置（学业页 → AI 设置里改） */
+export interface AcademicsCanvasSettings {
+  /** 学校 Canvas 的地址，例如 https://canvas.xxx.edu */
+  base: string;
+  /** 一项作业、日历上一件事的说明最多发给模型几个字（0 = 不发说明） */
+  detailChars: number;
+  /** 一门课的课程大纲最多发给模型几个字（0 = 不发大纲） */
+  syllabusChars: number;
+}
+
+export const DEFAULT_ACADEMICS_CANVAS: AcademicsCanvasSettings = { base: '', detailChars: 600, syllabusChars: 3000 };
+
+export const ACADEMICS_CANVAS_LIMITS: Record<Exclude<keyof AcademicsCanvasSettings, 'base'>, { min: number; max: number }> = {
+  detailChars: { min: 0, max: 5000 },
+  syllabusChars: { min: 0, max: 20000 },
+};
+
+/** 存档里的 Canvas 设置收成能用的 */
+export function academicsCanvasSettings(v: Partial<AcademicsCanvasSettings> | null | undefined): AcademicsCanvasSettings {
+  const d = DEFAULT_ACADEMICS_CANVAS;
+  return {
+    base: typeof v?.base === 'string' ? v.base.trim() : d.base,
+    detailChars: within(v?.detailChars, ACADEMICS_CANVAS_LIMITS.detailChars, d.detailChars),
+    syllabusChars: within(v?.syllabusChars, ACADEMICS_CANVAS_LIMITS.syllabusChars, d.syllabusChars),
+  };
+}
+
+/** 从 Canvas 拉回来的一门课 */
+export interface CanvasCourse {
+  /** "course:123" */
+  ref: string;
+  name: string;
+  /** 课号，例如 "MATH 401" */
+  code?: string;
+  term?: string;
+  /** 课程大纲（去掉了网页格式，已按设置截短） */
+  syllabus?: string;
+  url: string;
+}
+
+/** 从 Canvas 拉回来的一项：作业（测验、讨论在 Canvas 里也挂成作业）或日历上的事（考试这类） */
+export interface CanvasWork {
+  /** "assignment:456"、"event:789" */
+  ref: string;
+  kind: 'assignment' | 'event';
+  courseRef: string;
+  title: string;
+  /** 截止（作业）或那一天（日历上的事），按你的时区；没写截止的没有 */
+  due?: string;
+  /** 交了、批了、免了 */
+  done: boolean;
+  points?: number;
+  /** 说明（去掉了网页格式，已按设置截短） */
+  detail?: string;
+  url: string;
+}
+
+/** 这次从 Canvas 拉回来的（你删掉过的课和项不在里面） */
+export interface CanvasSnapshot {
+  courses: CanvasCourse[];
+  works: CanvasWork[];
+}
+
 /** 最近一次让 AI 看：什么时候、做的哪件事、发了哪些材料、看出来几处 */
 export interface AcademicsScan {
   at: number;
@@ -142,8 +220,8 @@ export type AcademicItemPatch = Partial<AcademicItemDraft>;
 export type AcademicsChange = { key: string; why?: string } & (
   | { kind: 'goal'; goal: string }
   | { kind: 'road'; stops: string[]; now: number }
-  | { kind: 'course-add'; name: string; incomplete: boolean; items: AcademicItemDraft[] }
-  | { kind: 'course-edit'; courseId: string; name?: string; incomplete?: boolean }
+  | { kind: 'course-add'; name: string; incomplete: boolean; canvas?: string; items: AcademicItemDraft[] }
+  | { kind: 'course-edit'; courseId: string; name?: string; incomplete?: boolean; canvas?: string }
   | { kind: 'item-add'; courseId: string; item: AcademicItemDraft }
   | { kind: 'item-edit'; courseId: string; itemId: string; patch: AcademicItemPatch }
   | { kind: 'proof-add'; title: string; date: string; from?: string }
@@ -178,7 +256,7 @@ export function academicsOutline(a: Academics): string {
     a.courses.length ? '课程：' : '课程：（还没填）',
   ];
   a.courses.forEach((c, ci) => {
-    lines.push(`${courseCode(ci)} ${c.name}${c.incomplete ? '（Incomplete，要补完）' : ''}${c.items.length ? '' : '（下面还没有项）'}`);
+    lines.push(`${courseCode(ci)} ${c.name}${c.incomplete ? '（Incomplete，要补完）' : ''}${c.canvas ? `（连着 Canvas ${c.canvas}）` : ''}${c.items.length ? '' : '（下面还没有项）'}`);
     c.items.forEach((it, ii) => {
       const parts = [
         `截止 ${it.due}`,
@@ -187,6 +265,7 @@ export function academicsOutline(a: Academics): string {
         it.scope ? `包括：${it.scope}` : '',
         it.first ? `开头：${it.first}` : '',
         it.ref ? `位置：${it.ref}` : '',
+        it.canvas ? `连着 Canvas ${it.canvas}` : '',
       ].filter(Boolean);
       lines.push(`  ${itemCode(ci, ii)} ${it.title}｜${parts.join('｜')}`);
     });
@@ -241,7 +320,7 @@ export function parseAcademicsItem(v: unknown): AcademicItemPatch | null {
 function diffItem(old: AcademicItem, f: AcademicItemPatch): AcademicItemPatch {
   const out: AcademicItemPatch = {};
   if (f.title !== undefined && !same(f.title, old.title)) out.title = f.title;
-  for (const k of ['due', 'scope', 'first', 'ref'] as const) if (f[k] !== undefined && f[k] !== (old[k] ?? '')) out[k] = f[k];
+  for (const k of ['due', 'scope', 'first', 'ref', 'canvas', 'url'] as const) if (f[k] !== undefined && f[k] !== (old[k] ?? '')) out[k] = f[k];
   if (f.days !== undefined && f.days !== old.days) out.days = f.days;
   if (f.progress !== undefined && Math.abs(f.progress - old.progress) >= 0.01) out.progress = f.progress;
   if (f.done !== undefined && f.done !== !!old.done) out.done = f.done;
@@ -252,7 +331,24 @@ function diffItem(old: AcademicItem, f: AcademicItemPatch): AcademicItemPatch {
 function newItem(f: AcademicItemPatch): AcademicItemDraft | null {
   if (!f.title || !f.due) return null;
   const progress = f.done ? 1 : (f.progress ?? 0);
-  return { title: f.title, due: f.due, days: f.days ?? 1, progress, ...(f.scope ? { scope: f.scope } : {}), ...(f.first ? { first: f.first } : {}), ...(f.ref ? { ref: f.ref } : {}), ...(f.done || progress >= 1 ? { done: true } : {}) };
+  return {
+    title: f.title, due: f.due, days: f.days ?? DEFAULT_ITEM_DAYS, progress,
+    ...(f.scope ? { scope: f.scope } : {}), ...(f.first ? { first: f.first } : {}), ...(f.ref ? { ref: f.ref } : {}),
+    ...(f.canvas ? { canvas: f.canvas } : {}), ...(f.url ? { url: f.url } : {}),
+    ...(f.done || progress >= 1 ? { done: true } : {}),
+  };
+}
+
+/** Canvas 上的截止、交没交、链接盖过模型写的（交了的算做完；没交的不改你说做完了的） */
+function withFacts(f: AcademicItemPatch, w: CanvasWork): AcademicItemPatch {
+  return { ...f, canvas: w.ref, url: w.url, ...(w.due ? { due: w.due } : {}), ...(w.done ? { done: true, progress: 1 } : {}) };
+}
+
+/** 读模型写回来的时候用的 Canvas */
+export interface CanvasFacts {
+  snapshot: CanvasSnapshot;
+  /** 从程序里收集时：连着的项截止改了、交了的跟着改，AI 漏掉的还没交的作业由程序补上 */
+  complete: boolean;
 }
 
 /** 模型写的编号（"C2"、"C2.3"）→ 第几门课、第几项 */
@@ -263,17 +359,56 @@ function codeOf(v: unknown): { ci: number; ii: number | null } | null {
 
 /**
  * 从程序里收集、照你给的填（academics-scan / academics-fill）写回来的：
- * {note, goal?: {text, why}, road?: {stops, now, why}, courses: [{id?, name, incomplete?, why?, items: [{id?, title, due, …, why?}]}], proofs: [{title, date, from?, why?}]}
- * 和现在填着的比成一处一处的改动：写了编号的改那一门 / 那一项（编号对不上时按名字认），名字也对不上的当新加的；
+ * {note, goal?: {text, why}, road?: {stops, now, why}, courses: [{id?, canvas?, name, incomplete?, why?, items: [{id?, canvas?, title, due, …, why?}]}], proofs: [{title, date, from?, why?}]}
+ * 和现在填着的比成一处一处的改动：写了 Canvas 编号的按 Canvas 认，再按编号认那一门 / 那一项，编号对不上时按名字认，名字也对不上的当新加的；
  * 没变的不算；新加的项没有名字或截止日期的不要。不是对象时为 null。
+ * 给了 Canvas（canvas）时：连着 Canvas 的项截止、交没交以 Canvas 为准；complete 时还把截止改了、交了的跟上，把 AI 漏掉的还没交的作业补上。
  */
-export function parseAcademicsProposal(v: unknown, a: Academics, today: string): { note: string; changes: AcademicsChange[] } | null {
+export function parseAcademicsProposal(v: unknown, a: Academics, today: string, canvas?: CanvasFacts | null): { note: string; changes: AcademicsChange[] } | null {
   if (!isObj(v)) return null;
   const changes: AcademicsChange[] = [];
   let n = 0;
-  const push = (c: ChangeInput) => {
+  const push = (c: ChangeInput): AcademicsChange => {
     const { why, ...rest } = c;
-    changes.push({ ...rest, key: `${c.kind}:${n++}`, ...(why ? { why } : {}) } as AcademicsChange);
+    const change = { ...rest, key: `${c.kind}:${n++}`, ...(why ? { why } : {}) } as AcademicsChange;
+    changes.push(change);
+    return change;
+  };
+
+  const works = new Map((canvas?.snapshot.works ?? []).map((w) => [w.ref, w]));
+  const canvasCourses = new Map((canvas?.snapshot.courses ?? []).map((c) => [c.ref, c]));
+  /** 这次已经连上的 Canvas 编号（一个编号只连一项、一门课） */
+  const used = new Set<string>();
+  const workOf = (ref: unknown): CanvasWork | undefined => {
+    const w = works.get(text(ref, 40));
+    return w && !used.has(w.ref) ? w : undefined;
+  };
+  const canvasCourseOf = (ref: unknown): CanvasCourse | undefined => {
+    const c = canvasCourses.get(text(ref, 40));
+    return c && !used.has(c.ref) && !a.courses.some((x) => x.canvas === c.ref) ? c : undefined;
+  };
+  const linkedItem = (ref: string): { course: Course; item: AcademicItem } | null => {
+    for (const course of a.courses) {
+      const item = course.items.find((i) => i.canvas === ref);
+      if (item) return { course, item };
+    }
+    return null;
+  };
+  /** 改已有的一项：同一项改了两次的并成一处 */
+  const edits = new Map<string, Extract<AcademicsChange, { kind: 'item-edit' }>>();
+  const editItem = (course: Course, item: AcademicItem, patch: AcademicItemPatch, why: string) => {
+    if (!Object.keys(patch).length) return;
+    const had = edits.get(item.id);
+    if (had) Object.assign(had.patch, patch);
+    else edits.set(item.id, push({ kind: 'item-edit', courseId: course.id, itemId: item.id, patch, why }) as Extract<AcademicsChange, { kind: 'item-edit' }>);
+  };
+  /** 模型写的一项的字段，按它连着的 Canvas（已经连着的按原来的，没连着的按模型写的编号）盖上截止、交没交 */
+  const fieldsWithFacts = (raw: Record<string, unknown>, old: AcademicItem | undefined): AcademicItemPatch => {
+    const f = itemFieldsOf(raw);
+    const w = old?.canvas ? works.get(old.canvas) : workOf(raw.canvas);
+    if (!w) return f;
+    used.add(w.ref);
+    return withFacts(f, w);
   };
 
   // goal 写成 {"text", "why"}，只写一句话的也认
@@ -293,28 +428,36 @@ export function parseAcademicsProposal(v: unknown, a: Academics, today: string):
     if (!isObj(raw)) continue;
     const name = text(raw.name, 60);
     const code = codeOf(raw.id);
-    const ci = code && code.ii === null && a.courses[code.ci] ? code.ci : a.courses.findIndex((c) => !!name && same(c.name, name));
+    const rawCanvas = text(raw.canvas, 40);
+    const byCanvas = rawCanvas ? a.courses.findIndex((c) => c.canvas === rawCanvas) : -1;
+    const ci = byCanvas >= 0 ? byCanvas : code && code.ii === null && a.courses[code.ci] ? code.ci : a.courses.findIndex((c) => !!name && same(c.name, name));
     const course = ci >= 0 ? a.courses[ci] : undefined;
     const why = text(raw.why, 160);
     const items = (Array.isArray(raw.items) ? raw.items : []).filter(isObj);
+    const link = course?.canvas ? undefined : canvasCourseOf(rawCanvas);
+    if (link) used.add(link.ref);
     if (!course) {
       if (!name) continue;
-      const drafts = items.map((i) => newItem(itemFieldsOf(i))).filter((i): i is AcademicItemDraft => !!i);
-      push({ kind: 'course-add', name, incomplete: raw.incomplete === true, items: drafts, why });
+      const drafts = items.map((i) => newItem(fieldsWithFacts(i, undefined))).filter((i): i is AcademicItemDraft => !!i);
+      push({ kind: 'course-add', name, incomplete: raw.incomplete === true, ...(link ? { canvas: link.ref } : {}), items: drafts, why });
       continue;
     }
     const rename = name && !same(name, course.name) ? name : undefined;
     const incomplete = typeof raw.incomplete === 'boolean' && raw.incomplete !== !!course.incomplete ? raw.incomplete : undefined;
-    if (rename !== undefined || incomplete !== undefined) push({ kind: 'course-edit', courseId: course.id, ...(rename ? { name: rename } : {}), ...(incomplete !== undefined ? { incomplete } : {}), why });
+    if (rename !== undefined || incomplete !== undefined || link) {
+      push({ kind: 'course-edit', courseId: course.id, ...(rename ? { name: rename } : {}), ...(incomplete !== undefined ? { incomplete } : {}), ...(link ? { canvas: link.ref } : {}), why });
+    }
     for (const it of items) {
-      const f = itemFieldsOf(it);
+      // 先按 Canvas 编号认（连着的那一项可能在别的课下面），再按编号、名字在这门课里认
+      const linked = linkedItem(text(it.canvas, 40));
       const ic = codeOf(it.id);
-      const ii = ic && ic.ci === ci && ic.ii !== null && course.items[ic.ii] ? ic.ii : course.items.findIndex((x) => !!f.title && same(x.title, f.title));
-      const old = ii >= 0 ? course.items[ii] : undefined;
+      const title = text(it.title, 60);
+      const ii = ic && ic.ci === ci && ic.ii !== null && course.items[ic.ii] ? ic.ii : course.items.findIndex((x) => !!title && same(x.title, title));
+      const target = linked ?? (ii >= 0 ? { course, item: course.items[ii] as AcademicItem } : null);
       const itemWhy = text(it.why, 160) || why;
-      if (old) {
-        const patch = diffItem(old, f);
-        if (Object.keys(patch).length) push({ kind: 'item-edit', courseId: course.id, itemId: old.id, patch, why: itemWhy });
+      const f = fieldsWithFacts(it, target?.item);
+      if (target) {
+        editItem(target.course, target.item, diffItem(target.item, f), itemWhy);
         continue;
       }
       const draft = newItem(f);
@@ -331,7 +474,58 @@ export function parseAcademicsProposal(v: unknown, a: Academics, today: string):
     push({ kind: 'proof-add', title, date: DATE_ONLY.test(date) && date <= today ? date : today, ...(from ? { from } : {}), why: text(raw.why, 160) });
   }
 
+  if (canvas?.complete) completeFromCanvas();
+
   return { note: text(v.note, 300), changes };
+
+  /** 程序跟着 Canvas 补的：连着的项截止改了、交了；AI 漏掉的还没交的作业 */
+  function completeFromCanvas() {
+    for (const course of a.courses) {
+      for (const item of course.items) {
+        const w = item.canvas ? works.get(item.canvas) : undefined;
+        if (!w) continue;
+        const patch = diffItem(item, withFacts({}, w));
+        // 只换了链接的不算一处
+        if (Object.keys(patch).every((k) => k === 'url')) continue;
+        editItem(course, item, patch, [patch.due ? `Canvas 上截止是 ${patch.due}` : '', patch.done ? 'Canvas 上已经交了' : ''].filter(Boolean).join('，'));
+      }
+    }
+
+    const covered = new Set<string>(used);
+    for (const course of a.courses) for (const item of course.items) if (item.canvas) covered.add(item.canvas);
+    /** 连到 Canvas 课的已有的课（本来就连着的、这次连上的） */
+    const courseFor = (ref: string): Course | undefined =>
+      a.courses.find((c) => c.canvas === ref) ?? a.courses.find((c) => changes.some((x) => x.kind === 'course-edit' && x.courseId === c.id && x.canvas === ref));
+    const addFor = (ref: string) => changes.find((x): x is Extract<AcademicsChange, { kind: 'course-add' }> => x.kind === 'course-add' && x.canvas === ref);
+    /** 还没连 Canvas 的课里，名字和 Canvas 课对得上的那一门（对得上不止一门时不猜） */
+    const guess = (cc: CanvasCourse): Course | undefined => {
+      const free = a.courses.filter((c) => !c.canvas && !changes.some((x) => x.kind === 'course-edit' && x.courseId === c.id && x.canvas));
+      const hits = free.filter((c) => same(c.name, cc.name) || (!!cc.code && same(c.name, cc.code)) || cc.name.toLowerCase().includes(c.name.trim().toLowerCase()));
+      return hits.length === 1 ? hits[0] : undefined;
+    };
+
+    for (const w of works.values()) {
+      if (w.kind !== 'assignment' || w.done || !w.due || covered.has(w.ref)) continue;
+      const cc = canvasCourses.get(w.courseRef);
+      if (!cc) continue;
+      covered.add(w.ref);
+      const draft = newItem(withFacts({ title: w.title.slice(0, 60) }, w));
+      if (!draft) continue;
+      let course = courseFor(cc.ref);
+      if (!course && !addFor(cc.ref)) {
+        course = guess(cc);
+        if (course) push({ kind: 'course-edit', courseId: course.id, canvas: cc.ref, why: `Canvas 上的「${cc.name}」` });
+      }
+      if (course) {
+        const twin = course.items.find((i) => !i.canvas && same(i.title, w.title) && !edits.get(i.id)?.patch.canvas);
+        if (twin) editItem(course, twin, diffItem(twin, withFacts({}, w)), 'Canvas 上的这一项，连上');
+        else push({ kind: 'item-add', courseId: course.id, item: draft, why: 'Canvas 上有、这里还没有' });
+        continue;
+      }
+      const add = addFor(cc.ref) ?? (push({ kind: 'course-add', name: cc.name.slice(0, 60), incomplete: false, canvas: cc.ref, items: [], why: 'Canvas 上有这门课' }) as Extract<AcademicsChange, { kind: 'course-add' }>);
+      add.items.push(draft);
+    }
+  }
 }
 
 const DAY = 86400000;
