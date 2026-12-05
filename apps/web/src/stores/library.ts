@@ -900,6 +900,54 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     renamed: { description: ["学业页的\"AI 帮你填\"用：从程序里收集（打开学业页时到点自己看，或者点\"从程序里收集\"）、照你随口说的和粘进来的大纲填、加一项时补全空着的，三件任务按触发条件只发这次的那一块。收集哪些地方就是下面那些程序填充块：关掉哪块，程序就不去收集那块（例如关掉\"Google 日历\"就不读日历，关掉\"Canvas\"就不连 Canvas）；能挪位置。规则可以改；输出格式里的字段名别改，程序按它读。", "学业页用：\"AI 帮你填\"（从程序里收集：打开学业页时到点自己看，或者点\"从程序里收集\"；照你随口说的和粘进来的大纲填；加一项时补全空着的），和写作品集、传记（收集完、照你给的填完接着写，也能在作品集和传记里点\"让 AI 接着写\"）。四件任务按触发条件只发这次的那几块。收集哪些地方就是下面那些程序填充块：关掉哪块，程序就不去收集那块（例如关掉\"Google 日历\"就不读日历，关掉\"Canvas\"就不连 Canvas）；能挪位置。规则和写法可以改；输出格式里的字段名别改，程序按它读。"] },
     maxTokens: [6000, 8000],
   },
+  {
+    // 学业（§9.19 第 5 条）：她看出你开始摆烂。"学业"程序填充块（你的课和她今天留意到的）和"学业：你对你的期待"，加上就开着；别的内容一个字不动
+    id: 'study:watch',
+    files: ['chat-daily.json', 'chat-call.json', 'proactive.json'],
+    added: ['study', 'studyRules'],
+  },
+  {
+    // 主动消息：看出你开始摆烂了当天来找你（study-slack 规则），你说过的事到日子了等着看结果（followup 规则），加上就开着
+    id: 'proactive:study-slack',
+    file: 'proactive.json',
+    added: ['studySlack', 'followupRules'],
+  },
+  {
+    // 学业第 1 条：欠着作业去玩时第一下就来（app-open）、玩完了拉你去书桌（app-close），加上就开着
+    id: 'proactive:app-use',
+    file: 'proactive.json',
+    added: ['appOpen', 'appClose'],
+  },
+  {
+    // 一起观影：散场时还欠着作业，她评完拉你去书桌（"学业"那一块只在这时发）
+    id: 'watch:owing',
+    file: 'feature-watch.json',
+    added: ['study', 'watchOwing'],
+  },
+  {
+    // 学业第 2 条：锁手机前她困了想打电话（lock-soon），早上把锁屏密码带给你（lock-morning），加上就开着
+    id: 'proactive:lock',
+    file: 'proactive.json',
+    added: ['lockSoon', 'lockMorning'],
+  },
+  {
+    // 学业第 6 条：你记了一笔，她回一句拉你趁热去写（聊天里打"记一笔：…"、学业页点的；快捷指令说的走主动消息），加上就开着
+    id: 'study:note',
+    files: ['chat-daily.json', 'proactive.json'],
+    added: ['studyNote'],
+  },
+  {
+    // 学业第 4 条：你给她看证明、草稿、想到的解法，她先反应、再说具体那一步、再问你怎么想到的；只当观众
+    id: 'study:proof',
+    files: ['chat-daily.json', 'chat-call.json'],
+    added: ['studyProofRules'],
+  },
+  {
+    // 学业第 4 条：你在 App 里勾掉一项、作品集里多了一篇，她马上来看（study-proof 规则）
+    id: 'proactive:study-proof',
+    file: 'proactive.json',
+    added: ['studyProof'],
+  },
 ];
 
 /** 更新自带内容和所有预设的程序块位置，返回改了的那些。 */

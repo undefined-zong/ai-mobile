@@ -1,9 +1,24 @@
 import { AgentSystem, fromOpenAIBody } from '@app/ai';
 import {
   anniversaryLine, applyRegexScripts, assemblePrompt, buildChatRequest, estimateTokens, formatEnvironmentBlock, FREE_SCENE,
-  packsFromLorebooks, parseControlTags, proactiveMessageText, stickerParts, substituteMacros,
-  type Message, type MessagePart, type ProactiveContext, type ProactiveCredentials, type Touchpoint,
+  packsFromLorebooks, parseControlTags, proactiveMessageText, stickerParts, studyBlock, studyFlags, studySignals, substituteMacros,
+  type Message, type MessagePart, type ProactiveContext, type ProactiveCredentials, type StudySignal, type Touchpoint,
 } from '@app/shared';
+
+/**
+ * 她今天在学业上留意到的（按手机上传的学业、聊天记录，云端存的快捷指令报上来的打开 / 关掉 App，你几点睡几点起现算）；没填学业是空的。
+ * 排期、到点再看一遍、拼提示词都用这一个
+ */
+/** 早上的消息带上锁屏密码（学业页设了锁手机时；第 2 条）：程序附在她的话后面，不进提示词 */
+export function lockCodeFor(context: ProactiveContext, t: Touchpoint): string | null {
+  return t.ruleId === 'morning' && context.study?.lock?.code ? context.study.lock.code : null;
+}
+
+export function studyOf(context: ProactiveContext, now: number): StudySignal[] {
+  if (!context.study) return [];
+  const e = context.environment;
+  return studySignals(context.study, context.history.map((m) => ({ ...m, text: proactiveMessageText(m) })), now, e.timezone, { apps: context.apps, sleepTime: e.sleepTime, wakeTime: e.wakeTime });
+}
 
 /** 拼好的主动消息提示词：assemblePrompt 的结果（带着聊天记录放进去了几条）和用的预设 */
 export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now: number, model: string) {
@@ -17,6 +32,9 @@ export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now:
   const quiet = `【主动消息】现在是 ${time}（${timeZone}），${persona.name}还没有来找你，由${c.name}先开口。这一次要做的事：${hint}。`;
   // 预设里"只改发给 AI 的"正则按深度改（0 = 最后一条），同 App 里发消息时
   const live = history.filter((m) => !m.deleted).map((m) => ({ m, text: proactiveMessageText(m) })).filter((x) => x.text);
+  // 学业：按手机上传的学业和聊天记录现算她今天留意到的（填了学业才有这一块）
+  const signals = studyOf(context, now);
+  const study = context.study ? studyBlock(context.study, persona.name, now, timeZone, signals) : '';
   const result = assemblePrompt({
     character: c, preset, user: persona, lorebooks: context.lorebooks,
     history: live.map(({ m, text }, i) => {
@@ -39,6 +57,7 @@ export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now:
       proactive: { content: quiet, source: '本次主动消息' },
       // 你开了家务、健康系统时，手机上传那一刻今天的情况
       ...(context.memoryBlocks?.home ? { home: { content: context.memoryBlocks.home, source: '家务和健康（手机同步）' } } : {}),
+      ...(study ? { study: { content: study, source: '学业（手机同步的学业，云端现算她今天留意到的）' } } : {}),
       // 经济：三个程序填充块，预设里有才发
       ...(context.memoryBlocks?.userEconomy ? { userEconomy: { content: context.memoryBlocks.userEconomy, source: '用户的经济（手机同步）' } } : {}),
       ...(context.memoryBlocks?.charEconomy ? { charEconomy: { content: context.memoryBlocks.charEconomy, source: '角色的经济（手机同步）' } } : {}),
@@ -47,7 +66,9 @@ export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now:
     // 调度器会合入手机上次同步以后产生的云端消息；它们也计入世界书计时。
     chatLength: context.chatLength === undefined ? undefined
       : context.chatLength + live.filter(({ m }) => m.createdAt > chat.lastMessageAt).length,
-    type: 'quiet', now: date, timeZone, vars: chat.vars, loreState: chat.loreState, dryRun: true, model, flags: [...(context.flags ?? []), t.ruleId],
+    type: 'quiet', now: date, timeZone, vars: chat.vars, loreState: chat.loreState, dryRun: true, model,
+    // lock-morning：早上这一条后面程序附上锁屏密码（她不用写数字）
+    flags: [...(context.flags ?? []), ...studyFlags(context.study ?? null, signals), t.ruleId, ...(lockCodeFor(context, t) ? ['lock-morning'] : [])],
   });
   return { result, preset };
 }
@@ -79,15 +100,20 @@ export async function generateMessage(context: ProactiveContext, credentials: Pr
     const r = await system.chat('proactive', request, { stream: false, signal: AbortSignal.timeout(120_000) });
     // 预设里改存下来的消息的正则（作用在"她的回复"上的），同 App 里的回复
     const reply = applyRegexScripts(context.preset?.regex, r.text, { target: 'store', placement: 'ai_output', char: c.name, user: context.persona.name });
-    const parsed = parseControlTags(reply, FREE_SCENE.allowedTags.filter((k) => ['expr', 'music', 'sticker'].includes(k)));
+    // 约一起学习（去书桌）、约一起看：欠着作业去玩、玩完了的时候用（同 App 里聊天的卡片）
+    const parsed = parseControlTags(reply, FREE_SCENE.allowedTags.filter((k) => ['expr', 'music', 'sticker', 'study', 'watch'].includes(k)));
     text = parsed.visible.trim();
     // 表情包：从她绑的世界书里找图，按写到的位置夹在字中间（同 App 里）
     parts = stickerParts(parsed.visible, parsed.tags, packsFromLorebooks(context.lorebooks)).filter((p) => p.type !== 'text' || p.text);
     for (const { tag } of parsed.tags) {
       if (tag.kind === 'expr') expression = tag.value;
       if (tag.kind === 'music') parts.push({ type: 'music', songId: '', title: tag.title, artist: tag.artist });
+      if (tag.kind === 'study') parts.push({ type: 'invite', kind: 'study', task: tag.task, minutes: tag.minutes });
+      if (tag.kind === 'watch') parts.push({ type: 'invite', kind: 'watch', title: tag.title, link: tag.link });
     }
     if (!parts.length) throw new Error('主动消息模型返回了空内容');
+    const code = lockCodeFor(context, t);
+    if (code) parts.push({ type: 'text', text: `锁屏密码 ${code}` });
     meta = { agent: 'proactive', model: r.model, latencyMs: r.latencyMs, fellBack: r.fellBack,
       tokens: (r.usage?.inputTokens ?? estimateTokens(JSON.stringify(request.messages))) + (r.usage?.outputTokens ?? estimateTokens(r.text)) };
   }

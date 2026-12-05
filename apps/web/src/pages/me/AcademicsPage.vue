@@ -4,6 +4,16 @@ import {
   ACADEMICS_CANVAS_LIMITS,
   ACADEMICS_TASKS,
   bioRows,
+  STUDY_WATCH_LIMITS,
+  CARD_KINDS,
+  cardSuggestion,
+  dayLog,
+  type CardKind,
+  zonedDateKey,
+  zonedParts,
+  anyBehind,
+  lockView,
+  newLockCode,
   chapterLabel,
   courseLead,
   currentChapter,
@@ -26,7 +36,7 @@ import {
   type Course,
 } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
 import RichText from '@/components/common/RichText.vue';
@@ -36,11 +46,15 @@ import { useAcademicsStore } from '@/stores/academics';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useHubStore } from '@/stores/hub';
+import { copyText } from '@/utils/errors';
 import { useLibraryStore } from '@/stores/library';
+import { useMemoryStore } from '@/stores/memory';
+import { useEnvironmentStore } from '@/stores/environment';
 import { usePersonaStore } from '@/stores/personas';
 import { SECRET_IDS, useServicesStore } from '@/stores/services';
 import { academicsStatus, academicsWriteStatus, draftAcademicItem, itemFormText, maybeAutoScan, runAcademics, runWriting, type AcademicsRunResult } from '@/services/academics';
 import { testCanvas } from '@/services/canvas';
+import { noteToHer, recordNote } from '@/services/studyNotes';
 
 /**
  * 我的 → 学业（设计文档 §9.19），分三栏：
@@ -84,7 +98,7 @@ const pick = computed(() => (data.value ? todayPick(data.value.courses, store.to
 const pickLead = computed(() => (pick.value ? leadLabel(itemLead(pick.value.item, store.today)) : null));
 const nowStep = computed(() => data.value?.road.findIndex((s) => s.state === 'now') ?? -1);
 const me = computed(() => usePersonaStore().defaultPersona);
-const rows = computed(() => (data.value ? bioRows(data.value.proofs, data.value.bio ?? [], data.value.road, store.today) : []));
+const rows = computed(() => (data.value ? bioRows(data.value.proofs, data.value.bio ?? [], data.value.road, store.today, dayLog(data.value)) : []));
 /** 传记的这一章：数学家之路上现在这一站 */
 const chapter = computed(() => {
   const road = data.value?.road ?? [];
@@ -208,6 +222,8 @@ interface ItemForm {
   days: number;
   /** 0–100 */
   pct: number;
+  /** 进度条被拉过（拉回原处也算）：存的时候按它判断做没做完 */
+  pctMoved?: boolean;
 }
 const itemForm = ref<ItemForm | null>(null);
 function newItem(c: Course) {
@@ -266,11 +282,13 @@ function saveItem() {
   const f = itemForm.value;
   if (!f || !itemReady.value) return;
   const fields = { title: f.title, scope: f.scope, first: f.first, ref: f.ref, due: f.due, days: f.days, progress: f.pct / 100 };
-  const ok = f.id ? store.updateItem(f.courseId, f.id, fields) : store.addItem(f.courseId, fields);
+  const ok = f.id ? store.updateItem(f.courseId, f.id, fields, f.pctMoved) : store.addItem(f.courseId, fields);
   if (!ok) {
     showToast('名字和截止日期要填上');
     return;
   }
+  // 录了新作业：传记里那天不是空白（第 7 条）
+  if (!f.id) store.logDay(`录了${f.courseName} · ${f.title.trim()}`);
   itemForm.value = null;
 }
 async function dropItem() {
@@ -437,13 +455,29 @@ function describe(c: AcademicsChange): { head: string; lines: string[] } {
 const aiForm = ref<AcademicsAiSettings | null>(null);
 const services = useServicesStore();
 const hub = useHubStore();
+/** 快捷指令报你打开、关掉了哪个 App（学业第 1 条）：推到哪、上次收到的是什么 */
+const appUseReady = computed(() => hub.connected && hub.supportsAppUse);
+const appUseUrl = computed(() => `${hub.config.url}/v1/ingest/app`);
+const lastApp = computed(() => {
+  const e = hub.config.appEvents?.at(-1);
+  if (!e) return '';
+  const when = new Date(e.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  return `${when} ${e.event === 'open' ? '打开了' : '关掉了'}${e.app}`;
+});
+async function copyOut(text: string, what: string) {
+  showToast((await copyText(text)) ? `${what}已复制` : '复制不了，长按选中手动复制');
+}
 /** Canvas 的地址、发几个字；访问令牌存在这台设备的 secrets 里 */
 const canvasForm = ref<AcademicsCanvasSettings & { token: string }>({ ...store.canvasSettings, token: '' });
 const canvasTest = ref<{ ok: boolean; text: string; fix?: string } | null>(null);
 const canvasTesting = ref(false);
 const hubCanvasState = computed(() => (hub.connected ? (hub.status && !hub.supportsCanvas ? '版本太旧' : '已连接') : '未连接'));
+/** 她怎么看出你开始摆烂：词用空格或逗号隔开，变短按百分之几填 */
+const watchForm = ref<{ words: string; shortPct: number; awayHours: number }>({ words: '', shortPct: 50, awayHours: 24 });
 function openAiSettings() {
   aiForm.value = { ...store.aiSettings };
+  const w = store.watchSettings;
+  watchForm.value = { words: w.words.join(' '), shortPct: Math.round(w.shortRatio * 100), awayHours: w.awayHours };
   canvasForm.value = { ...store.canvasSettings, token: services.canvasToken };
   canvasTest.value = null;
   void hub.ensureStatus();
@@ -455,6 +489,8 @@ function saveCanvas() {
 }
 function saveAiSettings() {
   if (aiForm.value) store.setAiSettings(aiForm.value);
+  const w = watchForm.value;
+  store.setWatchSettings({ words: w.words.split(/[\s,，、]+/).filter(Boolean), shortRatio: w.shortPct / 100, awayHours: w.awayHours });
   saveCanvas();
   aiForm.value = null;
 }
@@ -472,8 +508,135 @@ function goFix(path: string) {
   void router.push(path);
 }
 
+// —— 你说过要做的事：记忆里的待跟进（聊天里说过、带日子的），到日子她来等着看结果 ——
+const memories = useMemoryStore();
+const promised = computed(() =>
+  chars.list
+    .flatMap((c) => memories.activeOf(c.id).filter((m) => m.type === 'followup' && m.dueAt).map((m) => ({ id: m.id, text: m.content, due: m.dueAt as number, who: c.name })))
+    .sort((a, b) => a.due - b.due)
+    .slice(0, 12),
+);
+const promisedWho = computed(() => [...new Set(promised.value.map((p) => p.who))]);
+function promiseDay(at: number): { text: string; due: boolean } {
+  const tz = useEnvironmentStore().settings.timezone;
+  const day = zonedDateKey(at, tz);
+  const today = zonedDateKey(Date.now(), tz);
+  if (day < today) return { text: `${md(day)} 到日子了`, due: true };
+  if (day === today) return { text: '今天', due: true };
+  return { text: md(day), due: false };
+}
+
+// —— 晚上锁手机（第 2 条）：几点锁你定，密码 App 出；有课在追时锁着看不到，早上她带给你 ——
+const env = useEnvironmentStore();
+const nowTick = ref(Date.now());
+const tick = setInterval(() => {
+  nowTick.value = Date.now();
+  rotateLock();
+}, 60_000);
+onBeforeUnmount(() => clearInterval(tick));
+const lock = computed(() => data.value?.lock ?? null);
+const wakeTime = computed(() => env.settings.wakeTime);
+const nowMin = computed(() => {
+  const p = zonedParts(nowTick.value, env.settings.timezone);
+  return p.hour * 60 + p.minute;
+});
+const lockNow = computed(() =>
+  lock.value && data.value ? lockView(lock.value, { today: store.today, nowMin: nowMin.value, wakeTime: wakeTime.value, behind: anyBehind(data.value.courses, store.today) }) : null,
+);
+function rotateLock() {
+  store.lockRotate(nowMin.value, wakeTime.value);
+}
+rotateLock();
+const lockShown = ref(false);
+const lockForm = ref<{ at: string; code: string } | null>(null);
+function openLock() {
+  lockForm.value = { at: lock.value?.at ?? '01:30', code: lock.value?.code ?? newLockCode() };
+}
+/** 第一次设（或者设了还没点过"设好了"）：密码给你，在 iPhone 上设好再点 */
+const lockFirst = computed(() => !lock.value?.setOn);
+function saveLock() {
+  const f = lockForm.value;
+  if (!f) return;
+  store.setLockTime(f.at, f.code);
+  if (lockFirst.value) store.lockApplied();
+  lockForm.value = null;
+}
+async function stopLock() {
+  const code = lock.value?.code ?? '';
+  try {
+    await showConfirmDialog({ title: '不锁了？', message: `在 iPhone 的设置里关掉停用时间、屏幕使用时间密码要输密码：${code}`, confirmButtonText: '不锁了', cancelButtonText: '算了' });
+  } catch {
+    return;
+  }
+  store.clearLock();
+  lockForm.value = null;
+}
+
+// —— 记一笔（第 6 条）：记在这一项上，她回一句拉你趁热去写 ——
+const noteForm = ref<{ courseId: string; itemId: string; title: string; text: string } | null>(null);
+const noteItem = computed(() => (noteForm.value ? data.value?.courses.find((c) => c.id === noteForm.value!.courseId)?.items.find((i) => i.id === noteForm.value!.itemId) ?? null : null));
+function openNote(c: Course, it: AcademicItem) {
+  noteForm.value = { courseId: c.id, itemId: it.id, title: `${c.name} · ${it.title}`, text: '' };
+}
+function saveNote() {
+  const f = noteForm.value;
+  if (!f?.text.trim()) return;
+  const n = recordNote(f.text, 'item', { courseId: f.courseId, itemId: f.itemId });
+  noteForm.value = null;
+  if (n) {
+    showToast('记下了');
+    void noteToHer(n);
+  }
+}
+
 function itemState(item: AcademicItem) {
   return item.done ? { text: '做完了', tone: 'clear' as const } : leadLabel(itemLead(item, store.today));
+}
+
+// —— 卡片和累了也能干（第 7 条）：你挑，她不派活；做了这些，传记里那天不是空白 ——
+const cardsOf = ref<string | null>(null);
+const cardsCourse = computed(() => data.value?.courses.find((c) => c.id === cardsOf.value) ?? null);
+const cardForm = ref<{ id: string | null; kind: CardKind; title: string; body: string; source: string }>({ id: null, kind: 'def', title: '', body: '', source: '' });
+const cardKindOptions = (Object.keys(CARD_KINDS) as CardKind[]).map((k) => ({ value: k, label: CARD_KINDS[k] }));
+function openCards(c: Course) {
+  cardsOf.value = c.id;
+  const last = [...(c.cards ?? [])].sort((a, b) => b.at - a.at)[0];
+  cardForm.value = { id: null, kind: 'def', title: '', body: '', source: last?.source ?? '' };
+}
+function editCard(id: string) {
+  const k = cardsCourse.value?.cards?.find((x) => x.id === id);
+  if (k) cardForm.value = { id: k.id, kind: k.kind, title: k.title, body: k.body, source: k.source ?? '' };
+}
+function saveCard() {
+  const c = cardsCourse.value;
+  const f = cardForm.value;
+  if (!c) return;
+  if (f.id) store.updateCard(c.id, f.id, f);
+  else if (!store.addCard(c.id, f)) return showToast('名字或内容写一样');
+  cardForm.value = { id: null, kind: f.kind, title: '', body: '', source: f.source };
+}
+/** 累了也能干那一栏：今天书桌上那门课（没有就第一门）的 */
+const shelfCourse = computed(() => pick.value?.course ?? data.value?.courses[0] ?? null);
+const shelfNext = computed(() => (shelfCourse.value ? nextItem(shelfCourse.value) : null));
+const pickForm = ref<{ courseId: string; itemId: string; title: string; scope: string; ref: string; text: string } | null>(null);
+function openPick() {
+  const c = shelfCourse.value;
+  const it = shelfNext.value;
+  if (!c || !it) return;
+  pickForm.value = { courseId: c.id, itemId: it.id, title: `${c.name} · ${it.title}`, scope: it.scope ?? '', ref: it.ref ?? '', text: it.first ?? '' };
+}
+function savePick() {
+  const f = pickForm.value;
+  if (!f || !store.pickProblem(f.courseId, f.itemId, f.text)) return;
+  pickForm.value = null;
+  showToast('摆上书桌了');
+}
+const proofForm = ref<{ title: string; from: string; body: string } | null>(null);
+function saveProof() {
+  const f = proofForm.value;
+  if (!f?.title.trim()) return;
+  if (!store.addProof(f.title, { from: f.from, body: f.body })) return showToast('作品集里已经有这个题目了');
+  proofForm.value = null;
 }
 
 function toDesk() {
@@ -663,6 +826,27 @@ function undoWrite() {
           </van-button>
         </section>
 
+        <!-- 累了也能干：你挑一样 -->
+        <section v-if="shelfCourse" class="mx-4 mt-3 card-box" data-testid="shelf">
+          <div class="text-[13.5px] font-600">累了也能干</div>
+          <button type="button" class="shelf-row" data-testid="shelf-cards" @click="openCards(shelfCourse)">
+            <span class="i-lucide-layers shrink-0" />
+            <span class="flex-1 min-w-0">抄卡片 · {{ shelfCourse.name }}<span class="block text-[12px] text-ink-3 truncate">下一张：{{ cardSuggestion(shelfCourse) }}</span></span>
+          </button>
+          <button type="button" class="shelf-row" data-testid="shelf-proof" @click="proofForm = { title: '', from: '', body: '' }">
+            <span class="i-lucide-scroll-text shrink-0" />
+            <span class="flex-1 min-w-0">把证出来的誊干净，收进作品集</span>
+          </button>
+          <button type="button" class="shelf-row" data-testid="shelf-item" @click="newItem(shelfCourse)">
+            <span class="i-lucide-list-plus shrink-0" />
+            <span class="flex-1 min-w-0">录新作业</span>
+          </button>
+          <button v-if="shelfNext" type="button" class="shelf-row" data-testid="shelf-pick" @click="openPick">
+            <span class="i-lucide-crosshair shrink-0" />
+            <span class="flex-1 min-w-0">读{{ shelfNext.title }}，挑最想啃的那题</span>
+          </button>
+        </section>
+
         <!-- 课程 -->
         <div class="group-title flex items-center">
           <span class="flex-1">课程</span>
@@ -692,9 +876,11 @@ function undoWrite() {
                     <span class="title text-[13.5px] flex-1 min-w-0 truncate">{{ it.title }}</span>
                     <span :class="['lead sm', itemState(it).tone]">{{ itemState(it).text }}</span>
                     <a v-if="it.url" :href="it.url" target="_blank" rel="noopener noreferrer" class="icon-btn" :aria-label="`在 Canvas 上打开${it.title}`"><span class="i-lucide-external-link" /></a>
+                    <button type="button" class="icon-btn" :aria-label="`给${it.title}记一笔`" data-testid="note-item" @click="openNote(c, it)"><span class="i-lucide-notebook-pen" /></button>
                     <button type="button" class="icon-btn" :aria-label="`改${it.title}`" @click="editItem(c, it)"><span class="i-lucide-pencil" /></button>
                   </div>
                   <div v-if="it.scope" class="text-[12px] text-ink-2 mt-0.5">{{ it.scope }}</div>
+                  <div v-if="it.notes?.length" class="text-[12px] text-ink-3 mt-0.5 truncate">记过 {{ it.notes.length }} 笔 · {{ it.notes.at(-1)!.text }}</div>
                   <div class="bar"><span :style="{ width: `${Math.round(it.progress * 100)}%` }" /></div>
                   <div class="dates">
                     <span>App 的目标 {{ md(targetDate(it)) }}</span>
@@ -705,10 +891,46 @@ function undoWrite() {
               <div v-if="!c.items.length" class="text-[12.5px] text-ink-3 px-1 py-2">还没加作业或考试。</div>
               <div class="flex gap-2 mt-2">
                 <button type="button" class="add-btn" data-testid="add-item" @click="newItem(c)"><span class="i-lucide-plus" />加一项作业 / 考试</button>
+                <button type="button" class="add-btn" data-testid="course-cards" @click="openCards(c)"><span class="i-lucide-layers" />卡片 {{ c.cards?.length ?? 0 }}</button>
                 <span class="flex-1" />
                 <button type="button" class="add-btn muted" @click="editCourse(c)"><span class="i-lucide-pencil" />改这门课</button>
               </div>
             </div>
+          </div>
+        </section>
+
+        <!-- 晚上锁手机 -->
+        <section class="mx-4 mt-3 card-box" data-testid="lock">
+          <div class="flex items-center gap-2">
+            <span class="i-lucide-lock text-[15px]" />
+            <span class="text-[13.5px] font-600 flex-1">晚上锁手机</span>
+            <button type="button" class="text-accent-ink text-[12.5px]" data-testid="lock-edit" @click="openLock">{{ lock ? '改' : '设一下' }}</button>
+          </div>
+          <div v-if="!lock || !lockNow" class="text-[12px] text-ink-3 mt-1 leading-relaxed">
+            每晚到你定的点锁手机，只留这个 App。密码 App 出，你设上就藏起来：有课在追时，锁着看不到，早上{{ her ? her.name : 'Ta' }}带给你；课都领先时想看随时看。
+          </div>
+          <template v-else>
+            <div class="text-[12px] text-ink-3 mt-1">每晚 {{ lock.at }} 锁，{{ wakeTime }} 解开</div>
+            <div v-if="lockNow.kind === 'set'" class="mt-2 text-[13px] leading-relaxed" data-testid="lock-rotate">
+              今天换个新密码：设置 → 屏幕使用时间 → 更改屏幕使用时间密码。旧的 <b class="num">{{ lockNow.old }}</b>，新的 <b class="num">{{ lockNow.code }}</b>
+              <div class="mt-1.5"><van-button size="small" round type="primary" @click="store.lockApplied()">换好了</van-button></div>
+            </div>
+            <div v-else-if="lockNow.kind === 'hidden'" class="mt-2 text-[13px]" data-testid="lock-hidden">有课在追，密码早上 {{ lockNow.until }} {{ her ? her.name : 'Ta' }}带给你</div>
+            <div v-else class="mt-2 text-[13px] flex items-center gap-2">
+              <span>{{ lockNow.night ? '课都领先，想看就看' : '密码' }}</span>
+              <b v-if="lockShown" class="num" data-testid="lock-code">{{ lockNow.code }}</b>
+              <button v-else type="button" class="text-accent-ink" @click="lockShown = true">看密码</button>
+            </div>
+          </template>
+        </section>
+
+        <!-- 你说过要做的事 -->
+        <section v-if="promised.length" class="mx-4 mt-3 card-box" data-testid="promised">
+          <div class="text-[13.5px] font-600">你说过要做的事</div>
+          <div class="text-[11.5px] text-ink-3 mt-0.5">聊天里说过、带日子的；到日子{{ promisedWho.length === 1 ? promisedWho[0] : 'Ta' }}会来等着看结果</div>
+          <div v-for="p in promised" :key="p.id" class="promise-row">
+            <span class="flex-1 min-w-0">{{ p.text }}<span v-if="promisedWho.length > 1" class="text-ink-3"> · 跟{{ p.who }}说的</span></span>
+            <span :class="['shrink-0 text-[12px]', promiseDay(p.due).due ? 'text-warn' : 'text-ink-3']">{{ promiseDay(p.due).text }}</span>
           </div>
         </section>
       </template>
@@ -782,6 +1004,10 @@ function undoWrite() {
           </div>
           <div v-else-if="r.kind === 'unwritten'" class="bio-wait">这一节等 AI 来写</div>
           <div v-else-if="r.kind === 'blank'" class="bio-blank">空白 · {{ r.days }} 天</div>
+          <div v-else-if="r.kind === 'day'" class="bio-day" data-testid="bio-day">
+            <span class="bio-date">{{ md(r.date) }}</span>
+            <span class="flex-1 min-w-0">{{ r.did.join('，') }}</span>
+          </div>
           <button v-else type="button" class="bio-entry" @click="openWork(r.entry.id)">
             <span class="bio-date">{{ md(r.entry.date) }}</span>
             <span class="flex-1 min-w-0">
@@ -864,6 +1090,92 @@ function undoWrite() {
     </van-popup>
 
     <!-- AI 设置 -->
+    <!-- 一门课的卡片 -->
+    <van-popup :show="!!cardsCourse" position="bottom" round :style="{ height: '86%' }" @update:show="(v: boolean) => !v && (cardsOf = null)">
+      <div v-if="cardsCourse" class="sheet" data-testid="cards-sheet">
+        <div class="sheet-title">{{ cardsCourse.name }}的卡片 · {{ cardsCourse.cards?.length ?? 0 }} 张</div>
+        <div class="text-[12px] text-ink-3">下一张抄：{{ cardSuggestion(cardsCourse) }}</div>
+        <form class="mt-2" @submit.prevent="saveCard">
+          <Segmented v-model="cardForm.kind" :options="cardKindOptions" />
+          <input v-model="cardForm.title" class="box mt-2" placeholder="名字：紧集、Heine–Borel 定理" aria-label="卡片名字" />
+          <textarea v-model="cardForm.body" class="box mt-2" rows="4" placeholder="内容，公式用 $…$" aria-label="卡片内容" />
+          <input v-model="cardForm.source" class="box mt-2" placeholder="出处：讲义 §3.2、Rudin Thm 2.41" aria-label="出处" />
+          <van-button type="primary" round block native-type="submit" class="!mt-2">{{ cardForm.id ? '存好' : '抄下这一张' }}</van-button>
+        </form>
+        <div v-for="k in [...(cardsCourse.cards ?? [])].reverse()" :key="k.id" class="study-card">
+          <div class="flex items-center gap-2">
+            <span class="text-[11.5px] text-accent-ink">{{ CARD_KINDS[k.kind] }}</span>
+            <RichText class="flex-1 min-w-0 font-600 text-[13.5px]" :text="k.title" />
+            <button type="button" class="icon-btn" :aria-label="`改${k.title}`" @click="editCard(k.id)"><span class="i-lucide-pencil" /></button>
+            <button type="button" class="icon-btn" :aria-label="`删掉${k.title}`" @click="store.removeCard(cardsCourse.id, k.id)"><span class="i-lucide-x" /></button>
+          </div>
+          <RichText v-if="k.body" class="text-[13px] mt-1" :text="k.body" block />
+          <div class="text-[11.5px] text-ink-3 mt-1">{{ k.source ? `${k.source} · ` : '' }}{{ md(k.date) }}</div>
+        </div>
+      </div>
+    </van-popup>
+
+    <!-- 读下一份作业，挑最想啃的那题 -->
+    <van-popup :show="!!pickForm" position="bottom" round :style="{ maxHeight: '80%' }" @update:show="(v: boolean) => !v && (pickForm = null)">
+      <form v-if="pickForm" class="sheet" data-testid="pick-sheet" @submit.prevent="savePick">
+        <div class="sheet-title">{{ pickForm.title }}</div>
+        <div v-if="pickForm.scope" class="text-[13px]">{{ pickForm.scope }}</div>
+        <div v-if="pickForm.ref" class="text-[12px] text-ink-3 mt-1">{{ pickForm.ref }}</div>
+        <label class="lbl mt-2">
+          最想啃的那题（摆成书桌上开头那一题）
+          <textarea v-model="pickForm.text" class="box" rows="3" aria-label="最想啃的那题" />
+        </label>
+        <van-button type="primary" round block native-type="submit" class="!mt-2" :disabled="!pickForm.text.trim()">就它了</van-button>
+      </form>
+    </van-popup>
+
+    <!-- 誊一篇证明，收进作品集 -->
+    <van-popup :show="!!proofForm" position="bottom" round :style="{ maxHeight: '90%' }" @update:show="(v: boolean) => !v && (proofForm = null)">
+      <form v-if="proofForm" class="sheet" data-testid="proof-sheet" @submit.prevent="saveProof">
+        <div class="sheet-title">誊一篇，收进作品集</div>
+        <input v-model="proofForm.title" class="box" placeholder="题目：证明紧集上的连续函数一致连续" aria-label="题目" />
+        <input v-model="proofForm.from" class="box mt-2" placeholder="出处：实分析 HW5 第 3 题" aria-label="出处" />
+        <textarea v-model="proofForm.body" class="box mt-2" rows="8" placeholder="证明，公式用 $…$" aria-label="证明" />
+        <van-button type="primary" round block native-type="submit" class="!mt-2" :disabled="!proofForm.title.trim()">收进作品集</van-button>
+      </form>
+    </van-popup>
+
+    <!-- 记一笔 -->
+    <van-popup :show="!!noteForm" position="bottom" round :style="{ maxHeight: '80%' }" @update:show="(v: boolean) => !v && (noteForm = null)">
+      <form v-if="noteForm" class="sheet" data-testid="note-sheet" @submit.prevent="saveNote">
+        <div class="sheet-title">记一笔 · {{ noteForm.title }}</div>
+        <div v-for="n in noteItem?.notes ?? []" :key="n.id" class="promise-row">
+          <span class="flex-1 min-w-0">{{ n.text }}</span>
+          <span class="shrink-0 text-[12px] text-ink-3">{{ md(n.date) }}</span>
+          <button type="button" class="icon-btn shrink-0" aria-label="删掉这一笔" @click="store.removeNote(noteForm.courseId, noteForm.itemId, n.id)"><span class="i-lucide-x" /></button>
+        </div>
+        <textarea v-model="noteForm.text" class="box mt-2" rows="3" placeholder="想到的思路、要查的东西" aria-label="记一笔" />
+        <van-button type="primary" round block native-type="submit" class="!mt-3" :disabled="!noteForm.text.trim()">记下</van-button>
+      </form>
+    </van-popup>
+
+    <!-- 晚上锁手机：几点锁、在 iPhone 上怎么设 -->
+    <van-popup :show="!!lockForm" position="bottom" round :style="{ maxHeight: '92%' }" @update:show="(v: boolean) => !v && (lockForm = null)">
+      <form v-if="lockForm" class="sheet" data-testid="lock-sheet" @submit.prevent="saveLock">
+        <div class="sheet-title">晚上锁手机</div>
+        <label class="lbl">
+          几点锁
+          <input v-model="lockForm.at" class="box" type="time" required />
+        </label>
+        <div class="text-[11.5px] text-ink-3">到起床时间（{{ wakeTime }}，环境设置里改）解开。早上那条主动消息后面附着密码。</div>
+        <div class="sheet-title mt-4">在 iPhone 上设</div>
+        <ol class="text-[12.5px] leading-relaxed pl-4 list-decimal">
+          <li>设置 → 屏幕使用时间 → 停用时间：按计划，从 {{ lockForm.at }} 到 {{ wakeTime }}，打开"停用期间阻止"。</li>
+          <li>始终允许：只留这个 App。加到主屏的网页 App 能不能出现在这个列表里说不准，找不到就只留"电话"。</li>
+          <li v-if="lockFirst">"使用屏幕使用时间密码"，输入 <b class="num">{{ lockForm.code }}</b>，设好后点下面的"设好了"，密码就藏起来。</li>
+          <li v-else>改了几点锁，设置里的停用时间也要跟着改（要输密码）。</li>
+        </ol>
+        <div class="text-[11.5px] text-ink-3 mt-1">设密码时它会问 Apple ID：知道 Apple ID 密码就能重设这个密码。</div>
+        <van-button type="primary" round block native-type="submit" class="!mt-3">{{ lockFirst ? '设好了' : '保存' }}</van-button>
+        <van-button v-if="lock && lockNow?.kind !== 'hidden'" round block class="!mt-2" @click="stopLock">不锁了</van-button>
+      </form>
+    </van-popup>
+
     <van-popup :show="!!aiForm" position="bottom" round :style="{ maxHeight: '92%' }" @update:show="(v: boolean) => !v && (aiForm = null)">
       <form v-if="aiForm" class="sheet" data-testid="ai-settings-sheet" @submit.prevent="saveAiSettings">
         <div class="sheet-title">AI 帮你填</div>
@@ -889,6 +1201,52 @@ function undoWrite() {
         <button type="button" class="link-row" @click="goFix('/me/presets?cat=academics')">
           <span class="i-lucide-scroll-text" /><span class="flex-1">学业预设</span><span class="text-ink-3 truncate max-w-[50%]">{{ aiPresetName || '没有' }}</span><span class="i-lucide-chevron-right text-ink-3" />
         </button>
+        <div class="sheet-title mt-5">看出你开始摆烂</div>
+        <div class="text-[11.5px] text-ink-3 leading-relaxed">
+          每天看这几样：哪门课在追、哪一项到了该动手的时候还一点没动、欠着这些还打开了 B 站游戏（下面接了快捷指令的话）、你说了下面这些词、今天回话比平时短、好久没来、昨晚过了睡觉时间一个钟头还没睡。看出来当天就来找你（主动消息"看出你开始摆烂了"）；她怎么说写在对话、通话、主动消息预设的"学业"那几块里。
+        </div>
+        <label class="lbl">
+          你说了这些词就当回事（空格或逗号隔开）
+          <input v-model="watchForm.words" class="box" autocomplete="off" data-testid="watch-words" />
+        </label>
+        <div class="flex gap-3">
+          <label class="lbl flex-1">
+            今天回话平均只有平时的百分之几算变短
+            <input v-model.number="watchForm.shortPct" class="box" type="number" :min="STUDY_WATCH_LIMITS.shortRatio.min * 100" :max="STUDY_WATCH_LIMITS.shortRatio.max * 100" step="5" />
+          </label>
+          <label class="lbl flex-1">
+            多少小时没来算好久没来
+            <input v-model.number="watchForm.awayHours" class="box" type="number" :min="STUDY_WATCH_LIMITS.awayHours.min" :max="STUDY_WATCH_LIMITS.awayHours.max" step="1" />
+          </label>
+        </div>
+        <div class="sheet-title mt-5">打开 B 站、游戏时告诉她</div>
+        <div class="text-[11.5px] text-ink-3 leading-relaxed" data-testid="app-use-help">
+          欠着作业时，你第一次打开 B 站、游戏、小说这类 App，她马上来（"在看什么？带上我"）；关掉时拉你去书桌。什么都不欠时随便玩，她不提学习。iPhone 的快捷指令告诉云端你打开、关掉了哪个：
+          <ol class="pl-4 mt-1 list-decimal">
+            <li>快捷指令 → 自动化 → 新建 → App，选 B 站这些，勾"已打开"，选"立即运行"。</li>
+            <li>动作加"获取 URL 内容"：网址填下面的，方法 POST；头部加 Authorization，值是 Bearer、一个空格、上报令牌；请求体 JSON，加两项文本：app 填 App 的名字（例如 哔哩哔哩），event 填 open。</li>
+            <li>再建一个一样的，勾"已关闭"，event 填 close。几个 App 放在一个自动化里也行，app 那一项就写个总称。</li>
+          </ol>
+        </div>
+        <template v-if="appUseReady">
+          <div class="flex items-center gap-2 mt-1.5 text-[12px]">
+            <span class="flex-1 min-w-0 truncate num">{{ appUseUrl }}</span>
+            <button type="button" class="text-accent-ink shrink-0" @click="copyOut(appUseUrl, '网址')">复制网址</button>
+            <button v-if="hub.config.ingestToken" type="button" class="text-accent-ink shrink-0" @click="copyOut(hub.config.ingestToken, '上报令牌')">复制令牌</button>
+          </div>
+          <div class="text-[11.5px] text-ink-3 mt-1">
+            <template v-if="!hub.status?.ingestConfigured">还没有上报令牌：在 <RouterLink to="/me/workout-data" class="text-accent-ink">我的 → 手表数据</RouterLink> 建一个（和手表数据共用）。</template>
+            <template v-else-if="!hub.config.ingestToken">令牌建在别的设备上：去那台复制，或者在 <RouterLink to="/me/workout-data" class="text-accent-ink">手表数据</RouterLink> 换一个（旧的马上失效）。</template>
+            <template v-if="lastApp">上次收到：{{ lastApp }}</template>
+          </div>
+        </template>
+        <div v-else class="text-[11.5px] text-warn mt-1">要先连上云端（我的 → 云端），并部署最新的 Worker。</div>
+        <div class="sheet-title mt-5">说一句记一笔</div>
+        <div class="text-[11.5px] text-ink-3 leading-relaxed" data-testid="voice-note-help">
+          走在路上想到个思路，说一句就记下，她马上回你。聊天里打"记一笔：…"、课下面每一项的笔记图标也能记。记在说到的那一项上，没说到就记在今天的书桌上那一项。
+          快捷指令新建一个：动作"听写文本"，再加"获取 URL 内容"：网址 <span class="num">{{ hub.config.url }}/v1/ingest/note</span>，方法 POST，头部和上面一样，请求体 JSON 加一项文本 text，值选"听写的文本"。放到主屏或者叫 Siri 运行。
+        </div>
+        <button v-if="appUseReady && hub.supportsVoiceNotes" type="button" class="text-accent-ink text-[12px] mt-1" @click="copyOut(`${hub.config.url}/v1/ingest/note`, '网址')">复制记一笔的网址</button>
         <div class="sheet-title mt-5">接 Canvas</div>
         <label class="lbl">
           学校 Canvas 的地址
@@ -965,7 +1323,7 @@ function undoWrite() {
         <label class="lbl">讲义 / 教材位置<input v-model="itemForm.ref" class="box" maxlength="400" placeholder="可以不填" /></label>
         <div class="flex gap-3">
           <label class="lbl flex-1">大概要几天<input v-model.number="itemForm.days" class="box" type="number" min="0" max="60" step="1" /></label>
-          <label class="lbl flex-1">做了 {{ itemForm.pct }}%<input v-model.number="itemForm.pct" class="range" type="range" min="0" max="100" step="5" /></label>
+          <label class="lbl flex-1">做了 {{ itemForm.pct }}%<input v-model.number="itemForm.pct" class="range" type="range" min="0" max="100" step="5" @input="itemForm.pctMoved = true" /></label>
         </div>
         <div class="text-[11.5px] text-ink-3 mt-2">「领先 / 正在追几天」按截止日期往前 {{ TARGET_LEAD_DAYS }} 天、减去还要的功夫算。</div>
         <div class="flex gap-2 mt-4">
@@ -1065,6 +1423,37 @@ function undoWrite() {
   margin: 18px auto 0;
   font-size: 12.5px;
   color: var(--ink-3);
+}
+.shelf-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 9px 0 0;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.study-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-2);
+}
+.bio-day {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.promise-row {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
 }
 .card-box {
   padding: 14px;

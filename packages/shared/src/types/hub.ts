@@ -8,6 +8,8 @@ import type { EnvironmentSettings } from './settings.ts';
 import type { TextObfuscationSettings } from './obfuscation.ts';
 import type { World } from '../locations.ts';
 import type { RhythmDay, RhythmPerson, RhythmSettings, RhythmTemplate } from './rhythm.ts';
+import type { StudySnapshot } from '../studyWatch.ts';
+import type { AppEvent } from '../appUse.ts';
 
 /** Saved independently of proactive messaging, including characters without a chat. */
 export interface RhythmContext {
@@ -56,6 +58,10 @@ export interface ProactiveContext {
   busyUntil: number;
   /** 今天的安排（你那边没做完的、她的节律）：排"你的事快开始了""Ta要去做事了"；旧版 App 没有 */
   agenda?: ProactiveAgenda | null;
+  /** 学业（手机上传那一刻的）：云端按它和聊天记录算她今天留意到的，拼"学业"那一块、排"看出你开始摆烂了"；没填学业、旧版 App 没有 */
+  study?: StudySnapshot | null;
+  /** 云端自己填的（手机不传）：快捷指令报上来的打开 / 关掉 App（appUse.ts），看"欠着作业还在刷 B 站""昨晚熬夜" */
+  apps?: AppEvent[];
   preview: NotificationPreview;
 }
 
@@ -135,6 +141,10 @@ export interface HubStatus {
   sync?: boolean;
   /** 能收手表的运动数据（快捷指令、Health Auto Export 推到 /v1/ingest/*）；旧版 Worker 没有这个字段 */
   ingest?: boolean;
+  /** 能收快捷指令报上来的打开 / 关掉 App（/v1/ingest/app，学业第 1 条）；旧版 Worker 没有这个字段 */
+  appUse?: boolean;
+  /** 能收快捷指令说的记一笔（/v1/ingest/note，学业第 6 条）；旧版 Worker 没有这个字段 */
+  voiceNotes?: boolean;
   /** 建了上报令牌 */
   ingestConfigured?: boolean;
   /** 上一次收到手表的运动数据的时刻 */

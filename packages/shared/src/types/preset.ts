@@ -246,13 +246,14 @@ export const PROMPT_MARKERS = {
   proactive: '主动消息：这一次要Ta做的事',
   sceneTask: '场景任务：这一次的输入',
   home: '家务和健康：你今天的情况',
+  study: '学业：你的课和她今天留意到的',
   userEconomy: '用户的经济',
   charEconomy: '角色的经济',
   piggyBank: '共同存钱罐',
 } as const;
 
 /** App 自己的程序填充块：ST 预设里没有，导入时补进去 */
-export const APP_MARKERS = ['summary', 'memory', 'environment', 'home', 'userEconomy', 'charEconomy', 'piggyBank', 'sceneRules'] as const;
+export const APP_MARKERS = ['summary', 'memory', 'environment', 'home', 'study', 'userEconomy', 'charEconomy', 'piggyBank', 'sceneRules'] as const;
 
 /**
  * 你人设里开着的系统（家务 housework、健康 health、日程 planner、经济 economy）：角色扮演预设里触发条件写了它们的块，只在开着时发送

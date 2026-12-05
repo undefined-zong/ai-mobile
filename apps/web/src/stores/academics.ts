@@ -1,5 +1,11 @@
 import {
   academicsAiSettings,
+  studyWatchSettings,
+  newLockCode,
+  lockNextFor,
+  type StudyWatchSettings,
+  type StudyNote,
+  type StudyCard,
   academicsCanvasSettings,
   currentChapter,
   rhythmDate,
@@ -66,6 +72,8 @@ export const useAcademicsStore = defineStore('academics', () => {
   const today = computed(() => rhythmDate(new Date(), useEnvironmentStore().settings.timezone));
   /** AI 帮你填的设置（没设过的按默认） */
   const aiSettings = computed(() => academicsAiSettings(state.data?.ai));
+  /** 她怎么看出你开始摆烂 */
+  const watchSettings = computed(() => studyWatchSettings(state.data?.watch));
   /** 接 Canvas 的设置 */
   const canvasSettings = computed(() => academicsCanvasSettings(state.data?.canvas));
   /** 正在让 AI 看（只在内存里）：哪件事、到哪一步 */
@@ -171,17 +179,21 @@ export const useAcademicsStore = defineStore('academics', () => {
     return true;
   }
 
-  function updateItem(courseId: string, itemId: string, fields: ItemFields): boolean {
+  /** moved：进度条被拉过没有（拉回原处也算）；不给时按进度变没变来判断 */
+  function updateItem(courseId: string, itemId: string, fields: ItemFields, moved?: boolean): boolean {
     const c = course(courseId);
     const f = clean(fields);
     const i = c?.items.findIndex((x) => x.id === itemId) ?? -1;
     if (!c || !f || i < 0) return false;
     const old = c.items[i] as AcademicItem;
     // 进度动了：到 100% 算做完；没动：照旧（勾掉又取消的那项，改个名字不会自己变回做完）
-    const done = f.progress !== old.progress ? f.progress >= 1 : !!old.done;
+    // 进度条拉过也算动了：取消勾掉后进度还停在 100%，再拉到 100% 存下就算做完
+    const done = (moved ?? f.progress !== old.progress) ? f.progress >= 1 : !!old.done;
     // 表单里不改 Canvas 的连接：没给的照旧连着
     const link = { ...(old.canvas ? { canvas: old.canvas } : {}), ...(old.url ? { url: old.url } : {}) };
-    c.items[i] = { id: old.id, ...link, ...f, ...(done ? { done } : {}) };
+    // 记过的一笔一笔不在表单里，照旧留着
+    c.items[i] = { id: old.id, ...link, ...f, ...(done ? { done } : {}), ...(old.notes?.length ? { notes: old.notes } : {}) };
+    if (done && !old.done) madeIt(`做完了 ${c.name} · ${f.title}`);
     return true;
   }
 
@@ -198,6 +210,12 @@ export const useAcademicsStore = defineStore('academics', () => {
     if (!it) return;
     it.done = !it.done;
     if (it.done) it.progress = 1;
+    if (it.done) madeIt(`做完了 ${course(courseId)?.name ?? ''} · ${it.title}`);
+  }
+
+  /** 你做出来了：她马上来看（第 4 条，services/studyProof.ts）；用到时才载入，免得和主动消息的 store 互相引用 */
+  function madeIt(text: string) {
+    void import('@/services/studyProof').then((m) => m.proofEvent(text));
   }
 
   // —— 作品集 ——
@@ -209,6 +227,7 @@ export const useAcademicsStore = defineStore('academics', () => {
     const from = extra.from?.trim().slice(0, 120);
     const body = extra.body?.trim().slice(0, 20000);
     state.data.proofs.unshift({ id: uid('p'), date: extra.date && DATE_RE.test(extra.date) ? extra.date : today.value, title: t, ...(from ? { from } : {}), ...(body ? { body } : {}) });
+    madeIt(`把一篇收进了作品集：${t}${from ? `（${from}）` : ''}${body ? `\n${[...body].slice(0, 600).join('')}` : ''}`);
     return true;
   }
 
@@ -251,6 +270,86 @@ export const useAcademicsStore = defineStore('academics', () => {
   }
 
   // —— AI 帮你填 ——
+
+  function setWatchSettings(patch: Partial<StudyWatchSettings>) {
+    if (state.data) state.data.watch = studyWatchSettings({ ...watchSettings.value, ...patch });
+  }
+
+  // —— 记一笔（第 6 条，studyNotes.ts）——
+  /** id：快捷指令说的那一笔用云端给的（几台设备各拉一次也只记一次） */
+  function addNote(courseId: string, itemId: string, text: string, from: StudyNote['from'], at = Date.now(), id?: string): StudyNote | null {
+    const it = item(courseId, itemId);
+    const t = text.trim().slice(0, 500);
+    if (!it || !t) return null;
+    if (id && state.data?.courses.some((c) => c.items.some((i) => i.notes?.some((n) => n.id === id)))) return null;
+    const note: StudyNote = { id: id ?? uid('n'), date: today.value, at, text: t, from };
+    it.notes = [...(it.notes ?? []), note];
+    return note;
+  }
+  function removeNote(courseId: string, itemId: string, noteId: string) {
+    const it = item(courseId, itemId);
+    if (it?.notes) it.notes = it.notes.filter((n) => n.id !== noteId);
+  }
+
+  // —— 卡片和累了也能干（第 7 条，studyCards.ts）——
+  function addCard(courseId: string, f: Pick<StudyCard, 'kind' | 'title' | 'body' | 'source'>): boolean {
+    const c = course(courseId);
+    const title = f.title.trim().slice(0, 120);
+    const body = f.body.trim().slice(0, 8000);
+    if (!c || (!title && !body)) return false;
+    const source = f.source?.trim().slice(0, 120);
+    c.cards = [...(c.cards ?? []), { id: uid('k'), kind: f.kind, title, body, ...(source ? { source } : {}), date: today.value, at: Date.now() }];
+    return true;
+  }
+  function updateCard(courseId: string, cardId: string, f: Pick<StudyCard, 'kind' | 'title' | 'body' | 'source'>) {
+    const k = course(courseId)?.cards?.find((x) => x.id === cardId);
+    if (!k) return;
+    const source = f.source?.trim().slice(0, 120);
+    Object.assign(k, { kind: f.kind, title: f.title.trim().slice(0, 120), body: f.body.trim().slice(0, 8000) });
+    if (source) k.source = source;
+    else delete k.source;
+  }
+  function removeCard(courseId: string, cardId: string) {
+    const c = course(courseId);
+    if (c?.cards) c.cards = c.cards.filter((x) => x.id !== cardId);
+  }
+  /** 那天做过的一件（录了新作业、挑了最想啃的题）：传记里那天不是空白 */
+  function logDay(did: string) {
+    if (!state.data) return;
+    state.data.days = [...(state.data.days ?? []), { date: today.value, did: did.slice(0, 120) }].slice(-500);
+  }
+  /** 读了下一份作业，挑了最想啃的那题：摆成书桌上开头那一题 */
+  function pickProblem(courseId: string, itemId: string, problem: string): boolean {
+    const c = course(courseId);
+    const it = item(courseId, itemId);
+    const p = problem.trim().slice(0, 300);
+    if (!c || !it || !p) return false;
+    it.first = p;
+    logDay(`读了${c.name} · ${it.title}，挑了最想啃的：${p}`);
+    return true;
+  }
+
+  // —— 晚上锁手机（第 2 条，screenLock.ts）——
+  /** 设几点锁：第一次设时出一个密码，你在设置里设上后点"设好了" */
+  function setLockTime(at: string, code?: string) {
+    if (!state.data || !/^\d{1,2}:\d{2}$/.test(at)) return;
+    state.data.lock = state.data.lock ? { ...state.data.lock, at } : { at, code: code ?? newLockCode() };
+  }
+  /** 设好了 / 换好了：今天出的新密码成了手机上设着的 */
+  function lockApplied() {
+    const l = state.data?.lock;
+    if (!l) return;
+    state.data!.lock = { at: l.at, code: l.next?.code ?? l.code, setOn: today.value };
+  }
+  /** 白天该换新密码了就出一个（打开学业页时） */
+  function lockRotate(nowMin: number, wakeTime: string) {
+    const l = state.data?.lock;
+    const n = l ? lockNextFor(l, { today: today.value, nowMin, wakeTime }) : null;
+    if (n) state.data!.lock = n;
+  }
+  function clearLock() {
+    if (state.data) delete state.data.lock;
+  }
 
   function setAiSettings(patch: Partial<AcademicsAiSettings>) {
     if (state.data) state.data.ai = academicsAiSettings({ ...aiSettings.value, ...patch });
@@ -401,6 +500,7 @@ export const useAcademicsStore = defineStore('academics', () => {
     state,
     today,
     aiSettings,
+    watchSettings,
     canvasSettings,
     run,
     lastApplied,
@@ -419,6 +519,18 @@ export const useAcademicsStore = defineStore('academics', () => {
     updateProof,
     removeProof,
     setAiSettings,
+    setWatchSettings,
+    setLockTime,
+    addNote,
+    removeNote,
+    addCard,
+    updateCard,
+    removeCard,
+    logDay,
+    pickProblem,
+    lockApplied,
+    lockRotate,
+    clearLock,
     setCanvasSettings,
     clearCanvasSkip,
     startRun,

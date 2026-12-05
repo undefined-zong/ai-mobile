@@ -46,6 +46,7 @@ import { useRealWorldStore } from '@/stores/realworld';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useWeatherStore } from '@/stores/weather';
 import { economyFills, homeBlock, lifeFlags } from './homeBlock';
+import { studyFill, studyWatchOf } from './studyBlock';
 import { memoryBlocks } from './memoryBlocks';
 import { recallForTurn, type RecallForTurn } from './recall';
 
@@ -446,6 +447,11 @@ export function assembleForChat(chat: Chat, character: Character, history: Messa
   const flags: string[] = [...lifeFlags(persona, character), ...(opts.flags ?? [])];
   const home = homeBlock(persona, { character });
   if (home) app.home = home;
+  // 学业：你的课和她今天留意到的（填了学业才有）；今天看出你开始摆烂时打开 study-slacking
+  const study = studyWatchOf(history, now.getTime());
+  const studyBlockFill = studyFill(persona.name, study, now.getTime());
+  if (studyBlockFill) app.study = studyBlockFill;
+  flags.push(...study.flags);
   // 经济：用户的经济、角色的经济、共同存钱罐各一个程序填充块，预设里有才发
   Object.assign(app, economyFills(persona, character));
   if (opts.quiet) app.proactive = { content: opts.quiet, source: `主动消息：这一次要${characterPronoun(character)}做的事` };

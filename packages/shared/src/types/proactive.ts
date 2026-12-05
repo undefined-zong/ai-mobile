@@ -15,7 +15,13 @@ export type ProactiveTriggerId =
   | 'study-checkin'
   | 'anniversary'
   | 'plan-start'
-  | 'her-start';
+  | 'her-start'
+  | 'study-slack'
+  | 'app-open'
+  | 'app-close'
+  | 'lock-soon'
+  | 'study-note'
+  | 'study-proof';
 
 export interface ProactiveRule {
   id: ProactiveTriggerId;
@@ -52,10 +58,16 @@ export const DEFAULT_PROACTIVE_RULES: ProactiveRule[] = [
   { id: 'anniversary', label: '纪念日', desc: '回忆里记下的纪念日当天来找你', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
   { id: 'plan-start', label: '你的事快开始了', desc: '跟着你今天的安排：一件事开始前几分钟提一句', enabled: true, cooldownMin: 50, probability: 1, canCall: false, lead: [5, 15], lateMin: 20 },
   { id: 'her-start', label: '{{char}}要去做事了', desc: '跟着{{char}}今天的节律：换去做下一件事之前跟你说一声', enabled: true, cooldownMin: 100, probability: 0.85, canCall: false, lead: [2, 10], lateMin: 20 },
+  { id: 'study-slack', label: '看出你开始摆烂了', desc: '学业上看出你开始摆烂（该动手的没动、有课在追、说了"无所谓"、回话变短、好久没来、熬夜），当天来找你', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
+  { id: 'app-open', label: '欠着作业去玩', desc: '欠着作业时第一次打开 B 站、游戏这类 App，马上来找你（快捷指令报上来的，见学业页）；什么都不欠时随便玩，不来', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
+  { id: 'app-close', label: '玩完了', desc: '欠着作业时关掉 B 站、游戏这类 App，拉你去书桌（那天"欠着作业去玩"来过才来）', enabled: true, cooldownMin: 1440, probability: 1, canCall: false },
+  { id: 'lock-soon', label: '快锁手机了', desc: '晚上锁手机前二三十分钟（学业页设了锁手机才有），她困了，想跟你打个电话再睡', enabled: true, cooldownMin: 1440, probability: 1, canCall: true },
+  { id: 'study-proof', label: '你做出来了', desc: '你在 App 里勾掉一项作业、作品集里多了一篇，她马上来看', enabled: true, cooldownMin: 0, probability: 1, canCall: false },
+  { id: 'study-note', label: '你记了一笔', desc: '你用快捷指令说了一句记一笔（学业页有怎么建），她马上回一句，拉你趁热去写', enabled: true, cooldownMin: 0, probability: 1, canCall: false },
 ];
 
 /** 后来加的触发器：已经有的角色第一次读到时打开一次（之后你关掉就一直关着） */
-export const ADDED_PROACTIVE_TRIGGERS: ProactiveTriggerId[] = ['plan-start', 'her-start'];
+export const ADDED_PROACTIVE_TRIGGERS: ProactiveTriggerId[] = ['plan-start', 'her-start', 'study-slack', 'app-open', 'app-close', 'lock-soon', 'study-note', 'study-proof'];
 
 /** 今天安排里的一项（排"你的事快开始了""Ta要去做事了"用）：开始时间是节律日的分钟（凌晨 4 点前的加 1440） */
 export interface ProactiveAgendaItem {

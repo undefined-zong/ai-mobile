@@ -4,6 +4,7 @@ import type { Character, ProactivePersonality, Relationship } from './types/char
 import type { HHMM, ISODate } from './types/common.ts';
 import type { ProactiveAgenda, ProactiveAgendaItem, ProactiveRule, ProactiveTriggerId, Touchpoint } from './types/proactive.ts';
 import type { EnvironmentSettings } from './types/settings.ts';
+import type { StudySignal } from './studyWatch.ts';
 
 /**
  * 每个角色一天的主动消息计划（"先排期、再触发"）。
@@ -29,10 +30,16 @@ export interface ProactivePlanInput {
   followups?: { id: string; content: string; dueAt: number }[];
   /** 今天的安排（节律日和 date 一样才用） */
   agenda?: ProactiveAgenda | null;
+  /** 她今天在学业上留意到的（studyWatch.ts 的 studySignals；只给今天）：有就排一条"看出你开始摆烂了" */
+  study?: StudySignal[];
+  /** 晚上几点锁手机（学业页设的，HH:MM）：锁之前排一条"快锁手机了" */
+  lockAt?: string;
 }
 
 /** 按时间排的触发器（其余由事件触发） */
-export const TIMED_TRIGGERS: ProactiveTriggerId[] = ['wake-call', 'morning', 'breakfast', 'lunch', 'dinner', 'sedentary', 'miss-you', 'bedtime', 'followup', 'anniversary', 'plan-start', 'her-start'];
+export const TIMED_TRIGGERS: ProactiveTriggerId[] = ['wake-call', 'morning', 'breakfast', 'lunch', 'dinner', 'sedentary', 'miss-you', 'bedtime', 'followup', 'anniversary', 'plan-start', 'her-start', 'study-slack', 'lock-soon'];
+/** 等事件来的、已经接上了的（快捷指令报上来你打开、关掉了哪个 App，云端马上排） */
+export const EVENT_TRIGGERS: ProactiveTriggerId[] = ['app-open', 'app-close', 'study-note', 'study-proof'];
 
 /** 性格决定频率：粘人的更常来，独立的只在重要时刻 */
 const PERSONALITY_FACTOR: Record<ProactivePersonality, number> = { clingy: 1.2, balanced: 1, independent: 0.7 };
@@ -157,6 +164,19 @@ export function planTouchpoints(input: ProactivePlanInput): Touchpoint[] {
       const minute = parts.hour * 60 + parts.minute;
       add('followup', minute, 'message', `{{user}}之前提过的事到时间了，问问结果：${f.content}`, `followup:${f.id}`);
     }
+  }
+  if (on('lock-soon') && input.lockAt && /^\d{1,2}:\d{2}$/.test(input.lockAt)) {
+    // 起床以前的点（例如 01:30）算这一天的夜里
+    const lock = minutesOf(input.lockAt);
+    const at = lock <= wake ? lock + 1440 : lock;
+    add('lock-soon', at - 20 - Math.round(15 * jitter('lock-soon')), p.allowCalls ? 'call' : 'message', `{{user}}的手机 ${input.lockAt} 锁`);
+  }
+  if (on('study-slack') && input.study?.length) {
+    // 当天看出来当天来：起床后一阵子；看出来得晚（下午才说"无所谓"、晚上才发现好久没来）就在那之后半小时到一个半小时
+    const dayStart = zonedInstant(date, 0, timeZone);
+    const since = Math.max(...input.study.map((s) => Math.round((s.at - dayStart) / 60_000)));
+    const minute = Math.max(wake + 90 + Math.round(150 * jitter('study-slack')), since + 30 + Math.round(60 * jitter('study-slack:late')));
+    if (minute < sleep) add('study-slack', minute, 'message', `你今天在{{user}}的学业上留意到：${input.study.map((s) => s.text).join('；')}`);
   }
   if (on('anniversary')) {
     // 纪念日当天起床后一阵子来一次；同一天有好几个时一起说（规则冷却一天）

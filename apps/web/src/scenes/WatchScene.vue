@@ -13,6 +13,7 @@ import { useFrameTap } from '@/composables/useFrameTap';
 import { isHandheld, useTheater } from '@/composables/useTheater';
 import { platform } from '@/pwa';
 import { personaOf } from '@/services/prompt';
+import { deskTask, studyOwed } from '@/services/studyBlock';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
@@ -780,8 +781,15 @@ async function backToBili() {
   const panel = panelOf();
   if (panel) panel.scrollTop = pickScroll;
 }
+/** 散场时还欠着作业（学业第 1 条）：她评完拉你去书桌，下面有去书桌的按钮；什么都不欠时随便看，不提学习 */
+const owing = ref(false);
+function toDesk() {
+  const task = deskTask();
+  void router.push({ path: '/scene/study', query: task ? { task } : {} });
+}
 async function leaveTheater() {
   if (!chatId.value || posted.value) return;
+  owing.value = studyOwed().length > 0;
   const minutes = Math.max(1, Math.round(watchedSec / 60));
   const several = watched.value.length > 1;
   const names = watched.value.map((w) => `《${w.title}》`).join('、');
@@ -790,6 +798,7 @@ async function leaveTheater() {
     input: [several ? `一起逛 B 站看了 ${watched.value.length} 个视频：${names}` : `片名：${sessionTitle.value}`, ...linkLines(), `前情提要：${summary || '（没有）'}`, `一起看了 ${minutes} 分钟`].join('\n'),
     userText: yourScore.value ? `我打 ${yourScore.value}/5${yourWords.value.trim() ? `：${yourWords.value.trim()}` : ''}` : yourWords.value.trim() || '看完了',
     cue: '散场',
+    ...(owing.value ? { flags: ['watch-owing'] } : {}),
   });
   if (r.ok) {
     const m = /评分[:：]\s*(\d(?:\.\d)?)\s*\/\s*5/.exec(r.message.text);
@@ -1078,6 +1087,9 @@ onBeforeUnmount(() => {
       </template>
       <template v-else>
         <div class="text-[12.5px] text-ink-3 mt-1">票根已经发进聊天<template v-if="herScore"> · {{ her.pronoun }}打了 {{ herScore }}/5</template></div>
+        <van-button v-if="owing" type="primary" round block class="!mt-3" data-testid="watch-desk" @click="toDesk">
+          <span class="i-lucide-lamp-desk align-[-2px]" /> 和{{ her.name }}去书桌
+        </van-button>
         <van-button round block class="!mt-3" @click="router.push(`/chat/${chatId}`)">回聊天</van-button>
       </template>
       <template v-if="cinema && backOfTicket.length">
