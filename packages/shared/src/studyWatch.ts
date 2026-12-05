@@ -150,7 +150,7 @@ const clock = (at: number, timeZone: string) => {
 /**
  * 她今天留意到的（没有就是空的）：
  * - 哪门课在追（学业页上的"正在追几天"）；
- * - 哪一项到了该动手的时候（领先 ≤ 0），一点还没动；
+ * - 每一项还挂着的：到了该动手的时候（领先 ≤ 0）、进度是 0、一笔还空着，有一样就记；
  * - 欠着这些，今天还打开了 B 站、游戏这类 App（快捷指令报上来的）；
  * - 最近一天里你说了"无所谓"这类话（设置里的词）；
  * - 今天回她的话比平时短（平均长度不到平时的几成）；
@@ -169,9 +169,14 @@ export function studySignals(s: StudySnapshot, history: WatchMessage[], now: num
       out.push({ key: `behind:${c.name}`, text: `${c.name}正在追 ${-lead} 天${next ? `（下一项：${next.title}，真截止 ${next.due}）` : ''}`, at: dayStart });
     }
     for (const i of course.items) {
-      // 记过一笔也算动过了
-      if (i.done || i.progress > 0 || i.noted?.length || itemLead(i, today) > 0) continue;
-      out.push({ key: `untouched:${c.name}:${i.title}`, text: `${c.name}的${i.title}到了该动手的时候，还一点没动`, at: dayStart });
+      // 三样里有一样就记：到了该动手的时候、进度是 0、一笔还空着
+      if (i.done) continue;
+      const facts = [
+        ...(itemLead(i, today) <= 0 ? ['到了该动手的时候'] : []),
+        ...(i.progress <= 0 ? ['进度是 0'] : []),
+        ...(i.noted?.length ? [] : ['一笔还空着']),
+      ];
+      if (facts.length) out.push({ key: `untouched:${c.name}:${i.title}`, text: `${c.name}的${i.title}：${facts.join('、')}`, at: dayStart });
     }
   }
   const owing = out.length > 0;
