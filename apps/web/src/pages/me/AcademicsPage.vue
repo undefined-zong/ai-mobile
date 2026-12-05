@@ -4,11 +4,15 @@ import {
   ACADEMICS_CANVAS_LIMITS,
   ACADEMICS_TASKS,
   bioRows,
+  chapterLabel,
   courseLead,
+  currentChapter,
   DEFAULT_ITEM_DAYS,
   itemLead,
   leadLabel,
+  monthLabel,
   nextItem,
+  proofsInOrder,
   targetDate,
   TARGET_LEAD_DAYS,
   todayPick,
@@ -18,13 +22,15 @@ import {
   type AcademicsAiSettings,
   type AcademicsCanvasSettings,
   type AcademicsChange,
+  type AcademicsRedo,
   type Course,
 } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
 import RichText from '@/components/common/RichText.vue';
+import Segmented from '@/components/common/Segmented.vue';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { useAcademicsStore } from '@/stores/academics';
 import { useAppStore } from '@/stores/app';
@@ -33,24 +39,37 @@ import { useHubStore } from '@/stores/hub';
 import { useLibraryStore } from '@/stores/library';
 import { usePersonaStore } from '@/stores/personas';
 import { SECRET_IDS, useServicesStore } from '@/stores/services';
-import { academicsStatus, draftAcademicItem, itemFormText, maybeAutoScan, runAcademics, type AcademicsRunResult } from '@/services/academics';
+import { academicsStatus, academicsWriteStatus, draftAcademicItem, itemFormText, maybeAutoScan, runAcademics, runWriting, type AcademicsRunResult } from '@/services/academics';
 import { testCanvas } from '@/services/canvas';
 
 /**
- * 我的 → 学业（设计文档 §9.19）：
- * - 最上面是你写的大目标和数学家之路，你在哪一站；
- * - 今天的书桌：领先最少的那门课的下一项，整份摆好（全部题目、开头那题、讲义位置），点一下和她去书桌；
- * - 课程：每门课领先几天 / 正在追几天，点开才看日期（App 的目标比真截止早几天）；
- * - 作品集：证出来的东西一篇一篇摆着，点开看誊干净的证明全文（公式用 KaTeX 显示），没誊的点开就誊；
- * - 传记：同一批东西按将来那本传记的样子排，你的名字是书名，数学家之路上的这一站是这一章；
- *   按月分节，两条之间没写的日子是空白页。
+ * 我的 → 学业（设计文档 §9.19），分三栏：
+ * - 当前：AI 帮你填；你写的大目标和数学家之路，你在哪一站；今天的书桌（领先最少的那门课的下一项，整份摆好，点一下和她去书桌）；
+ *   课程（每门课领先几天 / 正在追几天，点开才看日期，App 的目标比真截止早几天）；
+ * - 作品集：AI 从材料里找出你证出来的东西，一篇一篇誊成全文摆着，点开看全文（公式用 KaTeX 显示），能让 AI 重写；
+ * - 传记：AI 用将来那本传记的口吻一个月写一节，你的名字是书名，数学家之路上的一站是一章；
+ *   每节下面是这个月收进作品集的几篇，两篇之间没写的日子是空白页。
+ * - 作品集和传记全由 AI 写：收集完、照你给的填完接着写，到点自己写，也能点"让 AI 接着写"；写好的直接放进去，能撤销。
  * - AI 帮你填（「学业」的 API + "学业"预设）：打开这页时离上次超过设置的小时数就自己从程序里收集一遍，也能点"从程序里收集"；
  *   随口说一句、粘一段大纲让 AI 照着填；加一项时让 AI 补全空着的。看出来的先给你挑（AI 设置里开了"直接用上"就直接用上），用上后能撤销。
  * - 接 Canvas（AI 设置里填学校 Canvas 的地址和访问令牌，经过云端 Hub 读）：收集时课、作业、截止、交没交一起拉回来，连着 Canvas 的项能点开 Canvas 上的那一页。
  * 目标、路线、课程、每一项作业和考试也都能自己填、自己改、自己删；没填的地方空着，写着怎么填。
  */
 const router = useRouter();
+const route = useRoute();
 const store = useAcademicsStore();
+
+// —— 三栏：当前、作品集、传记（记在地址里，返回时还在那一栏）——
+type Tab = 'now' | 'works' | 'bio';
+const TABS: { value: Tab; label: string; icon: string }[] = [
+  { value: 'now', label: '当前', icon: 'i-lucide-lamp-desk' },
+  { value: 'works', label: '作品集', icon: 'i-lucide-scroll-text' },
+  { value: 'bio', label: '传记', icon: 'i-lucide-book-open' },
+];
+const tab = computed<Tab>({
+  get: () => (TABS.some((t) => t.value === route.query.tab) ? (route.query.tab as Tab) : 'now'),
+  set: (v) => void router.replace({ query: { ...route.query, tab: v === 'now' ? undefined : v } }),
+});
 const app = useAppStore();
 const chars = useCharacterStore();
 
@@ -65,13 +84,12 @@ const pick = computed(() => (data.value ? todayPick(data.value.courses, store.to
 const pickLead = computed(() => (pick.value ? leadLabel(itemLead(pick.value.item, store.today)) : null));
 const nowStep = computed(() => data.value?.road.findIndex((s) => s.state === 'now') ?? -1);
 const me = computed(() => usePersonaStore().defaultPersona);
-const rows = computed(() => (data.value ? bioRows(data.value.proofs, store.today) : []));
-const CN = ['一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+const rows = computed(() => (data.value ? bioRows(data.value.proofs, data.value.bio ?? [], data.value.road, store.today) : []));
 /** 传记的这一章：数学家之路上现在这一站 */
 const chapter = computed(() => {
-  const i = nowStep.value;
-  const step = i >= 0 ? data.value?.road[i] : undefined;
-  return step ? { no: CN[i] ?? String(i + 1), title: step.title } : null;
+  const road = data.value?.road ?? [];
+  const now = currentChapter(road);
+  return now ? chapterLabel(road, now) : '';
 });
 
 const open = ref<string | null>(null);
@@ -263,6 +281,27 @@ async function dropItem() {
   itemForm.value = null;
 }
 
+/** AI 写的全文、传记一节分成一段一段（按行分；$$…$$ 里的换行不分），每段交给 RichText */
+function paragraphs(text: string): string[] {
+  const out: string[] = [];
+  let open = '';
+  const odd = (line: string) => (line.match(/\$\$/g) ?? []).length % 2 === 1;
+  for (const line of text.split('\n')) {
+    if (open) {
+      open += `\n${line}`;
+      if (odd(line)) {
+        out.push(open);
+        open = '';
+      }
+    } else if (line.trim()) {
+      if (odd(line)) open = line;
+      else out.push(line);
+    }
+  }
+  if (open) out.push(open);
+  return out;
+}
+
 function md(date: string) {
   const [, m, d] = date.split('-');
   return `${Number(m)} 月 ${Number(d)} 日`;
@@ -319,9 +358,12 @@ function openReview() {
   reviewOpen.value = true;
 }
 function applyPicked() {
+  const addsWork = (pending.value?.changes ?? []).some((c) => c.kind === 'proof-add' && picked.value.includes(c.key));
   const n = store.applyPending(picked.value);
   reviewOpen.value = false;
   showToast(n ? `用上了 ${n} 处` : '一处都没用');
+  // 作品集里多了几篇：让 AI 接着把全文写上
+  if (addsWork) void runWriting({ via: 'auto' });
 }
 function dropPending() {
   store.dismissPending();
@@ -335,6 +377,7 @@ function courseOf(id: string) {
 function alive(c: AcademicsChange) {
   if (c.kind === 'course-edit' || c.kind === 'item-add') return !!courseOf(c.courseId);
   if (c.kind === 'item-edit') return !!courseOf(c.courseId)?.items.some((i) => i.id === c.itemId);
+  if (c.kind === 'proof-body') return !!data.value?.proofs.some((p) => p.id === c.proofId);
   return true;
 }
 const pctOf = (p: number) => `${Math.round(p * 100)}%`;
@@ -381,6 +424,12 @@ function describe(c: AcademicsChange): { head: string; lines: string[] } {
     }
     case 'proof-add':
       return { head: '作品集 · 加一篇', lines: [`${c.title}（${md(c.date)}${c.from ? ` · ${c.from}` : ''}）`] };
+    case 'proof-body': {
+      const p = data.value?.proofs.find((x) => x.id === c.proofId);
+      return p ? { head: '作品集 · 写全文', lines: [p.title] } : gone;
+    }
+    case 'bio':
+      return { head: `传记 · ${monthLabel(c.month)}`, lines: [c.text.length > 80 ? `${c.text.slice(0, 80)}…` : c.text] };
   }
 }
 
@@ -434,11 +483,8 @@ function toDesk() {
   void router.push({ path: '/scene/study', query: { task } });
 }
 
-/** 作品集：新的在前，编号按先后 */
-const works = computed(() => {
-  const list = [...(data.value?.proofs ?? [])].sort((a, b) => a.date.localeCompare(b.date));
-  return list.map((p, i) => ({ p, no: i + 1 })).reverse();
-});
+/** 作品集：新的在前，编号按先后（和给 AI 看的 P1、P2 一样） */
+const works = computed(() => proofsInOrder(data.value?.proofs ?? []).map((p, i) => ({ p, no: i + 1 })).reverse());
 const openId = ref<string | null>(null);
 const opened = computed(() => works.value.find((w) => w.p.id === openId.value) ?? null);
 const editing = ref(false);
@@ -452,8 +498,6 @@ function startEditWork() {
 function openWork(id: string) {
   openId.value = id;
   editing.value = false;
-  // 还没誊全文的，点开直接是誊写的样子
-  if (!opened.value?.p.body) startEditWork();
 }
 function saveWork() {
   if (!opened.value || !draft.value.title.trim()) return;
@@ -465,17 +509,37 @@ function saveWork() {
 async function dropWork() {
   const w = opened.value;
   if (!w) return;
-  if (!(await confirm(`删掉「${w.p.title}」？`, '作品集和传记里都不再有这一篇。'))) return;
+  if (!(await confirm(`删掉「${w.p.title}」？`, '作品集和传记里都不再有这一篇，AI 也不会再把它加回来。'))) return;
   store.removeProof(w.p.id);
   openId.value = null;
 }
 
-const proof = ref('');
-function saveProof() {
-  if (!proof.value.trim()) return;
-  store.addProof(proof.value);
-  proof.value = '';
-  showToast('写进传记了');
+// —— 作品集和传记由 AI 写 ——
+const writeStatus = computed(() => academicsWriteStatus());
+const writing = computed(() => store.run.task === 'academics-write');
+/** 正在重写的那一篇 / 那一节（按钮转圈用） */
+const redoing = ref<AcademicsRedo | null>(null);
+
+/** 作品集、传记最上面那一行：正在写什么 / 上次写得怎么样 */
+const writeLine = computed(() => {
+  if (store.run.task) return { text: `正在${ACADEMICS_TASKS[store.run.task]}${store.run.step ? `：${store.run.step}` : '…'}`, error: false };
+  const w = data.value?.write;
+  if (!w) return null;
+  const head = `上次写 · ${ago(w.at)}${w.via === 'auto' ? '（自己写的）' : ''}`;
+  if (w.error) return { text: `${head} · 没写成：${w.error}`, error: true };
+  return { text: `${head} · ${w.found ? `写了 ${w.found} 处` : '都写好了'}`, error: false };
+});
+
+async function writeNow(redo?: AcademicsRedo) {
+  redoing.value = redo ?? null;
+  const r = await runWriting({ via: 'manual', redo });
+  redoing.value = null;
+  if (!r.ok) showToast(r.reason);
+  else showToast(r.written ? `写好了 ${r.written} 处` : '都写好了，有新的再接着写');
+}
+function undoWrite() {
+  store.undoWritten();
+  showToast('撤销了');
 }
 </script>
 
@@ -483,204 +547,249 @@ function saveProof() {
   <div class="page" data-page="academics">
     <PageHeader title="学业" :subtitle="data ? `今天 ${md(store.today)}` : ''" :back="false" />
     <div v-if="data" class="page-scroll pb-8">
-      <!-- AI 帮你填 -->
-      <section class="mx-4 mt-3 card-box" data-testid="ai-fill">
-        <div class="flex items-center gap-1.5">
-          <span class="i-lucide-sparkles text-accent-ink" />
-          <span class="flex-1 text-[13.5px] font-600">AI 帮你填</span>
-          <button type="button" class="edit-btn" aria-label="AI 设置" data-testid="ai-settings" @click="openAiSettings"><span class="i-lucide-settings-2" /></button>
-        </div>
-        <form v-if="aiStatus.ok" class="mt-2" @submit.prevent="fill">
-          <textarea
-            v-model="said"
-            class="area tight"
-            rows="2"
-            placeholder="随口说一句（下周五交 PS6，第 2–5 题），或者把课程大纲、作业要求整段粘进来"
-            aria-label="给 AI 的"
-          />
-          <div class="flex gap-2 mt-2">
-            <van-button size="small" round :loading="store.run.task === 'academics-scan'" :disabled="!!store.run.task" data-testid="ai-collect" @click="collect">
-              从程序里收集
-            </van-button>
-            <span class="flex-1" />
-            <van-button size="small" round type="primary" native-type="submit" :loading="store.run.task === 'academics-fill'" :disabled="!!store.run.task || !said.trim()">
-              照这个填
-            </van-button>
-          </div>
-        </form>
-        <div v-else class="text-[12.5px] text-ink-3 mt-2 leading-relaxed">
-          {{ aiStatus.reason }}
-          <button type="button" class="add-btn" @click="goFix(aiStatus.fix)">去设置<span class="i-lucide-chevron-right" /></button>
-        </div>
-        <div v-if="aiLine" :class="['ai-line', { err: aiLine.error }]">{{ aiLine.text }}</div>
-        <button v-if="pending" type="button" class="pending" data-testid="ai-pending" @click="openReview">
-          <span class="flex-1 text-left">AI 看出来 {{ pending.changes.length }} 处可以填</span>
-          <span>看看</span><span class="i-lucide-chevron-right" />
-        </button>
-        <div v-if="store.lastApplied" class="ai-line flex items-center">
-          <span class="flex-1">刚才用上了 {{ store.lastApplied.count }} 处</span>
-          <button type="button" class="add-btn" data-testid="ai-undo" @click="undo"><span class="i-lucide-undo-2" />撤销</button>
-        </div>
-      </section>
+      <Segmented v-model="tab" :options="TABS" sticky data-testid="academics-tabs" />
 
-      <!-- 大目标和数学家之路 -->
-      <section class="mx-4 mt-3 goal">
-        <div class="flex items-center">
-          <div class="flex-1 text-[12px] text-ink-3 tracking-wide">我的目标</div>
-          <button v-if="!goalEditing" type="button" class="edit-btn" aria-label="改目标" data-testid="edit-goal" @click="startGoal">
-            <span class="i-lucide-pencil" />
-          </button>
-        </div>
-        <form v-if="goalEditing" class="mt-2" @submit.prevent="saveGoal">
-          <textarea v-model="goalDraft" class="area tight" rows="2" maxlength="120" placeholder="写下你的大目标" aria-label="我的目标" />
-          <div class="flex gap-2 mt-2 justify-end">
-            <van-button size="small" round @click="goalEditing = false">算了</van-button>
-            <van-button size="small" round type="primary" native-type="submit">存好</van-button>
+      <!-- 当前：AI 帮你填、目标和数学家之路、今天的书桌、课程 -->
+      <template v-if="tab === 'now'">
+        <!-- AI 帮你填 -->
+        <section class="mx-4 mt-3 card-box" data-testid="ai-fill">
+          <div class="flex items-center gap-1.5">
+            <span class="i-lucide-sparkles text-accent-ink" />
+            <span class="flex-1 text-[13.5px] font-600">AI 帮你填</span>
+            <button type="button" class="edit-btn" aria-label="AI 设置" data-testid="ai-settings" @click="openAiSettings"><span class="i-lucide-settings-2" /></button>
           </div>
-        </form>
-        <button v-else-if="!data.goal" type="button" class="blank-btn mt-2" @click="startGoal">写下你的大目标</button>
-        <div v-else class="goal-text">{{ data.goal }}</div>
-
-        <div class="flex items-center mt-4">
-          <div class="flex-1 text-[12px] text-ink-3 tracking-wide">数学家之路</div>
-          <button v-if="!roadEditing" type="button" class="edit-btn" aria-label="改路线" data-testid="edit-road" @click="startRoad">
-            <span class="i-lucide-pencil" />
-          </button>
-        </div>
-        <div v-if="roadEditing" class="road-edit" data-testid="road-edit">
-          <div v-for="(_, i) in roadDraft" :key="i" class="road-row">
-            <input v-model="roadNow" type="radio" name="road-now" :value="i" :aria-label="`现在在第 ${i + 1} 站`" />
-            <input v-model="roadDraft[i]" class="field" maxlength="30" :aria-label="`第 ${i + 1} 站`" />
-            <button type="button" class="icon-btn" :disabled="i === 0" aria-label="往前挪" @click="moveStop(i, -1)"><span class="i-lucide-arrow-up" /></button>
-            <button type="button" class="icon-btn" aria-label="删掉这一站" @click="dropStop(i)"><span class="i-lucide-x" /></button>
-          </div>
-          <form class="road-row" @submit.prevent="addStop">
-            <span class="w-[13px] shrink-0" />
-            <input v-model="newStop" class="field" maxlength="30" placeholder="加一站" aria-label="加一站" />
-            <van-button size="small" round native-type="submit" :disabled="!newStop.trim()">加</van-button>
-          </form>
-          <div class="text-[11.5px] text-ink-3 mt-1">左边圆点点的是你现在在的那一站，前面的算走过了。</div>
-          <div class="flex gap-2 mt-2 justify-end">
-            <van-button size="small" round @click="roadEditing = false">算了</van-button>
-            <van-button size="small" round type="primary" @click="saveRoad">存好</van-button>
-          </div>
-        </div>
-        <button v-else-if="!data.road.length" type="button" class="blank-btn mt-2" @click="startRoad">写下要经过的几站</button>
-        <ol v-else class="road" aria-label="数学家之路">
-          <li v-for="(s, i) in data.road" :key="i" :class="['stop', s.state, { passed: i < nowStep }]">
-            <span class="dot" />
-            <span class="name">{{ s.title }}</span>
-          </li>
-        </ol>
-      </section>
-
-      <!-- 今天的书桌 -->
-      <section v-if="pick" class="mx-4 mt-3 card-box desk" data-testid="today-desk">
-        <div class="flex items-center gap-2">
-          <Avatar v-if="her" :character="her" :size="34" />
-          <div class="flex-1 min-w-0">
-            <div class="text-[12px] text-ink-3">今天的书桌 · {{ pick.course.name }}</div>
-            <div class="text-[16px] font-600">{{ pick.item.title }}</div>
-          </div>
-          <span v-if="pickLead" :class="['lead', pickLead.tone]">{{ pickLead.text }}</span>
-        </div>
-        <div v-if="pick.item.scope" class="scope">{{ pick.item.scope }}</div>
-        <div v-if="pick.item.first" class="first">
-          <span class="i-lucide-pen-line shrink-0 mt-[3px]" />
-          <span>{{ pick.item.first }}</span>
-        </div>
-        <div v-if="pick.item.ref" class="text-[12px] text-ink-3 mt-1">{{ pick.item.ref }}</div>
-        <van-button type="primary" round block class="mt-3" data-testid="to-desk" @click="toDesk">
-          <span class="inline-flex items-center gap-1.5"><span class="i-lucide-lamp-desk" />{{ her ? `和${her.name}去书桌` : '去书桌' }}</span>
-        </van-button>
-      </section>
-
-      <!-- 课程 -->
-      <div class="group-title flex items-center">
-        <span class="flex-1">课程</span>
-        <button type="button" class="add-btn" data-testid="add-course" @click="newCourse"><span class="i-lucide-plus" />加一门课</button>
-      </div>
-      <section v-if="!data.courses.length" class="mx-4 card-box empty" data-testid="courses-empty">
-        这学期的课还没填。点上面「从程序里收集」让 AI 从聊天、日程这些地方找，或者把课程大纲粘进去让 AI 照着填；也可以点右上角「加一门课」自己加。
-      </section>
-      <section v-else class="mx-4 card-box py-1">
-        <div v-for="c in data.courses" :key="c.id" class="course">
-          <button class="course-head" :aria-expanded="open === c.id" @click="toggle(c.id)">
-            <div class="flex-1 min-w-0 text-left">
-              <div class="flex items-center gap-1.5">
-                <span class="text-[14.5px] font-600 truncate">{{ c.name }}</span>
-                <span v-if="c.incomplete" class="tag">Incomplete</span>
-              </div>
-              <div class="text-[12px] text-ink-3 truncate mt-0.5">下一项：{{ nextText(c) }}</div>
-            </div>
-            <span :class="['lead', lead(c).tone]">{{ lead(c).text }}</span>
-            <span :class="['i-lucide-chevron-down chev', { up: open === c.id }]" />
-          </button>
-          <div v-if="open === c.id" class="items">
-            <div v-for="it in byDue(c)" :key="it.id" :class="['item', { done: it.done }]">
-              <input type="checkbox" :checked="!!it.done" :aria-label="`${it.title} 做完了`" @change="store.toggleDone(c.id, it.id)" />
-              <div class="flex-1 min-w-0">
-                <div class="flex items-center gap-2">
-                  <span class="title text-[13.5px] flex-1 min-w-0 truncate">{{ it.title }}</span>
-                  <span :class="['lead sm', itemState(it).tone]">{{ itemState(it).text }}</span>
-                  <a v-if="it.url" :href="it.url" target="_blank" rel="noopener noreferrer" class="icon-btn" :aria-label="`在 Canvas 上打开${it.title}`"><span class="i-lucide-external-link" /></a>
-                  <button type="button" class="icon-btn" :aria-label="`改${it.title}`" @click="editItem(c, it)"><span class="i-lucide-pencil" /></button>
-                </div>
-                <div v-if="it.scope" class="text-[12px] text-ink-2 mt-0.5">{{ it.scope }}</div>
-                <div class="bar"><span :style="{ width: `${Math.round(it.progress * 100)}%` }" /></div>
-                <div class="dates">
-                  <span>App 的目标 {{ md(targetDate(it)) }}</span>
-                  <span>截止 {{ md(it.due) }}</span>
-                </div>
-              </div>
-            </div>
-            <div v-if="!c.items.length" class="text-[12.5px] text-ink-3 px-1 py-2">还没加作业或考试。</div>
+          <form v-if="aiStatus.ok" class="mt-2" @submit.prevent="fill">
+            <textarea
+              v-model="said"
+              class="area tight"
+              rows="2"
+              placeholder="随口说一句（下周五交 PS6，第 2–5 题），或者把课程大纲、作业要求整段粘进来"
+              aria-label="给 AI 的"
+            />
             <div class="flex gap-2 mt-2">
-              <button type="button" class="add-btn" data-testid="add-item" @click="newItem(c)"><span class="i-lucide-plus" />加一项作业 / 考试</button>
+              <van-button size="small" round :loading="store.run.task === 'academics-scan'" :disabled="!!store.run.task" data-testid="ai-collect" @click="collect">
+                从程序里收集
+              </van-button>
               <span class="flex-1" />
-              <button type="button" class="add-btn muted" @click="editCourse(c)"><span class="i-lucide-pencil" />改这门课</button>
+              <van-button size="small" round type="primary" native-type="submit" :loading="store.run.task === 'academics-fill'" :disabled="!!store.run.task || !said.trim()">
+                照这个填
+              </van-button>
+            </div>
+          </form>
+          <div v-else class="text-[12.5px] text-ink-3 mt-2 leading-relaxed">
+            {{ aiStatus.reason }}
+            <button type="button" class="add-btn" @click="goFix(aiStatus.fix)">去设置<span class="i-lucide-chevron-right" /></button>
+          </div>
+          <div v-if="aiLine" :class="['ai-line', { err: aiLine.error }]">{{ aiLine.text }}</div>
+          <button v-if="pending" type="button" class="pending" data-testid="ai-pending" @click="openReview">
+            <span class="flex-1 text-left">AI 看出来 {{ pending.changes.length }} 处可以填</span>
+            <span>看看</span><span class="i-lucide-chevron-right" />
+          </button>
+          <div v-if="store.lastApplied" class="ai-line flex items-center">
+            <span class="flex-1">刚才用上了 {{ store.lastApplied.count }} 处</span>
+            <button type="button" class="add-btn" data-testid="ai-undo" @click="undo"><span class="i-lucide-undo-2" />撤销</button>
+          </div>
+        </section>
+
+        <!-- 大目标和数学家之路 -->
+        <section class="mx-4 mt-3 goal">
+          <div class="flex items-center">
+            <div class="flex-1 text-[12px] text-ink-3 tracking-wide">我的目标</div>
+            <button v-if="!goalEditing" type="button" class="edit-btn" aria-label="改目标" data-testid="edit-goal" @click="startGoal">
+              <span class="i-lucide-pencil" />
+            </button>
+          </div>
+          <form v-if="goalEditing" class="mt-2" @submit.prevent="saveGoal">
+            <textarea v-model="goalDraft" class="area tight" rows="2" maxlength="120" placeholder="写下你的大目标" aria-label="我的目标" />
+            <div class="flex gap-2 mt-2 justify-end">
+              <van-button size="small" round @click="goalEditing = false">算了</van-button>
+              <van-button size="small" round type="primary" native-type="submit">存好</van-button>
+            </div>
+          </form>
+          <button v-else-if="!data.goal" type="button" class="blank-btn mt-2" @click="startGoal">写下你的大目标</button>
+          <div v-else class="goal-text">{{ data.goal }}</div>
+
+          <div class="flex items-center mt-4">
+            <div class="flex-1 text-[12px] text-ink-3 tracking-wide">数学家之路</div>
+            <button v-if="!roadEditing" type="button" class="edit-btn" aria-label="改路线" data-testid="edit-road" @click="startRoad">
+              <span class="i-lucide-pencil" />
+            </button>
+          </div>
+          <div v-if="roadEditing" class="road-edit" data-testid="road-edit">
+            <div v-for="(_, i) in roadDraft" :key="i" class="road-row">
+              <input v-model="roadNow" type="radio" name="road-now" :value="i" :aria-label="`现在在第 ${i + 1} 站`" />
+              <input v-model="roadDraft[i]" class="field" maxlength="30" :aria-label="`第 ${i + 1} 站`" />
+              <button type="button" class="icon-btn" :disabled="i === 0" aria-label="往前挪" @click="moveStop(i, -1)"><span class="i-lucide-arrow-up" /></button>
+              <button type="button" class="icon-btn" aria-label="删掉这一站" @click="dropStop(i)"><span class="i-lucide-x" /></button>
+            </div>
+            <form class="road-row" @submit.prevent="addStop">
+              <span class="w-[13px] shrink-0" />
+              <input v-model="newStop" class="field" maxlength="30" placeholder="加一站" aria-label="加一站" />
+              <van-button size="small" round native-type="submit" :disabled="!newStop.trim()">加</van-button>
+            </form>
+            <div class="text-[11.5px] text-ink-3 mt-1">左边圆点点的是你现在在的那一站，前面的算走过了。</div>
+            <div class="flex gap-2 mt-2 justify-end">
+              <van-button size="small" round @click="roadEditing = false">算了</van-button>
+              <van-button size="small" round type="primary" @click="saveRoad">存好</van-button>
             </div>
           </div>
+          <button v-else-if="!data.road.length" type="button" class="blank-btn mt-2" @click="startRoad">写下要经过的几站</button>
+          <ol v-else class="road" aria-label="数学家之路">
+            <li v-for="(s, i) in data.road" :key="i" :class="['stop', s.state, { passed: i < nowStep }]">
+              <span class="dot" />
+              <span class="name">{{ s.title }}</span>
+            </li>
+          </ol>
+        </section>
+
+        <!-- 今天的书桌 -->
+        <section v-if="pick" class="mx-4 mt-3 card-box desk" data-testid="today-desk">
+          <div class="flex items-center gap-2">
+            <Avatar v-if="her" :character="her" :size="34" />
+            <div class="flex-1 min-w-0">
+              <div class="text-[12px] text-ink-3">今天的书桌 · {{ pick.course.name }}</div>
+              <div class="text-[16px] font-600">{{ pick.item.title }}</div>
+            </div>
+            <span v-if="pickLead" :class="['lead', pickLead.tone]">{{ pickLead.text }}</span>
+          </div>
+          <div v-if="pick.item.scope" class="scope">{{ pick.item.scope }}</div>
+          <div v-if="pick.item.first" class="first">
+            <span class="i-lucide-pen-line shrink-0 mt-[3px]" />
+            <RichText :text="pick.item.first" />
+          </div>
+          <div v-if="pick.item.ref" class="text-[12px] text-ink-3 mt-1">{{ pick.item.ref }}</div>
+          <van-button type="primary" round block class="mt-3" data-testid="to-desk" @click="toDesk">
+            <span class="inline-flex items-center gap-1.5"><span class="i-lucide-lamp-desk" />{{ her ? `和${her.name}去书桌` : '去书桌' }}</span>
+          </van-button>
+        </section>
+
+        <!-- 课程 -->
+        <div class="group-title flex items-center">
+          <span class="flex-1">课程</span>
+          <button type="button" class="add-btn" data-testid="add-course" @click="newCourse"><span class="i-lucide-plus" />加一门课</button>
+        </div>
+        <section v-if="!data.courses.length" class="mx-4 card-box empty" data-testid="courses-empty">
+          这学期的课还没填。点上面「从程序里收集」让 AI 从聊天、日程这些地方找，或者把课程大纲粘进去让 AI 照着填；也可以点右上角「加一门课」自己加。
+        </section>
+        <section v-else class="mx-4 card-box py-1">
+          <div v-for="c in data.courses" :key="c.id" class="course">
+            <button class="course-head" :aria-expanded="open === c.id" @click="toggle(c.id)">
+              <div class="flex-1 min-w-0 text-left">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[14.5px] font-600 truncate">{{ c.name }}</span>
+                  <span v-if="c.incomplete" class="tag">Incomplete</span>
+                </div>
+                <div class="text-[12px] text-ink-3 truncate mt-0.5">下一项：{{ nextText(c) }}</div>
+              </div>
+              <span :class="['lead', lead(c).tone]">{{ lead(c).text }}</span>
+              <span :class="['i-lucide-chevron-down chev', { up: open === c.id }]" />
+            </button>
+            <div v-if="open === c.id" class="items">
+              <div v-for="it in byDue(c)" :key="it.id" :class="['item', { done: it.done }]">
+                <input type="checkbox" :checked="!!it.done" :aria-label="`${it.title} 做完了`" @change="store.toggleDone(c.id, it.id)" />
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="title text-[13.5px] flex-1 min-w-0 truncate">{{ it.title }}</span>
+                    <span :class="['lead sm', itemState(it).tone]">{{ itemState(it).text }}</span>
+                    <a v-if="it.url" :href="it.url" target="_blank" rel="noopener noreferrer" class="icon-btn" :aria-label="`在 Canvas 上打开${it.title}`"><span class="i-lucide-external-link" /></a>
+                    <button type="button" class="icon-btn" :aria-label="`改${it.title}`" @click="editItem(c, it)"><span class="i-lucide-pencil" /></button>
+                  </div>
+                  <div v-if="it.scope" class="text-[12px] text-ink-2 mt-0.5">{{ it.scope }}</div>
+                  <div class="bar"><span :style="{ width: `${Math.round(it.progress * 100)}%` }" /></div>
+                  <div class="dates">
+                    <span>App 的目标 {{ md(targetDate(it)) }}</span>
+                    <span>截止 {{ md(it.due) }}</span>
+                  </div>
+                </div>
+              </div>
+              <div v-if="!c.items.length" class="text-[12.5px] text-ink-3 px-1 py-2">还没加作业或考试。</div>
+              <div class="flex gap-2 mt-2">
+                <button type="button" class="add-btn" data-testid="add-item" @click="newItem(c)"><span class="i-lucide-plus" />加一项作业 / 考试</button>
+                <span class="flex-1" />
+                <button type="button" class="add-btn muted" @click="editCourse(c)"><span class="i-lucide-pencil" />改这门课</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </template>
+
+      <!-- 作品集和传记的头：全由 AI 写 -->
+      <section v-else class="mx-4 mt-1 card-box writer" data-testid="ai-write">
+        <div class="flex items-center gap-2">
+          <span class="i-lucide-feather text-accent-ink shrink-0" />
+          <div class="flex-1 min-w-0">
+            <div class="text-[13.5px] font-600">{{ tab === 'works' ? '作品集由 AI 誊写' : '传记由 AI 执笔' }}</div>
+            <div class="text-[11.5px] text-ink-3 mt-0.5 leading-snug">
+              {{ tab === 'works' ? '从聊天、陪伴学习、你随口说的里找出你证出来的东西，誊成全文' : '一个月一节，用将来那本传记的口吻写；收集完会接着写' }}
+            </div>
+          </div>
+          <van-button v-if="writeStatus.ok" size="small" round type="primary" :loading="writing && !redoing" :disabled="!!store.run.task" data-testid="ai-write-now" @click="writeNow()">
+            让 AI 接着写
+          </van-button>
+        </div>
+        <div v-if="!writeStatus.ok" class="text-[12.5px] text-ink-3 mt-2 leading-relaxed">
+          {{ writeStatus.reason }}
+          <button type="button" class="add-btn" @click="goFix(writeStatus.fix)">去设置<span class="i-lucide-chevron-right" /></button>
+        </div>
+        <div v-if="writeLine || store.lastWritten" class="ai-line flex items-center gap-2">
+          <span :class="['flex-1 min-w-0', { 'text-warn': writeLine?.error }]">{{ writeLine?.text }}</span>
+          <button v-if="store.lastWritten && !store.run.task" type="button" class="add-btn shrink-0" data-testid="ai-write-undo" @click="undoWrite"><span class="i-lucide-undo-2" />撤销</button>
         </div>
       </section>
 
       <!-- 作品集：证出来的东西一篇一篇摆着 -->
-      <div class="group-title">作品集 · {{ works.length }} 篇</div>
-      <section v-if="!works.length" class="mx-4 card-box empty">还没有。证出来一个，在下面传记的「今天这一页」写进去，就会摆在这里。</section>
-      <section v-else class="mx-4 works" data-testid="works">
-        <button v-for="w in works" :key="w.p.id" class="work" @click="openWork(w.p.id)">
-          <div class="work-no">No. {{ w.no }}</div>
-          <div class="work-title">{{ w.p.title }}</div>
-          <div class="work-foot">
-            <span>{{ md(w.p.date) }}</span>
-            <span v-if="w.p.body" class="i-lucide-scroll-text text-accent-ink" aria-label="有全文" />
-            <span v-else class="text-[11px]">待誊写</span>
-          </div>
-        </button>
-      </section>
+      <template v-if="tab === 'works'">
+        <div class="group-title">共 {{ works.length }} 篇</div>
+        <section v-if="!works.length" class="mx-4 card-box empty" data-testid="works-empty">
+          证出来的东西会摆在这里。聊天里、陪伴学习时提一句证出来了什么，AI 收集完就把它誊成全文放进来。
+        </section>
+        <section v-else class="mx-4 works" data-testid="works">
+          <button v-for="w in works" :key="w.p.id" class="work" @click="openWork(w.p.id)">
+            <div class="work-no">No. {{ w.no }}</div>
+            <RichText class="work-title" :text="w.p.title" />
+            <div v-if="w.p.from" class="work-from">{{ w.p.from }}</div>
+            <div class="work-foot">
+              <span>{{ md(w.p.date) }}</span>
+              <span v-if="w.p.body" class="i-lucide-scroll-text text-accent-ink" aria-label="全文写好了" />
+              <span v-else class="text-[11px]">AI 待写</span>
+            </div>
+          </button>
+        </section>
+      </template>
 
       <!-- 传记：将来那本传记的样子 -->
-      <div class="group-title">传记 · {{ data.proofs.length }} 条</div>
-      <section class="mx-4 bio" data-testid="bio">
+      <section v-if="tab === 'bio'" class="mx-4 mt-3 bio" data-testid="bio">
         <div class="bio-name">{{ me.name }}传</div>
-        <div v-if="chapter" class="bio-chapter">第{{ chapter.no }}章 · {{ chapter.title }}</div>
-        <form class="page-today" @submit.prevent="saveProof">
-          <div class="text-[11.5px] text-ink-3 mb-1.5">今天这一页 · {{ md(store.today) }}</div>
-          <div class="flex gap-2">
-            <input v-model="proof" class="field" maxlength="80" placeholder="今天证出来的东西" aria-label="今天证出来的东西" />
-            <van-button size="small" round type="primary" native-type="submit" :disabled="!proof.trim()">写进去</van-button>
-          </div>
-        </form>
+        <div v-if="chapter" class="bio-chapter">{{ chapter }}</div>
+        <div v-if="!rows.length" class="bio-empty">传记从你证出来的第一样东西写起。AI 每次收集完，会接着写这个月这一节。</div>
         <template v-for="r in rows" :key="r.key">
-          <div v-if="r.kind === 'month'" class="bio-month">{{ r.label }}</div>
-          <div v-else-if="r.kind === 'blank'" class="bio-blank">空白 · {{ r.days }} 天</div>
-          <div v-else class="bio-entry">
-            <div class="bio-date">{{ md(r.entry.date) }}</div>
-            <div class="flex-1 min-w-0">
-              <div class="bio-title">{{ r.entry.title }}</div>
-              <div v-if="r.entry.from" class="bio-from">{{ r.entry.from }}</div>
-            </div>
+          <div v-if="r.kind === 'chapter'" class="bio-part">{{ r.label }}</div>
+          <div v-else-if="r.kind === 'month'" class="bio-month">
+            <span class="flex-1">{{ r.label }}</span>
+            <button
+              v-if="writeStatus.ok && data.bio?.some((x) => x.month === r.month)"
+              type="button"
+              class="icon-btn"
+              :disabled="!!store.run.task"
+              :aria-label="`重写${r.label}这一节`"
+              @click="writeNow({ month: r.month })"
+            >
+              <span :class="writing && redoing?.month === r.month ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-refresh-cw'" />
+            </button>
           </div>
+          <div v-else-if="r.kind === 'text'" class="bio-text">
+            <RichText v-for="(t, i) in paragraphs(r.section.text)" :key="i" class="para" :text="t" block />
+          </div>
+          <div v-else-if="r.kind === 'unwritten'" class="bio-wait">这一节等 AI 来写</div>
+          <div v-else-if="r.kind === 'blank'" class="bio-blank">空白 · {{ r.days }} 天</div>
+          <button v-else type="button" class="bio-entry" @click="openWork(r.entry.id)">
+            <span class="bio-date">{{ md(r.entry.date) }}</span>
+            <span class="flex-1 min-w-0">
+              <RichText class="bio-title" :text="r.entry.title" />
+              <span v-if="r.entry.from" class="bio-from">{{ r.entry.from }}</span>
+            </span>
+            <span class="i-lucide-chevron-right text-ink-3 shrink-0 mt-[3px]" />
+          </button>
         </template>
       </section>
     </div>
@@ -689,7 +798,7 @@ function saveProof() {
     <van-popup :show="!!opened" position="bottom" round :style="{ height: '86%' }" @update:show="(v: boolean) => !v && (openId = null)">
       <div v-if="opened" class="sheet" data-testid="work-sheet">
         <div class="text-[12px] text-ink-3">No. {{ opened.no }} · {{ md(opened.p.date) }}</div>
-        <div class="sheet-title">{{ opened.p.title }}</div>
+        <RichText class="sheet-title" :text="opened.p.title" block />
         <div v-if="opened.p.from" class="text-[12px] text-ink-3 mt-1">{{ opened.p.from }}</div>
         <form v-if="editing" @submit.prevent="saveWork">
           <label class="lbl">题目<input v-model="draft.title" class="box" maxlength="80" placeholder="证出来的是什么" /></label>
@@ -697,16 +806,35 @@ function saveProof() {
             <label class="lbl flex-1">哪天<input v-model="draft.date" class="box" type="date" /></label>
             <label class="lbl flex-[2]">出处<input v-model="draft.from" class="box" maxlength="120" placeholder="哪门课、哪次作业（可以不填）" /></label>
           </div>
-          <label class="lbl">证明全文<textarea v-model="draft.body" class="box" rows="12" placeholder="把证明誊干净：$…$ 是行内公式，$$…$$ 单独一行" /></label>
+          <label class="lbl">证明全文<textarea v-model="draft.body" class="box" rows="12" placeholder="$…$ 是行内公式，$$…$$ 单独一行" /></label>
           <div class="flex gap-2 mt-3">
             <van-button round block @click="editing = false">算了</van-button>
             <van-button type="primary" round block native-type="submit" :disabled="!draft.title.trim()">存好</van-button>
           </div>
         </form>
         <template v-else>
-          <RichText v-if="opened.p.body" class="proof-body" :text="opened.p.body" block />
-          <div v-else class="text-[13px] text-ink-3 mt-4">全文还没誊。</div>
-          <van-button round block class="mt-4" data-testid="edit-work" @click="startEditWork">改一改</van-button>
+          <div v-if="opened.p.body" class="proof-body">
+            <RichText v-for="(t, i) in paragraphs(opened.p.body)" :key="i" class="para" :text="t" block />
+          </div>
+          <div v-else class="text-[13px] text-ink-3 mt-4 leading-relaxed">
+            <template v-if="writeStatus.ok">全文等 AI 来写：点下面"让 AI 写全文"，或者等它下次收集完接着写。</template>
+            <template v-else>全文等 AI 来写。{{ writeStatus.reason }}</template>
+          </div>
+          <div class="flex gap-2 mt-4">
+            <van-button
+              v-if="writeStatus.ok"
+              type="primary"
+              round
+              block
+              :loading="writing && redoing?.proof === opened.p.id"
+              :disabled="!!store.run.task"
+              data-testid="redo-work"
+              @click="writeNow({ proof: opened.p.id })"
+            >
+              {{ opened.p.body ? '让 AI 重写' : '让 AI 写全文' }}
+            </van-button>
+            <van-button round block data-testid="edit-work" @click="startEditWork">改一改</van-button>
+          </div>
         </template>
         <button type="button" class="del-link" @click="dropWork">删掉这一篇</button>
       </div>
@@ -1178,6 +1306,7 @@ function saveProof() {
   color: var(--accent-ink);
 }
 .work-title {
+  display: block;
   flex: 1;
   margin-top: 6px;
   font-family: var(--font-serif);
@@ -1325,23 +1454,85 @@ function saveProof() {
   text-align: center;
   color: var(--accent-ink);
 }
-.page-today {
-  margin: 14px 0 4px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px dashed var(--accent-line);
+.writer {
+  background: linear-gradient(150deg, var(--accent-soft), transparent 70%), var(--surface);
+  border-color: var(--accent-line);
+}
+.work-from {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.bio-empty {
+  margin: 18px 4px 10px;
   font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--ink-3);
+}
+.bio-part {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 26px 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent-ink);
+}
+.bio-part::before,
+.bio-part::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--accent-line);
 }
 .bio-month {
-  margin: 16px 0 4px;
+  display: flex;
+  align-items: center;
+  margin: 20px 0 6px;
   font-size: 12px;
   color: var(--ink-3);
   letter-spacing: 0.04em;
 }
+.bio-text {
+  font-size: 15px;
+  line-height: 1.9;
+  color: var(--ink);
+}
+.bio-text .para {
+  text-indent: 2em;
+}
+.bio-text .para + .para,
+.proof-body .para + .para {
+  margin-top: 0.6em;
+}
+.bio-wait {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--accent-line);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--accent-ink);
+}
 .bio-entry {
   display: flex;
   gap: 12px;
-  padding: 9px 0;
+  width: 100%;
+  padding: 8px 0;
+  text-align: left;
+  color: inherit;
+}
+.bio-text + .bio-entry,
+.bio-wait + .bio-entry {
+  margin-top: 8px;
+  border-top: 1px solid var(--border);
 }
 .bio-entry + .bio-entry {
   border-top: 1px solid var(--border);
@@ -1355,13 +1546,16 @@ function saveProof() {
   color: var(--ink-3);
 }
 .bio-title {
-  font-size: 15px;
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
   line-height: 1.55;
-  color: var(--ink);
+  color: var(--ink-2);
 }
 .bio-from {
+  display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--ink-3);
 }
 .bio-blank {
