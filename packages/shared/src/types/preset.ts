@@ -246,7 +246,7 @@ export const PROMPT_MARKERS = {
   proactive: '主动消息：这一次要Ta做的事',
   sceneTask: '场景任务：这一次的输入',
   home: '家务和健康：你今天的情况',
-  study: '学业：你的课和她今天留意到的',
+  study: '学业：你的课和角色今天留意到的',
   userEconomy: '用户的经济',
   charEconomy: '角色的经济',
   piggyBank: '共同存钱罐',

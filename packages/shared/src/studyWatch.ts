@@ -241,7 +241,7 @@ export function studyBlock(s: StudySnapshot, userName: string, now: number, time
 /** 聊天、主动消息里学业那几块的触发条件 */
 export const STUDY_FLAGS = {
   study: '学业：填了学业（大目标或课）',
-  'study-slacking': '学业：她今天看出你开始摆烂了',
+  'study-slacking': '学业：角色今天看出你开始摆烂了',
   'watch-owing': '学业：一起看完散场时你还欠着作业',
   'lock-morning': '学业：早上该换锁屏密码了（旧的、新的在学业页上）',
   'study-note': '学业：你刚记了一笔',

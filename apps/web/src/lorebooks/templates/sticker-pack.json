@@ -1,6 +1,6 @@
 {
   "name": "表情包 · {{sticker_pack}}",
-  "description": "绑到角色卡上（我的 → 角色卡 → 世界书，或者我的 → 表情包里点她的名字），她就能发这套表情包。第一条写给她看：能发哪些、怎么发；第二条是每张的图片链接，一直关着，不发给她，程序按名字从这里找图。（这是导入表情包时用的模板：{{sticker_pack}} 换成套名，{{sticker_names}} 换成名字，用顿号隔开，{{sticker_links}} 换成导入的文字。）",
+  "description": "绑到角色卡上（我的 → 角色卡 → 世界书，或者我的 → 表情包里点Ta的名字），Ta就能发这套表情包。第一条写给Ta看：能发哪些、怎么发；第二条是每张的图片链接，一直关着，不发给Ta，程序按名字从这里找图。（这是导入表情包时用的模板：{{sticker_pack}} 换成套名，{{sticker_names}} 换成名字，用顿号隔开，{{sticker_links}} 换成导入的文字。）",
   "scan_depth": 4,
   "token_budget": 0,
   "recursive_scanning": false,
@@ -25,7 +25,7 @@
       "uid": 1,
       "key": [],
       "keysecondary": [],
-      "comment": "表情包「{{sticker_pack}}」· 图片链接（关着，不发给她）",
+      "comment": "表情包「{{sticker_pack}}」· 图片链接（关着，不发给Ta）",
       "content": "{{sticker_links}}",
       "constant": false,
       "selective": false,

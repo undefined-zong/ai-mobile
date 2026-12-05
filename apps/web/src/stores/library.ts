@@ -116,7 +116,7 @@ const DEMO_BOOK_IDS = new Set(demoLorebooks.map((b) => b.id));
  * 条目还是旧的默认内容（你没改过）就换成文件里现在的；新加的条目补进去，已有条目的内容和开关保留。
  * 每一条只做一次（settings 表的 lorebookUpgrades），之后你删掉的条目不会再放回来。
  */
-const BOOK_UPGRADES: { id: string; file: string; replaced: Record<string, string[]>; added?: string[]; description?: string }[] = [
+const BOOK_UPGRADES: { id: string; file: string; replaced: Record<string, string[]>; added?: string[]; description?: string; /** 条目备注（uid → 旧的默认备注）：还是旧的就换成文件里的 */ commented?: Record<string, string> }[] = [
   {
     id: 'chat-modules:remove-lore-gates',
     file: 'chat-modules.json',
@@ -159,6 +159,30 @@ const BOOK_UPGRADES: { id: string; file: string; replaced: Record<string, string
     added: ['18'],
     description: "聊天主动卡片的写法参考：一起听歌、打电话、约学习、约看片、约游戏、哄睡、一起运动、一起休息、共同的家、平行时空、玩具指令。全部模块和游戏默认可用；世界书条目开关只控制提示词是否发送。",
   },
+  {
+    // 说明里写死的"她"换成 Ta
+    id: 'pronoun:stickers-huangdou',
+    file: 'stickers-huangdou.json',
+    replaced: {},
+    commented: { "1": "表情包「黄豆」· 图片链接（关着，不发给她）" },
+    description: "绑到角色卡上（我的 → 角色卡 → 世界书，或者我的 → 表情包里点她的名字），她就能发这套表情包。第一条写给她看：能发哪些、怎么发；第二条是每张的图片链接，一直关着，不发给她，程序按名字从这里找图。",
+  },
+  {
+    // 说明里写死的"她"换成 Ta
+    id: 'pronoun:stickers-oyasumi-kun',
+    file: 'stickers-oyasumi-kun.json',
+    replaced: {},
+    commented: { "1": "表情包「oyasumi-kun」· 图片链接（关着，不发给她）" },
+    description: "绑到角色卡上（我的 → 角色卡 → 世界书，或者我的 → 表情包里点她的名字），她就能发这套表情包。第一条写给她看：能发哪些、怎么发；第二条是每张的图片链接，一直关着，不发给她，程序按名字从这里找图。",
+  },
+  {
+    // 说明里写死的"她"换成 Ta
+    id: 'pronoun:stickers-xiaomaomi',
+    file: 'stickers-xiaomaomi.json',
+    replaced: {},
+    commented: { "1": "表情包「小茂咪」· 图片链接（关着，不发给她）" },
+    description: "绑到角色卡上（我的 → 角色卡 → 世界书，或者我的 → 表情包里点她的名字），她就能发这套表情包。第一条写给她看：能发哪些、怎么发；第二条是每张的图片链接，一直关着，不发给她，程序按名字从这里找图。",
+  },
 ];
 
 function upgradeBooks(list: Lorebook[], done: Set<string>): Lorebook[] {
@@ -195,6 +219,14 @@ function upgradeBooks(list: Lorebook[], done: Set<string>): Lorebook[] {
       const now = seed.entries.find((e) => e.uid === uid);
       if (entry && now && entry.content !== now.content && olds.includes(entry.content.trim())) {
         entry.content = now.content;
+        changed.add(mine);
+      }
+    }
+    for (const [uid, was] of Object.entries(u.commented ?? {})) {
+      const entry = mine.entries.find((e) => e.uid === uid);
+      const now = seed.entries.find((e) => e.uid === uid);
+      if (entry && now && entry.comment === was) {
+        entry.comment = now.comment;
         changed.add(mine);
       }
     }
@@ -929,6 +961,57 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     id: 'proactive:lock',
     file: 'proactive.json',
     added: ['lockSoon', 'lockMorning'],
+  },
+  // 块名里写死的"她"换成 Ta（角色可能是他、她或者 Ta）
+  {
+    id: 'pronoun:block-names:chat-call',
+    file: 'chat-call.json',
+    renamed: { blocks: { "study": ["学业（程序填你的课和她今天留意到的）", "学业（程序填你的课和Ta今天留意到的）"], "studyProofRules": ["学业：你做出来了，她看", "学业：你做出来了，Ta看"] } },
+  },
+  {
+    id: 'pronoun:block-names:chat-daily',
+    file: 'chat-daily.json',
+    renamed: { blocks: { "study": ["学业（程序填你的课和她今天留意到的）", "学业（程序填你的课和Ta今天留意到的）"], "studyProofRules": ["学业：你做出来了，她看", "学业：你做出来了，Ta看"] } },
+  },
+  {
+    id: 'pronoun:block-names:feature-watch',
+    file: 'feature-watch.json',
+    renamed: { blocks: { "study": ["学业（程序填你的课和她今天留意到的）", "学业（程序填你的课和Ta今天留意到的）"] } },
+  },
+  {
+    id: 'pronoun:block-names:image-heart-ambient',
+    file: 'image-heart-ambient.json',
+    renamed: { blocks: { "capHeartRemote": ["要画的画面 · 连线时她在哪", "要画的画面 · 连线时Ta在哪"], "capHeartRemoteNoPlace": ["要画的画面 · 连线时（不知道她在哪）", "要画的画面 · 连线时（不知道Ta在哪）"] } },
+  },
+  {
+    id: 'pronoun:block-names:image-heart-eyes',
+    file: 'image-heart-eyes.json',
+    renamed: { blocks: { "capHeartRemote": ["要画的画面 · 连线时她在哪", "要画的画面 · 连线时Ta在哪"], "capHeartRemoteNoPlace": ["要画的画面 · 连线时（不知道她在哪）", "要画的画面 · 连线时（不知道Ta在哪）"] } },
+  },
+  {
+    id: 'pronoun:block-names:image-heart-intimate',
+    file: 'image-heart-intimate.json',
+    renamed: { blocks: { "capHeartRemote": ["要画的画面 · 连线时她在哪", "要画的画面 · 连线时Ta在哪"], "capHeartRemoteNoPlace": ["要画的画面 · 连线时（不知道她在哪）", "要画的画面 · 连线时（不知道Ta在哪）"] } },
+  },
+  {
+    id: 'pronoun:block-names:image-meal',
+    file: 'image-meal.json',
+    renamed: { blocks: { "capMealTableHerFood": ["要画的画面 · 对面 · 她吃的", "要画的画面 · 对面 · Ta吃的"], "capMealTableHerFoodBring": ["要画的画面 · 对面 · 她吃的（带她出门时）", "要画的画面 · 对面 · Ta吃的（带Ta出门时）"], "capMealTogetherHerFood": ["要画的画面 · 共同吃饭 · 她吃的", "要画的画面 · 共同吃饭 · Ta吃的"], "capMealTogetherHerFoodBring": ["要画的画面 · 共同吃饭 · 她吃的（带她出门时）", "要画的画面 · 共同吃饭 · Ta吃的（带Ta出门时）"], "capMealSoloHerPlace": ["要画的画面 · 各吃各的 · 她在哪", "要画的画面 · 各吃各的 · Ta在哪"], "capMealSoloHerNoPlace": ["要画的画面 · 各吃各的 · 她在哪（不知道时）", "要画的画面 · 各吃各的 · Ta在哪（不知道时）"], "capMealSoloHerStatus": ["要画的画面 · 各吃各的 · 她在做什么", "要画的画面 · 各吃各的 · Ta在做什么"], "capMealSoloHerFood": ["要画的画面 · 各吃各的 · 她在吃什么", "要画的画面 · 各吃各的 · Ta在吃什么"], "capMealSoloHerFoodBring": ["要画的画面 · 各吃各的 · 她在吃什么（带她出门时）", "要画的画面 · 各吃各的 · Ta在吃什么（带Ta出门时）"], "capMealMineVisit": ["要画的画面 · Ta那边 · 你坐在她旁边", "要画的画面 · Ta那边 · 你坐在Ta旁边"], "capMealMineVisitFood": ["要画的画面 · Ta那边 · 你坐在她旁边吃的", "要画的画面 · Ta那边 · 你坐在Ta旁边吃的"] } },
+  },
+  {
+    id: 'pronoun:block-names:image-sleep',
+    file: 'image-sleep.json',
+    renamed: { blocks: { "capSleepSaid": ["要画的画面 · 她刚说的话", "要画的画面 · Ta刚说的话"] } },
+  },
+  {
+    id: 'pronoun:block-names:image-study',
+    file: 'image-study.json',
+    renamed: { blocks: { "capStudyDozing": ["要画的画面 · 她睡着了", "要画的画面 · Ta睡着了"], "capStudyStuck": ["要画的画面 · 她卡住了", "要画的画面 · Ta卡住了"], "capStudyFocusGoal": ["要画的画面 · 她在专心做手头的事", "要画的画面 · Ta在专心做手头的事"], "capStudyFocusPlain": ["要画的画面 · 她在专心学习", "要画的画面 · Ta在专心学习"], "capStudyVisit": ["要画的画面 · 你坐在她旁边", "要画的画面 · 你坐在Ta旁边"], "capStudyBring": ["要画的画面 · 她坐在你对面", "要画的画面 · Ta坐在你对面"], "capStudyNoticed": ["要画的画面 · 她发现你在看", "要画的画面 · Ta发现你在看"], "capStudyUnnoticed": ["要画的画面 · 她没发现你在看", "要画的画面 · Ta没发现你在看"], "capStudyMineHer": ["要画的画面 · 你这边 · 她隔着屏幕陪着", "要画的画面 · 你这边 · Ta隔着屏幕陪着"] } },
+  },
+  {
+    id: 'pronoun:block-names:proactive',
+    file: 'proactive.json',
+    renamed: { blocks: { "study": ["学业（程序填你的课和她今天留意到的）", "学业（程序填你的课和Ta今天留意到的）"] } },
   },
   {
     // 学业第 2 条：锁屏密码不再跟着早上那条消息发（聊天记录里一翻就有），早上她只提一句去学业页换

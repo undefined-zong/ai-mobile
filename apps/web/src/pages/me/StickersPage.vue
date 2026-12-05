@@ -33,7 +33,7 @@ function importPaste() {
   }
   paste.value = '';
   open.value = store.packs.find((p) => p.bookId === book.id)?.id ?? null;
-  showToast(`建好了世界书「${book.name}」，点下面的名字绑给她`);
+  showToast(`建好了世界书「${book.name}」，点下面的名字绑到角色上`);
 }
 
 async function importFiles(e: Event) {

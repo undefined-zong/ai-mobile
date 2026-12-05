@@ -44,6 +44,6 @@ export function studyFill(userName: string, watch: StudyWatch, now = Date.now())
   if (!watch.snapshot) return null;
   return {
     content: studyBlock(watch.snapshot, userName, now, useEnvironmentStore().settings.timezone, watch.signals),
-    source: '学业页（大目标、每门课）和她今天留意到的',
+    source: '学业页（大目标、每门课）和角色今天留意到的',
   };
 }

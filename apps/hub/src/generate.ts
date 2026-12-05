@@ -58,7 +58,7 @@ export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now:
       proactive: { content: quiet, source: '本次主动消息' },
       // 你开了家务、健康系统时，手机上传那一刻今天的情况
       ...(context.memoryBlocks?.home ? { home: { content: context.memoryBlocks.home, source: '家务和健康（手机同步）' } } : {}),
-      ...(study ? { study: { content: study, source: '学业（手机同步的学业，云端现算她今天留意到的）' } } : {}),
+      ...(study ? { study: { content: study, source: '学业（手机同步的学业，云端现算角色今天留意到的）' } } : {}),
       // 经济：三个程序填充块，预设里有才发
       ...(context.memoryBlocks?.userEconomy ? { userEconomy: { content: context.memoryBlocks.userEconomy, source: '用户的经济（手机同步）' } } : {}),
       ...(context.memoryBlocks?.charEconomy ? { charEconomy: { content: context.memoryBlocks.charEconomy, source: '角色的经济（手机同步）' } } : {}),

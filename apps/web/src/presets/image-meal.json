@@ -297,7 +297,7 @@
     },
     {
       "identifier": "capMealTableHerFood",
-      "name": "要画的画面 · 对面 · 她吃的",
+      "name": "要画的画面 · 对面 · Ta吃的",
       "role": "user",
       "content": "{{char}}吃的是{{meal_her_food}}",
       "marker": false,
@@ -312,7 +312,7 @@
     },
     {
       "identifier": "capMealTableHerFoodBring",
-      "name": "要画的画面 · 对面 · 她吃的（带她出门时）",
+      "name": "要画的画面 · 对面 · Ta吃的（带Ta出门时）",
       "role": "user",
       "content": "{{char}}吃的是在{{meal_her_place}}点的",
       "marker": false,
@@ -403,7 +403,7 @@
     },
     {
       "identifier": "capMealTogetherHerFood",
-      "name": "要画的画面 · 共同吃饭 · 她吃的",
+      "name": "要画的画面 · 共同吃饭 · Ta吃的",
       "role": "user",
       "content": "{{char}}吃的是{{meal_her_food}}",
       "marker": false,
@@ -419,7 +419,7 @@
     },
     {
       "identifier": "capMealTogetherHerFoodBring",
-      "name": "要画的画面 · 共同吃饭 · 她吃的（带她出门时）",
+      "name": "要画的画面 · 共同吃饭 · Ta吃的（带Ta出门时）",
       "role": "user",
       "content": "{{char}}吃的是在{{meal_her_place}}点的",
       "marker": false,
@@ -435,7 +435,7 @@
     },
     {
       "identifier": "capMealSoloHerPlace",
-      "name": "要画的画面 · 各吃各的 · 她在哪",
+      "name": "要画的画面 · 各吃各的 · Ta在哪",
       "role": "user",
       "content": "{{char}}在{{meal_her_place}}",
       "marker": false,
@@ -451,7 +451,7 @@
     },
     {
       "identifier": "capMealSoloHerNoPlace",
-      "name": "要画的画面 · 各吃各的 · 她在哪（不知道时）",
+      "name": "要画的画面 · 各吃各的 · Ta在哪（不知道时）",
       "role": "user",
       "content": "{{char}}在自己那边",
       "marker": false,
@@ -467,7 +467,7 @@
     },
     {
       "identifier": "capMealSoloHerStatus",
-      "name": "要画的画面 · 各吃各的 · 她在做什么",
+      "name": "要画的画面 · 各吃各的 · Ta在做什么",
       "role": "user",
       "content": "{{char}}此刻：{{meal_her_status}}",
       "marker": false,
@@ -483,7 +483,7 @@
     },
     {
       "identifier": "capMealSoloHerFood",
-      "name": "要画的画面 · 各吃各的 · 她在吃什么",
+      "name": "要画的画面 · 各吃各的 · Ta在吃什么",
       "role": "user",
       "content": "{{char}}在吃{{meal_her_food}}",
       "marker": false,
@@ -499,7 +499,7 @@
     },
     {
       "identifier": "capMealSoloHerFoodBring",
-      "name": "要画的画面 · 各吃各的 · 她在吃什么（带她出门时）",
+      "name": "要画的画面 · 各吃各的 · Ta在吃什么（带Ta出门时）",
       "role": "user",
       "content": "{{char}}在吃在{{meal_her_place}}点的",
       "marker": false,
@@ -515,7 +515,7 @@
     },
     {
       "identifier": "capMealMineVisit",
-      "name": "要画的画面 · Ta那边 · 你坐在她旁边",
+      "name": "要画的画面 · Ta那边 · 你坐在Ta旁边",
       "role": "user",
       "content": "{{user}}坐在{{char}}旁边吃{{meal_label}}",
       "marker": false,
@@ -530,7 +530,7 @@
     },
     {
       "identifier": "capMealMineVisitFood",
-      "name": "要画的画面 · Ta那边 · 你坐在她旁边吃的",
+      "name": "要画的画面 · Ta那边 · 你坐在Ta旁边吃的",
       "role": "user",
       "content": "{{user}}吃的是{{meal_my_food}}",
       "marker": false,

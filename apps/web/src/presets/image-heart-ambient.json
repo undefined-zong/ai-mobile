@@ -297,7 +297,7 @@
     },
     {
       "identifier": "capHeartRemote",
-      "name": "要画的画面 · 连线时她在哪",
+      "name": "要画的画面 · 连线时Ta在哪",
       "role": "user",
       "content": "{{char}}在{{heart_where}}，和{{user}}连线",
       "marker": false,
@@ -313,7 +313,7 @@
     },
     {
       "identifier": "capHeartRemoteNoPlace",
-      "name": "要画的画面 · 连线时（不知道她在哪）",
+      "name": "要画的画面 · 连线时（不知道Ta在哪）",
       "role": "user",
       "content": "{{char}}在{{pronoun}}那边，和{{user}}连线",
       "marker": false,

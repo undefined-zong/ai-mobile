@@ -122,7 +122,7 @@ const recent = computed(() =>
       ? '测试'
       : !log
         ? w.logId
-          ? '等这次发给她'
+          ? '等这次发过去'
           : '还没对上'
         : log.watch?.only
           ? '单独记了一条'
@@ -217,7 +217,7 @@ const lastAt = computed(() => hub.status?.lastIngestAt ?? null);
             <li>Sync Frequency 比如每 15 分钟；打开 Enabled，点 Update 保存。打开它的"Background App Refresh"，别开低电量模式。</li>
             <li>先用 Manual Upload 传今天的试一下，下面"最近收到的"里会出现。</li>
           </ol>
-          <p class="note">iOS 不保证后台按时跑，而且手机解锁时才读得到健康数据：多半在练完、解锁手机以后的几分钟到几十分钟里推上来。先发给她也行，到了会改记录和卡片。</p>
+          <p class="note">iOS 不保证后台按时跑，而且手机解锁时才读得到健康数据：多半在练完、解锁手机以后的几分钟到几十分钟里推上来。先发过去也行，到了会改记录和卡片。</p>
         </template>
 
         <div class="group-title"><span class="i-lucide-inbox" />最近收到的<button v-if="ready" type="button" class="action" :disabled="busy" @click="syncNow">同步一下</button></div>

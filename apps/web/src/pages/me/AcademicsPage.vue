@@ -34,6 +34,7 @@ import {
   type AcademicsChange,
   type AcademicsRedo,
   type Course,
+  characterPronoun,
 } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -94,6 +95,8 @@ onMounted(async () => {
 
 const data = computed(() => store.state.data);
 const her = computed(() => chars.byId(app.activeCharacterId) ?? chars.list[0]);
+/** 她 / 他 / Ta：按角色卡选的人称 */
+const herP = computed(() => characterPronoun(her.value));
 const pick = computed(() => (data.value ? todayPick(data.value.courses, store.today) : null));
 const pickLead = computed(() => (pick.value ? leadLabel(itemLead(pick.value.item, store.today)) : null));
 const nowStep = computed(() => data.value?.road.findIndex((s) => s.state === 'now') ?? -1);
@@ -1213,7 +1216,7 @@ function undoWrite() {
         </button>
         <div class="sheet-title mt-5">看出你开始摆烂</div>
         <div class="text-[11.5px] text-ink-3 leading-relaxed">
-          每天看这几样：哪门课在追、哪一项到了该动手的时候还一点没动、欠着这些还打开了 B 站游戏（下面接了快捷指令的话）、你说了下面这些词、今天回话比平时短、好久没来、昨晚过了睡觉时间一个钟头还没睡。看出来当天就来找你（主动消息"看出你开始摆烂了"）；她怎么说写在对话、通话、主动消息预设的"学业"那几块里。
+          每天看这几样：哪门课在追、哪一项到了该动手的时候还一点没动、欠着这些还打开了 B 站游戏（下面接了快捷指令的话）、你说了下面这些词、今天回话比平时短、好久没来、昨晚过了睡觉时间一个钟头还没睡。看出来当天就来找你（主动消息"看出你开始摆烂了"）；{{ herP }}怎么说写在对话、通话、主动消息预设的"学业"那几块里。
         </div>
         <label class="lbl">
           你说了这些词就当回事（空格或逗号隔开）
@@ -1229,9 +1232,9 @@ function undoWrite() {
             <input v-model.number="watchForm.awayHours" class="box" type="number" :min="STUDY_WATCH_LIMITS.awayHours.min" :max="STUDY_WATCH_LIMITS.awayHours.max" step="1" />
           </label>
         </div>
-        <div class="sheet-title mt-5">打开 B 站、游戏时告诉她</div>
+        <div class="sheet-title mt-5">打开 B 站、游戏时告诉{{ herP }}</div>
         <div class="text-[11.5px] text-ink-3 leading-relaxed" data-testid="app-use-help">
-          欠着作业时，你第一次打开 B 站、游戏、小说这类 App，她马上来（"在看什么？带上我"）；关掉时拉你去书桌。什么都不欠时随便玩，她不提学习。网页 App 收不到快捷指令发来的东西，所以快捷指令发到你在「我的 → 云端与同步」里连的那个云端（不用另外再弄一个），App 同步时拿回来：
+          欠着作业时，你第一次打开 B 站、游戏、小说这类 App，{{ herP }}马上来（"在看什么？带上我"）；关掉时拉你去书桌。什么都不欠时随便玩，{{ herP }}不提学习。网页 App 收不到快捷指令发来的东西，所以快捷指令发到你在「我的 → 云端与同步」里连的那个云端（不用另外再弄一个），App 同步时拿回来：
           <ol class="pl-4 mt-1 list-decimal">
             <li>快捷指令 → 自动化 → 新建 → App，选 B 站这些，勾"已打开"，选"立即运行"。</li>
             <li>动作加"获取 URL 内容"：网址填下面的，方法 POST；头部加 Authorization，值是 Bearer、一个空格、上报令牌；请求体 JSON，加两项文本：app 填 App 的名字（例如 哔哩哔哩），event 填 open。</li>
@@ -1253,7 +1256,7 @@ function undoWrite() {
         <div v-else class="text-[11.5px] text-warn mt-1">要先连上云端（我的 → 云端与同步），并部署最新的 Worker。</div>
         <div class="sheet-title mt-5">说一句记一笔</div>
         <div class="text-[11.5px] text-ink-3 leading-relaxed" data-testid="voice-note-help">
-          走在路上想到个思路，说一句就记下，她马上回你。聊天里 ＋ → 记一笔、打"记一笔：…"，今天的书桌上、课下面每一项的笔记图标也能记。说的这条同样发到「云端与同步」连的那个云端。记在说到的那一项上，没说到就记在今天的书桌上那一项。
+          走在路上想到个思路，说一句就记下，{{ herP }}马上回你。聊天里 ＋ → 记一笔、打"记一笔：…"，今天的书桌上、课下面每一项的笔记图标也能记。说的这条同样发到「云端与同步」连的那个云端。记在说到的那一项上，没说到就记在今天的书桌上那一项。
           快捷指令新建一个：动作"听写文本"，再加"获取 URL 内容"：网址 <span class="num">{{ hub.config.url }}/v1/ingest/note</span>，方法 POST，头部和上面一样，请求体 JSON 加一项文本 text，值选"听写的文本"。放到主屏或者叫 Siri 运行。
         </div>
         <button v-if="appUseReady && hub.supportsVoiceNotes" type="button" class="text-accent-ink text-[12px] mt-1" @click="copyOut(`${hub.config.url}/v1/ingest/note`, '网址')">复制记一笔的网址</button>

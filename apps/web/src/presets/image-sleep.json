@@ -282,7 +282,7 @@
     },
     {
       "identifier": "capSleepSaid",
-      "name": "要画的画面 · 她刚说的话",
+      "name": "要画的画面 · Ta刚说的话",
       "role": "user",
       "content": "{{pronoun}}刚小声说\"{{sleep_said}}\"",
       "marker": false,
