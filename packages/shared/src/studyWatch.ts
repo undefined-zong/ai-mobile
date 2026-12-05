@@ -63,8 +63,8 @@ export interface StudySnapshot {
   watch: StudyWatchSettings;
   /** 作品集里最近的几篇（"日期 题目"，新的在前）：她记着，过几天提起来 */
   works?: string[];
-  /** 晚上锁手机：几点锁（排"快锁手机了"）、手机上现在设着的密码（早上她那条消息带给你；不进提示词） */
-  lock?: { at: string; code: string };
+  /** 晚上锁手机：几点锁（排"快锁手机了"、早上提一句换新密码）；密码不上云端 */
+  lock?: { at: string };
 }
 
 /** 学业页还什么都没填时为 null（聊天里不发这一块） */
@@ -91,7 +91,7 @@ export function studySnapshot(a: Academics | null | undefined): StudySnapshot | 
     })),
     watch: studyWatchSettings(a.watch),
     ...(a.proofs?.length ? { works: [...a.proofs].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 4).map((p) => `${p.date} ${p.title}${p.from ? `（${p.from}）` : ''}`) } : {}),
-    ...(a.lock ? { lock: { at: a.lock.at, code: a.lock.code } } : {}),
+    ...(a.lock ? { lock: { at: a.lock.at } } : {}),
   };
 }
 
@@ -243,7 +243,7 @@ export const STUDY_FLAGS = {
   study: '学业：填了学业（大目标或课）',
   'study-slacking': '学业：她今天看出你开始摆烂了',
   'watch-owing': '学业：一起看完散场时你还欠着作业',
-  'lock-morning': '学业：早上这条后面附着锁屏密码',
+  'lock-morning': '学业：早上该换锁屏密码了（旧的、新的在学业页上）',
   'study-note': '学业：你刚记了一笔',
 } as const;
 export type StudyFlag = Exclude<keyof typeof STUDY_FLAGS, 'watch-owing' | 'lock-morning' | 'study-note'>;

@@ -783,7 +783,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
       </div>
     </van-popup>
 
-    <van-popup v-model:show="noteOpen" position="bottom" round :style="{ maxHeight: '80%' }">
+    <van-popup v-model:show="noteOpen" position="bottom" round :style="{ maxHeight: '92%' }">
       <NoteSheet v-if="noteOpen" @save="onNote" @close="noteOpen = false" />
     </van-popup>
 

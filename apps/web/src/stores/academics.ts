@@ -2,6 +2,7 @@ import {
   academicsAiSettings,
   studyWatchSettings,
   newLockCode,
+  NOTE_MAX,
   lockNextFor,
   type StudyWatchSettings,
   type StudyNote,
@@ -279,10 +280,13 @@ export const useAcademicsStore = defineStore('academics', () => {
   /** id：快捷指令说的那一笔用云端给的（几台设备各拉一次也只记一次） */
   function addNote(courseId: string, itemId: string, text: string, from: StudyNote['from'], at = Date.now(), id?: string): StudyNote | null {
     const it = item(courseId, itemId);
-    const t = text.trim().slice(0, 500);
+    const t = text.trim().slice(0, NOTE_MAX);
     if (!it || !t) return null;
-    if (id && state.data?.courses.some((c) => c.items.some((i) => i.notes?.some((n) => n.id === id)))) return null;
-    const note: StudyNote = { id: id ?? uid('n'), date: today.value, at, text: t, from };
+    // 同一条（快捷指令那条按 id）记过了：不再记，把记过的那条给回去
+    const had = id ? state.data?.courses.flatMap((c) => c.items.flatMap((i) => i.notes ?? [])).find((n) => n.id === id) : undefined;
+    if (had) return had;
+    // 哪天记的按记的时候算（快捷指令昨晚说的，今天早上才同步进来，也记在昨天）
+    const note: StudyNote = { id: id ?? uid('n'), date: rhythmDate(new Date(at), useEnvironmentStore().settings.timezone), at, text: t, from };
     it.notes = [...(it.notes ?? []), note];
     return note;
   }
@@ -331,15 +335,22 @@ export const useAcademicsStore = defineStore('academics', () => {
 
   // —— 晚上锁手机（第 2 条，screenLock.ts）——
   /** 设几点锁：第一次设时出一个密码，你在设置里设上后点"设好了" */
+  /** 几点锁：第一次设马上生效；设好以后改要在 iPhone 上输密码，所以先记着，早上换密码时一起换上 */
   function setLockTime(at: string, code?: string) {
     if (!state.data || !/^\d{1,2}:\d{2}$/.test(at)) return;
-    state.data.lock = state.data.lock ? { ...state.data.lock, at } : { at, code: code ?? newLockCode() };
+    const l = state.data.lock;
+    if (!l) state.data.lock = { at, code: code ?? newLockCode() };
+    else if (!l.setOn) state.data.lock = { ...l, at };
+    else {
+      const { nextAt: _, ...rest } = l;
+      state.data.lock = at === l.at ? rest : { ...rest, nextAt: at };
+    }
   }
-  /** 设好了 / 换好了：今天出的新密码成了手机上设着的 */
+  /** 设好了 / 换好了：今天出的新密码成了手机上设着的，改过的几点锁也换上 */
   function lockApplied() {
     const l = state.data?.lock;
     if (!l) return;
-    state.data!.lock = { at: l.at, code: l.next?.code ?? l.code, setOn: today.value };
+    state.data!.lock = { at: l.nextAt ?? l.at, code: l.next?.code ?? l.code, setOn: today.value };
   }
   /** 白天该换新密码了就出一个（打开学业页时） */
   function lockRotate(nowMin: number, wakeTime: string) {

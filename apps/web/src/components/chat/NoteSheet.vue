@@ -41,7 +41,7 @@ function toAcademics() {
       <select v-model="target" class="note-field" aria-label="记在哪一项上">
         <option v-for="o in options" :key="o.key" :value="o.key">{{ o.label }}</option>
       </select>
-      <textarea v-model="text" class="note-field mt-2" rows="4" placeholder="想到的思路、要查的东西" aria-label="记一笔" />
+      <textarea v-model="text" class="note-field note-text mt-2" rows="12" maxlength="4000" placeholder="想到的思路、要查的东西，写多长都行" aria-label="记一笔" />
       <van-button type="primary" round block native-type="submit" class="!mt-3" :disabled="!text.trim()">记下</van-button>
     </template>
     <template v-else>
@@ -52,6 +52,10 @@ function toAcademics() {
 </template>
 
 <style scoped>
+.note-text {
+  min-height: 42vh;
+  resize: vertical;
+}
 .note-field {
   width: 100%;
   padding: 10px 12px;

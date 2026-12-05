@@ -1,3 +1,4 @@
+import { watch } from 'vue';
 import { chatNote, noteTarget, type AcademicItem, type Course, type StudyNote } from '@app/shared';
 import { useAcademicsStore } from '@/stores/academics';
 import { useAppStore } from '@/stores/app';
@@ -50,6 +51,12 @@ export async function noteToHer(n: Noted, chatId?: string): Promise<void> {
   })();
   if (!ch) return;
   chat.push(ch.id, 'user', [{ type: 'text', text: `记一笔 · ${n.course.name} · ${n.item.title}：${n.note.text}` }]);
+  // 她还在回上一句：等她说完再接你这条，不然这一笔她就不接话了
+  if (chat.streams[ch.id]) {
+    await new Promise<void>((done) => {
+      const stopWatch = watch(() => chat.streams[ch.id], (s) => { if (!s) { stopWatch(); done(); } });
+    });
+  }
   await chat.generate(ch.id, undefined, { flags: ['study-note'] });
 }
 

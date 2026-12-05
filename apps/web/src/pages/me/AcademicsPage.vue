@@ -36,7 +36,7 @@ import {
   type Course,
 } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
 import RichText from '@/components/common/RichText.vue';
@@ -526,12 +526,11 @@ function promiseDay(at: number): { text: string; due: boolean } {
   return { text: md(day), due: false };
 }
 
-// —— 晚上锁手机（第 2 条）：几点锁你定，密码 App 出；有课在追时锁着看不到，早上她带给你 ——
+// —— 晚上锁手机（第 2 条）：几点锁你定，密码 App 出；只在早上换密码那一阵、锁着且课都领先时给看（screenLock.ts）——
 const env = useEnvironmentStore();
 const nowTick = ref(Date.now());
 const tick = setInterval(() => {
   nowTick.value = Date.now();
-  rotateLock();
 }, 60_000);
 onBeforeUnmount(() => clearInterval(tick));
 const lock = computed(() => data.value?.lock ?? null);
@@ -543,10 +542,8 @@ const nowMin = computed(() => {
 const lockNow = computed(() =>
   lock.value && data.value ? lockView(lock.value, { today: store.today, nowMin: nowMin.value, wakeTime: wakeTime.value, behind: anyBehind(data.value.courses, store.today) }) : null,
 );
-function rotateLock() {
-  store.lockRotate(nowMin.value, wakeTime.value);
-}
-rotateLock();
+// 早上那一阵开着学业页也能等到：每分钟看一次该不该出新密码
+watch(nowMin, () => store.lockRotate(nowMin.value, wakeTime.value), { immediate: true });
 const lockShown = ref(false);
 const lockForm = ref<{ at: string; code: string } | null>(null);
 function openLock() {
@@ -821,6 +818,13 @@ function undoWrite() {
             <RichText :text="pick.item.first" />
           </div>
           <div v-if="pick.item.ref" class="text-[12px] text-ink-3 mt-1">{{ pick.item.ref }}</div>
+          <!-- 这一项记过的（最近三笔），和随手再记一笔 -->
+          <div v-for="n in (pick.item.notes ?? []).slice(-3)" :key="n.id" class="desk-note" data-testid="desk-note-row">
+            <span class="i-lucide-notebook-pen shrink-0 mt-[3px]" />
+            <span class="flex-1 min-w-0 line-clamp-2">{{ n.text }}</span>
+            <span class="shrink-0 text-ink-3">{{ md(n.date) }}</span>
+          </div>
+          <button type="button" class="add-btn mt-2" data-testid="desk-note" @click="openNote(pick.course, pick.item)"><span class="i-lucide-notebook-pen" />记一笔</button>
           <van-button type="primary" round block class="mt-3" data-testid="to-desk" @click="toDesk">
             <span class="inline-flex items-center gap-1.5"><span class="i-lucide-lamp-desk" />{{ her ? `和${her.name}去书桌` : '去书桌' }}</span>
           </van-button>
@@ -843,7 +847,7 @@ function undoWrite() {
           </button>
           <button v-if="shelfNext" type="button" class="shelf-row" data-testid="shelf-pick" @click="openPick">
             <span class="i-lucide-crosshair shrink-0" />
-            <span class="flex-1 min-w-0">读{{ shelfNext.title }}，挑最想啃的那题</span>
+            <span class="flex-1 min-w-0">读 {{ shelfNext.title }}，挑最想啃的那题</span>
           </button>
         </section>
 
@@ -907,17 +911,22 @@ function undoWrite() {
             <button type="button" class="text-accent-ink text-[12.5px]" data-testid="lock-edit" @click="openLock">{{ lock ? '改' : '设一下' }}</button>
           </div>
           <div v-if="!lock || !lockNow" class="text-[12px] text-ink-3 mt-1 leading-relaxed">
-            每晚到你定的点锁手机，只留这个 App。密码 App 出，你设上就藏起来：有课在追时，锁着看不到，早上{{ her ? her.name : 'Ta' }}带给你；课都领先时想看随时看。
+            每晚到你定的点锁手机，只留这个 App。密码 App 出，你设上就收起来，白天点哪儿都看不到；每天早上起床后换一个新的。锁着的时候：有课在追看不到，课都领先能看。
           </div>
           <template v-else>
-            <div class="text-[12px] text-ink-3 mt-1">每晚 {{ lock.at }} 锁，{{ wakeTime }} 解开</div>
+            <div class="text-[12px] text-ink-3 mt-1">每晚 {{ lock.at }} 锁，{{ wakeTime }} 解开<template v-if="lock.nextAt">；明早换密码时改成 {{ lock.nextAt }} 锁</template></div>
             <div v-if="lockNow.kind === 'set'" class="mt-2 text-[13px] leading-relaxed" data-testid="lock-rotate">
-              今天换个新密码：设置 → 屏幕使用时间 → 更改屏幕使用时间密码。旧的 <b class="num">{{ lockNow.old }}</b>，新的 <b class="num">{{ lockNow.code }}</b>
+              {{ lockNow.until }} 前换个新密码：设置 → 屏幕使用时间 → 更改屏幕使用时间密码。旧的 <b class="num">{{ lockNow.old }}</b>，新的 <b class="num">{{ lockNow.code }}</b>
+              <template v-if="lock.nextAt">。停用时间也一起改成 {{ lock.nextAt }} 到 {{ wakeTime }}。</template>
+              <div class="mt-1 text-[11.5px] text-ink-3">换好或者过了 {{ lockNow.until }} 就收起来。</div>
               <div class="mt-1.5"><van-button size="small" round type="primary" @click="store.lockApplied()">换好了</van-button></div>
             </div>
-            <div v-else-if="lockNow.kind === 'hidden'" class="mt-2 text-[13px]" data-testid="lock-hidden">有课在追，密码早上 {{ lockNow.until }} {{ her ? her.name : 'Ta' }}带给你</div>
+            <div v-else-if="lockNow.kind === 'hidden'" class="mt-2 text-[13px]" data-testid="lock-hidden">有课在追，密码锁着的时候看不到；{{ lockNow.until }} 起床后换新的时候给你</div>
+            <div v-else-if="lockNow.kind === 'sealed'" class="mt-2 text-[13px] text-ink-2" data-testid="lock-sealed">
+              {{ lockNow.changed ? '今天换好了，密码收起来了' : '密码收起来了' }}；明早 {{ lockNow.from }} 起换新的时候再给你
+            </div>
             <div v-else class="mt-2 text-[13px] flex items-center gap-2">
-              <span>{{ lockNow.night ? '课都领先，想看就看' : '密码' }}</span>
+              <span>课都领先，想看就看</span>
               <b v-if="lockShown" class="num" data-testid="lock-code">{{ lockNow.code }}</b>
               <button v-else type="button" class="text-accent-ink" @click="lockShown = true">看密码</button>
             </div>
@@ -1133,7 +1142,7 @@ function undoWrite() {
     <van-popup :show="!!proofForm" position="bottom" round :style="{ maxHeight: '90%' }" @update:show="(v: boolean) => !v && (proofForm = null)">
       <form v-if="proofForm" class="sheet" data-testid="proof-sheet" @submit.prevent="saveProof">
         <div class="sheet-title">誊一篇，收进作品集</div>
-        <input v-model="proofForm.title" class="box" placeholder="题目：证明紧集上的连续函数一致连续" aria-label="题目" />
+        <input v-model="proofForm.title" class="box mt-3" placeholder="题目：证明紧集上的连续函数一致连续" aria-label="题目" />
         <input v-model="proofForm.from" class="box mt-2" placeholder="出处：实分析 HW5 第 3 题" aria-label="出处" />
         <textarea v-model="proofForm.body" class="box mt-2" rows="8" placeholder="证明，公式用 $…$" aria-label="证明" />
         <van-button type="primary" round block native-type="submit" class="!mt-2" :disabled="!proofForm.title.trim()">收进作品集</van-button>
@@ -1141,7 +1150,7 @@ function undoWrite() {
     </van-popup>
 
     <!-- 记一笔 -->
-    <van-popup :show="!!noteForm" position="bottom" round :style="{ maxHeight: '80%' }" @update:show="(v: boolean) => !v && (noteForm = null)">
+    <van-popup :show="!!noteForm" position="bottom" round :style="{ maxHeight: '92%' }" @update:show="(v: boolean) => !v && (noteForm = null)">
       <form v-if="noteForm" class="sheet" data-testid="note-sheet" @submit.prevent="saveNote">
         <div class="sheet-title">记一笔 · {{ noteForm.title }}</div>
         <div v-for="n in noteItem?.notes ?? []" :key="n.id" class="promise-row">
@@ -1149,7 +1158,7 @@ function undoWrite() {
           <span class="shrink-0 text-[12px] text-ink-3">{{ md(n.date) }}</span>
           <button type="button" class="icon-btn shrink-0" aria-label="删掉这一笔" @click="store.removeNote(noteForm.courseId, noteForm.itemId, n.id)"><span class="i-lucide-x" /></button>
         </div>
-        <textarea v-model="noteForm.text" class="box mt-2" rows="3" placeholder="想到的思路、要查的东西" aria-label="记一笔" />
+        <textarea v-model="noteForm.text" class="box mt-2 note-text" rows="12" maxlength="4000" placeholder="想到的思路、要查的东西，写多长都行" aria-label="记一笔" />
         <van-button type="primary" round block native-type="submit" class="!mt-3" :disabled="!noteForm.text.trim()">记下</van-button>
       </form>
     </van-popup>
@@ -1162,17 +1171,18 @@ function undoWrite() {
           几点锁
           <input v-model="lockForm.at" class="box" type="time" required />
         </label>
-        <div class="text-[11.5px] text-ink-3">到起床时间（{{ wakeTime }}，环境设置里改）解开。早上那条主动消息后面附着密码。</div>
-        <div class="sheet-title mt-4">在 iPhone 上设</div>
+        <div class="text-[11.5px] text-ink-3">到起床时间（{{ wakeTime }}，环境设置里改）解开。<template v-if="!lockFirst">设好以后改几点锁要在 iPhone 上输密码，所以明早换密码的时候一起改。</template></div>
+        <div class="lbl mt-3">在 iPhone 上设</div>
         <ol class="text-[12.5px] leading-relaxed pl-4 list-decimal">
           <li>设置 → 屏幕使用时间 → 停用时间：按计划，从 {{ lockForm.at }} 到 {{ wakeTime }}，打开"停用期间阻止"。</li>
           <li>始终允许：只留这个 App。加到主屏的网页 App 能不能出现在这个列表里说不准，找不到就只留"电话"。</li>
           <li v-if="lockFirst">"使用屏幕使用时间密码"，输入 <b class="num">{{ lockForm.code }}</b>，设好后点下面的"设好了"，密码就藏起来。</li>
-          <li v-else>改了几点锁，设置里的停用时间也要跟着改（要输密码）。</li>
+          <li v-else>改了几点锁：明早换密码时，停用时间也照着改。</li>
         </ol>
-        <div class="text-[11.5px] text-ink-3 mt-1">设密码时它会问 Apple ID：知道 Apple ID 密码就能重设这个密码。</div>
+        <div class="text-[11.5px] text-ink-3 mt-1">设密码、换密码的时候新密码你是看得到的；设密码时它还会问 Apple ID，知道 Apple ID 密码就能重设。这把锁拦的是半夜顺手打开。</div>
         <van-button type="primary" round block native-type="submit" class="!mt-3">{{ lockFirst ? '设好了' : '保存' }}</van-button>
-        <van-button v-if="lock && lockNow?.kind !== 'hidden'" round block class="!mt-2" @click="stopLock">不锁了</van-button>
+        <van-button v-if="lock && (lockNow?.kind === 'set' || lockNow?.kind === 'open')" round block class="!mt-2" @click="stopLock">不锁了</van-button>
+        <div v-else-if="lock" class="text-[11.5px] text-ink-3 mt-2 text-center">想不锁了：明早 {{ wakeTime }} 起换密码的时候能点「不锁了」</div>
       </form>
     </van-popup>
 
@@ -1221,7 +1231,7 @@ function undoWrite() {
         </div>
         <div class="sheet-title mt-5">打开 B 站、游戏时告诉她</div>
         <div class="text-[11.5px] text-ink-3 leading-relaxed" data-testid="app-use-help">
-          欠着作业时，你第一次打开 B 站、游戏、小说这类 App，她马上来（"在看什么？带上我"）；关掉时拉你去书桌。什么都不欠时随便玩，她不提学习。iPhone 的快捷指令告诉云端你打开、关掉了哪个：
+          欠着作业时，你第一次打开 B 站、游戏、小说这类 App，她马上来（"在看什么？带上我"）；关掉时拉你去书桌。什么都不欠时随便玩，她不提学习。网页 App 收不到快捷指令发来的东西，所以快捷指令发到你在「我的 → 云端与同步」里连的那个云端（不用另外再弄一个），App 同步时拿回来：
           <ol class="pl-4 mt-1 list-decimal">
             <li>快捷指令 → 自动化 → 新建 → App，选 B 站这些，勾"已打开"，选"立即运行"。</li>
             <li>动作加"获取 URL 内容"：网址填下面的，方法 POST；头部加 Authorization，值是 Bearer、一个空格、上报令牌；请求体 JSON，加两项文本：app 填 App 的名字（例如 哔哩哔哩），event 填 open。</li>
@@ -1240,10 +1250,10 @@ function undoWrite() {
             <template v-if="lastApp">上次收到：{{ lastApp }}</template>
           </div>
         </template>
-        <div v-else class="text-[11.5px] text-warn mt-1">要先连上云端（我的 → 云端），并部署最新的 Worker。</div>
+        <div v-else class="text-[11.5px] text-warn mt-1">要先连上云端（我的 → 云端与同步），并部署最新的 Worker。</div>
         <div class="sheet-title mt-5">说一句记一笔</div>
         <div class="text-[11.5px] text-ink-3 leading-relaxed" data-testid="voice-note-help">
-          走在路上想到个思路，说一句就记下，她马上回你。聊天里打"记一笔：…"、课下面每一项的笔记图标也能记。记在说到的那一项上，没说到就记在今天的书桌上那一项。
+          走在路上想到个思路，说一句就记下，她马上回你。聊天里 ＋ → 记一笔、打"记一笔：…"，今天的书桌上、课下面每一项的笔记图标也能记。说的这条同样发到「云端与同步」连的那个云端。记在说到的那一项上，没说到就记在今天的书桌上那一项。
           快捷指令新建一个：动作"听写文本"，再加"获取 URL 内容"：网址 <span class="num">{{ hub.config.url }}/v1/ingest/note</span>，方法 POST，头部和上面一样，请求体 JSON 加一项文本 text，值选"听写的文本"。放到主屏或者叫 Siri 运行。
         </div>
         <button v-if="appUseReady && hub.supportsVoiceNotes" type="button" class="text-accent-ink text-[12px] mt-1" @click="copyOut(`${hub.config.url}/v1/ingest/note`, '网址')">复制记一笔的网址</button>
@@ -1268,7 +1278,7 @@ function undoWrite() {
         </div>
         <div class="text-[11.5px] text-ink-3 mt-3 leading-relaxed">
           令牌在 Canvas 左边的"账户 → 设置"里，"已批准的集成"下面点"新访问许可证"生成（英文界面是 Account → Settings → New Access Token）。
-          Canvas 不让浏览器直接读，经过你的云端 Hub 转一下，令牌只随每次请求带过去，Hub 不存。
+          Canvas 不让浏览器直接读，经过你的云端（我的 → 云端与同步，就是那一个）转一下，令牌只随每次请求带过去，云端不存。
           接上以后，从程序里收集时把 Canvas 上的课、作业、截止、交没交、课程大纲和日历上的考试一起交给 AI（往前、往后看几天按上面的设置）；截止日期和交没交以 Canvas 为准，AI 漏掉的还没交的作业程序自己补上。
         </div>
         <div class="flex items-center gap-3 mt-3">
@@ -1278,7 +1288,7 @@ function undoWrite() {
           <span v-if="canvasTest" :class="['text-[12px] flex-1 min-w-0', canvasTest.ok ? 'text-ink-2' : 'text-warn']">{{ canvasTest.text }}</span>
         </div>
         <button type="button" class="link-row mt-2" @click="goFix('/me/sync')">
-          <span class="i-lucide-cloud" /><span class="flex-1">云端 Hub</span><span class="text-ink-3">{{ hubCanvasState }}</span><span class="i-lucide-chevron-right text-ink-3" />
+          <span class="i-lucide-cloud" /><span class="flex-1">云端与同步</span><span class="text-ink-3">{{ hubCanvasState }}</span><span class="i-lucide-chevron-right text-ink-3" />
         </button>
         <div v-if="data?.canvasSkip?.length" class="src-row items-center">
           <span class="flex-1">你删掉过的 {{ data.canvasSkip.length }} 门课和项，程序不再从 Canvas 补回来</span>
@@ -1362,6 +1372,17 @@ function undoWrite() {
   gap: 3px;
   font-size: 12.5px;
   color: var(--accent-ink);
+}
+.note-text {
+  min-height: 42vh;
+}
+.desk-note {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
 }
 .add-btn.muted {
   color: var(--ink-3);

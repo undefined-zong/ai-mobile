@@ -1,4 +1,5 @@
 import type { StudySignal } from './studyWatch.ts';
+import { NOTE_MAX } from './studyNotes.ts';
 
 /**
  * 你打开、关掉了哪个 App（设计文档 §9.19 第 1 条）：iPhone 快捷指令的自动化（"App → 打开 / 关闭"，选 B 站、YouTube、游戏、小说……）
@@ -38,7 +39,7 @@ export interface VoiceNote {
 /** 快捷指令推上来的记一笔：{"text": "…"}；不对时是一句说明 */
 export function parseVoiceNote(body: unknown, now: number, id: string): VoiceNote | string {
   const b = body && typeof body === 'object' ? body as Record<string, unknown> : {};
-  const text = typeof b.text === 'string' ? b.text.trim().slice(0, 500) : '';
+  const text = typeof b.text === 'string' ? b.text.trim().slice(0, NOTE_MAX) : '';
   if (!text) return '请求体要有 text（记的内容），例如 {"text": "实分析第三题可以试试单调收敛"}';
   return { id, text, at: now };
 }

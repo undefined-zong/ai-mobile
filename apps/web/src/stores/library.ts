@@ -931,6 +931,12 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     added: ['lockSoon', 'lockMorning'],
   },
   {
+    // 学业第 2 条：锁屏密码不再跟着早上那条消息发（聊天记录里一翻就有），早上她只提一句去学业页换
+    id: 'proactive:lock-page',
+    file: 'proactive.json',
+    replaced: { lockMorning: ["【早上把锁屏密码带给{{user}}】{{user}}晚上锁了手机，密码在你这儿。这条消息后面程序会附上密码，你不用写数字，像顺手递过去那样说一句就行，比如\"喏 早上好\"\"密码还你～\"。"] },
+  },
+  {
     // 学业第 6 条：你记了一笔，她回一句拉你趁热去写（聊天里打"记一笔：…"、学业页点的；快捷指令说的走主动消息），加上就开着
     id: 'study:note',
     files: ['chat-daily.json', 'proactive.json'],

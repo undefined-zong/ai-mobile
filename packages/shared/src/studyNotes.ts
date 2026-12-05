@@ -45,7 +45,12 @@ export function noteTarget(courses: Course[], text: string, today: string): { co
   return todayPick(courses, today);
 }
 
-/** 一项记过的，一行一笔（旧的在前），给 AI 看、给书桌摆 */
+/** 一笔最多存多少字（写一整段思路也放得下） */
+export const NOTE_MAX = 4000;
+/** 给 AI 看时一笔最多带多少字（全文在学业页、书桌上） */
+const NOTE_PROMPT_MAX = 300;
+
+/** 一项记过的，一行一笔（旧的在前），给 AI 看 */
 export function noteLines(item: Pick<AcademicItem, 'notes'>, limit = 8): string[] {
-  return (item.notes ?? []).slice(-limit).map((n) => `${n.date} ${n.text}`);
+  return (item.notes ?? []).slice(-limit).map((n) => `${n.date} ${n.text.length > NOTE_PROMPT_MAX ? `${n.text.slice(0, NOTE_PROMPT_MAX)}…` : n.text}`);
 }

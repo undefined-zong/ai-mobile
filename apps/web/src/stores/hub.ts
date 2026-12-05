@@ -863,8 +863,14 @@ export const useHubStore = defineStore('hub', () => {
     const since = config.noteCursor ?? 0;
     const fresh = r.notes.filter((n) => n.at > since);
     if (!fresh.length) return;
-    for (const n of fresh) recordNote(n.text, 'voice', undefined, n.at, n.id);
-    config.noteCursor = Math.max(since, ...fresh.map((n) => n.at));
+    // 记不上的（还没有课、课里没有没做完的）：游标停在它前面，下次同步再记，不能丢（同一条按 id 不会记两次）
+    let cursor = since;
+    for (const n of [...fresh].sort((a, b) => a.at - b.at)) {
+      if (!recordNote(n.text, 'voice', undefined, n.at, n.id)) break;
+      cursor = n.at;
+    }
+    if (cursor === since) return;
+    config.noteCursor = cursor;
     await save();
   }
   /** 建（或者换）上报令牌：旧的马上失效 */

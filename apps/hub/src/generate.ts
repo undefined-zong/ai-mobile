@@ -10,8 +10,9 @@ import {
  * 排期、到点再看一遍、拼提示词都用这一个
  */
 /** 早上的消息带上锁屏密码（学业页设了锁手机时；第 2 条）：程序附在她的话后面，不进提示词 */
-export function lockCodeFor(context: ProactiveContext, t: Touchpoint): string | null {
-  return t.ruleId === 'morning' && context.study?.lock?.code ? context.study.lock.code : null;
+/** 早上这一条：设了锁手机时提一句该换新密码了（密码只在学业页早上那一阵给，聊天记录里不留） */
+export function lockMorning(context: ProactiveContext, t: Touchpoint): boolean {
+  return t.ruleId === 'morning' && !!context.study?.lock;
 }
 
 export function studyOf(context: ProactiveContext, now: number): StudySignal[] {
@@ -68,7 +69,7 @@ export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now:
       : context.chatLength + live.filter(({ m }) => m.createdAt > chat.lastMessageAt).length,
     type: 'quiet', now: date, timeZone, vars: chat.vars, loreState: chat.loreState, dryRun: true, model,
     // lock-morning：早上这一条后面程序附上锁屏密码（她不用写数字）
-    flags: [...(context.flags ?? []), ...studyFlags(context.study ?? null, signals), t.ruleId, ...(lockCodeFor(context, t) ? ['lock-morning'] : [])],
+    flags: [...(context.flags ?? []), ...studyFlags(context.study ?? null, signals), t.ruleId, ...(lockMorning(context, t) ? ['lock-morning'] : [])],
   });
   return { result, preset };
 }
@@ -112,8 +113,6 @@ export async function generateMessage(context: ProactiveContext, credentials: Pr
       if (tag.kind === 'watch') parts.push({ type: 'invite', kind: 'watch', title: tag.title, link: tag.link });
     }
     if (!parts.length) throw new Error('主动消息模型返回了空内容');
-    const code = lockCodeFor(context, t);
-    if (code) parts.push({ type: 'text', text: `锁屏密码 ${code}` });
     meta = { agent: 'proactive', model: r.model, latencyMs: r.latencyMs, fellBack: r.fellBack,
       tokens: (r.usage?.inputTokens ?? estimateTokens(JSON.stringify(request.messages))) + (r.usage?.outputTokens ?? estimateTokens(r.text)) };
   }
