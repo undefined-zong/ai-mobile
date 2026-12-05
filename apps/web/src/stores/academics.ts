@@ -2,6 +2,7 @@ import {
   academicsAiSettings,
   studyWatchSettings,
   newLockCode,
+  NOTE_MAX,
   lockNextFor,
   type StudyWatchSettings,
   type StudyNote,
@@ -194,6 +195,9 @@ export const useAcademicsStore = defineStore('academics', () => {
     // 记过的一笔一笔不在表单里，照旧留着
     c.items[i] = { id: old.id, ...link, ...f, ...(done ? { done } : {}), ...(old.notes?.length ? { notes: old.notes } : {}) };
     if (done && !old.done) madeIt(`做完了 ${c.name} · ${f.title}`);
+    // 学业上动过的（第 5 条"起床几个小时还一样都没动"看它）：做完、进度往前推
+    if (done && !old.done) logDay(`做完了 ${c.name} · ${f.title}`);
+    else if (f.progress > old.progress) logDay(`${c.name} · ${f.title} 进度 ${Math.round(old.progress * 100)}% → ${Math.round(f.progress * 100)}%`);
     return true;
   }
 
@@ -211,6 +215,7 @@ export const useAcademicsStore = defineStore('academics', () => {
     it.done = !it.done;
     if (it.done) it.progress = 1;
     if (it.done) madeIt(`做完了 ${course(courseId)?.name ?? ''} · ${it.title}`);
+    if (it.done) logDay(`做完了 ${course(courseId)?.name ?? ''} · ${it.title}`);
   }
 
   /** 你做出来了：她马上来看（第 4 条，services/studyProof.ts）；用到时才载入，免得和主动消息的 store 互相引用 */
@@ -279,10 +284,13 @@ export const useAcademicsStore = defineStore('academics', () => {
   /** id：快捷指令说的那一笔用云端给的（几台设备各拉一次也只记一次） */
   function addNote(courseId: string, itemId: string, text: string, from: StudyNote['from'], at = Date.now(), id?: string): StudyNote | null {
     const it = item(courseId, itemId);
-    const t = text.trim().slice(0, 500);
+    const t = text.trim().slice(0, NOTE_MAX);
     if (!it || !t) return null;
-    if (id && state.data?.courses.some((c) => c.items.some((i) => i.notes?.some((n) => n.id === id)))) return null;
-    const note: StudyNote = { id: id ?? uid('n'), date: today.value, at, text: t, from };
+    // 同一条（快捷指令那条按 id）记过了：不再记，把记过的那条给回去
+    const had = id ? state.data?.courses.flatMap((c) => c.items.flatMap((i) => i.notes ?? [])).find((n) => n.id === id) : undefined;
+    if (had) return had;
+    // 哪天记的按记的时候算（快捷指令昨晚说的，今天早上才同步进来，也记在昨天）
+    const note: StudyNote = { id: id ?? uid('n'), date: rhythmDate(new Date(at), useEnvironmentStore().settings.timezone), at, text: t, from };
     it.notes = [...(it.notes ?? []), note];
     return note;
   }
@@ -316,7 +324,7 @@ export const useAcademicsStore = defineStore('academics', () => {
   /** 那天做过的一件（录了新作业、挑了最想啃的题）：传记里那天不是空白 */
   function logDay(did: string) {
     if (!state.data) return;
-    state.data.days = [...(state.data.days ?? []), { date: today.value, did: did.slice(0, 120) }].slice(-500);
+    state.data.days = [...(state.data.days ?? []), { date: today.value, did: did.slice(0, 120), at: Date.now() }].slice(-500);
   }
   /** 读了下一份作业，挑了最想啃的那题：摆成书桌上开头那一题 */
   function pickProblem(courseId: string, itemId: string, problem: string): boolean {
@@ -331,15 +339,22 @@ export const useAcademicsStore = defineStore('academics', () => {
 
   // —— 晚上锁手机（第 2 条，screenLock.ts）——
   /** 设几点锁：第一次设时出一个密码，你在设置里设上后点"设好了" */
+  /** 几点锁：第一次设马上生效；设好以后改要在 iPhone 上输密码，所以先记着，早上换密码时一起换上 */
   function setLockTime(at: string, code?: string) {
     if (!state.data || !/^\d{1,2}:\d{2}$/.test(at)) return;
-    state.data.lock = state.data.lock ? { ...state.data.lock, at } : { at, code: code ?? newLockCode() };
+    const l = state.data.lock;
+    if (!l) state.data.lock = { at, code: code ?? newLockCode() };
+    else if (!l.setOn) state.data.lock = { ...l, at };
+    else {
+      const { nextAt: _, ...rest } = l;
+      state.data.lock = at === l.at ? rest : { ...rest, nextAt: at };
+    }
   }
-  /** 设好了 / 换好了：今天出的新密码成了手机上设着的 */
+  /** 设好了 / 换好了：今天出的新密码成了手机上设着的，改过的几点锁也换上 */
   function lockApplied() {
     const l = state.data?.lock;
     if (!l) return;
-    state.data!.lock = { at: l.at, code: l.next?.code ?? l.code, setOn: today.value };
+    state.data!.lock = { at: l.nextAt ?? l.at, code: l.next?.code ?? l.code, setOn: today.value };
   }
   /** 白天该换新密码了就出一个（打开学业页时） */
   function lockRotate(nowMin: number, wakeTime: string) {

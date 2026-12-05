@@ -161,7 +161,7 @@
     },
     {
       "identifier": "study",
-      "name": "学业（程序填你的课和她今天留意到的）",
+      "name": "学业（程序填你的课和Ta今天留意到的）",
       "role": "system",
       "content": "",
       "marker": true,

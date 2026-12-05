@@ -89,7 +89,7 @@ const SUWAN_WORLD: World = {
   id: 'world-suwan',
   characterId: 'suwan',
   name: '苏晚的小世界',
-  blurb: '她住的小公寓、读书的学校、周末常去的城里',
+  blurb: '住的小公寓、读书的学校、周末常去的城里',
   homeId: 'home',
   areaLabels: { home: '住处', campus: '学校', city: '城里' },
   schedule: [
@@ -157,7 +157,7 @@ const SUWAN_WORLD: World = {
       y: 24,
       backdrop: 'bedroom',
       indoor: true,
-      blurb: '她一个人住，卧室、餐桌、客厅',
+      blurb: '一个人住，卧室、餐桌、客厅',
       activities: [
         { sceneId: 'sleep', label: '卧室 · 哄睡' },
         { sceneId: 'read', label: '沙发 · 一起看书' },
@@ -216,7 +216,7 @@ const SUWAN_WORLD: World = {
       y: 40,
       backdrop: 'pool',
       indoor: true,
-      blurb: '她在学蛙泳，还不太会换气',
+      blurb: '在学蛙泳，还不太会换气',
       activities: [{ sceneId: 'exercise', label: '一起游泳' }],
     },
     {

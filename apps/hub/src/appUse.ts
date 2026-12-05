@@ -25,7 +25,7 @@ export async function appPost(body: unknown, env: Env, ctx?: ExecutionContext): 
   const sending = ids.length ? fireNow(env, ids, now).catch(() => undefined) : null;
   if (sending) ctx?.waitUntil(sending);
   // 快捷指令里"显示结果"能看到这一句
-  return json({ ok: true, message: ids.length ? '她知道了' : '记下了' });
+  return json({ ok: true, message: ids.length ? '记下了，马上来消息' : '记下了' });
 }
 
 /** 欠着作业时排"欠着作业去玩""玩完了"（每个角色一天各一次）；返回新排的 */

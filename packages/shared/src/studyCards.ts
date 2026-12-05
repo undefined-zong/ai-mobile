@@ -27,6 +27,8 @@ export interface StudyCard {
 export interface DayDone {
   date: string;
   did: string;
+  /** 几点做的（以前记的没有） */
+  at?: number;
 }
 
 /** 下一张抄什么（这门课下一项要用的那一处；上一张抄到哪了接着往下） */

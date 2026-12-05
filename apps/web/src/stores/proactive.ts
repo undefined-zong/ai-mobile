@@ -113,9 +113,9 @@ export const useProactiveStore = defineStore('proactive', () => {
     const time = substituteMacros('{{isodate}} {{time}}', macros);
     const quiet = `【主动消息】现在是 ${time}（${timeZone}），${persona.name}还没有来找你，由${c.name}先开口。这一次要做的事：${hint}。`;
     // 规则 id 当触发条件：预设里写给这条规则的块（怎么说）只在这一条发送，同云端
-    // 早上这一条后面附上锁屏密码（学业页设了锁手机时，同云端）
-    const lockCode = t.ruleId === 'morning' ? useAcademicsStore().state.data?.lock?.code : undefined;
-    const prompt = assembleForChat(ch, c, chat.list(ch.id), { type: 'quiet', dryRun: true, quiet, agent: 'proactive', now, flags: [t.ruleId, ...(lockCode ? ['lock-morning'] : [])] });
+    // 早上这一条：设了锁手机时提一句该换新密码了（密码只在学业页早上那一阵给，聊天里不写，同云端）
+    const lockMorning = t.ruleId === 'morning' && !!useAcademicsStore().state.data?.lock;
+    const prompt = assembleForChat(ch, c, chat.list(ch.id), { type: 'quiet', dryRun: true, quiet, agent: 'proactive', now, flags: [t.ruleId, ...(lockMorning ? ['lock-morning'] : [])] });
     const r = await services.llm.chat({
       agent: 'proactive',
       messages: toLLMMessages(prompt),
@@ -134,7 +134,6 @@ export const useProactiveStore = defineStore('proactive', () => {
       if (tag.kind === 'music') parts.push({ type: 'music', songId: '', title: tag.title, artist: tag.artist });
     }
     if (!parts.length) throw new AiError('empty', '模型回了一条空消息');
-    if (lockCode) parts.push({ type: 'text', text: `锁屏密码 ${lockCode}` });
     chat.lastPrompt[ch.id] = { prompt, at: Date.now() };
     const meta: Message['meta'] = { model: r.model, agent: 'proactive', latencyMs: r.latencyMs, tokens: r.tokens, ...(r.fellBack ? { fellBack: true } : {}) };
     return { parts, expression, meta };

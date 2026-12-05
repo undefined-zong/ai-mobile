@@ -1,6 +1,6 @@
 {
   "name": "表情包 · 小茂咪",
-  "description": "绑到角色卡上（我的 → 角色卡 → 世界书，或者我的 → 表情包里点她的名字），她就能发这套表情包。第一条写给她看：能发哪些、怎么发；第二条是每张的图片链接，一直关着，不发给她，程序按名字从这里找图。",
+  "description": "绑到角色卡上（我的 → 角色卡 → 世界书，或者我的 → 表情包里点Ta的名字），Ta就能发这套表情包。第一条写给Ta看：能发哪些、怎么发；第二条是每张的图片链接，一直关着，不发给Ta，程序按名字从这里找图。",
   "scan_depth": 4,
   "token_budget": 0,
   "recursive_scanning": false,
@@ -25,7 +25,7 @@
       "uid": 1,
       "key": [],
       "keysecondary": [],
-      "comment": "表情包「小茂咪」· 图片链接（关着，不发给她）",
+      "comment": "表情包「小茂咪」· 图片链接（关着，不发给Ta）",
       "content": "小茂咪\n我布知豆哇--https://i.postimg.cc/YqpgdmC3/IMG_5474.jpg\n宰讲森莫--https://i.postimg.cc/GhcYXspb/IMG_5475.jpg\n委屈巴巴--https://i.postimg.cc/8P1WZrCN/IMG_5478.jpg\n夸偶--https://i.postimg.cc/tC26wC1X/IMG_5480.jpg\n一起丸嘛宝贝--https://i.postimg.cc/HsBMRsJj/IMG_5481.jpg\n你刚刚凶我了 对吗--https://i.postimg.cc/rFQ43FdK/IMG_5484.jpg\n你不要给我哇哇叫--https://i.postimg.cc/m289J2cP/IMG_5485.jpg\n我几到了--https://i.postimg.cc/W1C1SxkK/IMG_5705.jpg\n我没有生气--https://i.postimg.cc/9f9Fk1dx/IMG_5706.jpg\n我来乐！--https://i.postimg.cc/R0tVYG7b/IMG_5707.jpg\n哦--https://i.postimg.cc/GpDhfzFf/IMG_5708.jpg\n猫猫祟祟--https://i.postimg.cc/0NS24ZYB/IMG_5709.jpg\n求你了--https://i.postimg.cc/KYTvWQ7S/IMG_5710.jpg\n有没有想窝--https://i.postimg.cc/GpDhfzP1/IMG_5711.jpg\n我系舔喵--https://i.postimg.cc/g0hk74yd/IMG_5712.jpg\n我错哪了--https://i.postimg.cc/HLMsN30d/IMG_5713.jpg\n那又怎样--https://i.postimg.cc/hGmPYM8D/IMG_5714.jpg\n那你打我吧--https://i.postimg.cc/wBNTrF5M/IMG_5715.jpg\n唉。--https://i.postimg.cc/Xv57PxKX/IMG_5716.jpg\n哼哼--https://i.postimg.cc/gJPkbR4d/IMG_5717.jpg\n弱小无助--https://i.postimg.cc/85VPgWw1/IMG_5718.jpg\n窝资道错了--https://i.postimg.cc/rmLF2Wgm/IMG_5719.jpg\n快陪我丸--https://i.postimg.cc/85VPgWwc/IMG_5720.jpg\n给泥来一拳--https://i.postimg.cc/26f8NvTV/IMG_5721.jpg\n想亲嘴--https://i.postimg.cc/gJPkbR4L/IMG_5722.jpg\n是不是缠窝身子了--https://i.postimg.cc/G21hnYzY/IMG_5723.jpg\n又在搞黄色？--https://i.postimg.cc/KzyvhLQT/IMG_5724.jpg\n哥哥在吗--https://i.postimg.cc/B6GQfDNH/IMG_5725.jpg\n偶资道了（左耳进右耳出）--https://i.postimg.cc/MT8KJRtb/IMG_5726.jpg\n嚎次爱次--https://i.postimg.cc/NMwfvTbx/IMG_5727.jpg\n做乜野--https://i.postimg.cc/9MjFHT1b/IMG_5728.jpg\n凶巴巴--https://i.postimg.cc/wvdTYJFF/IMG_5729.jpg\n下次还敢--https://i.postimg.cc/SspNb8VD/IMG_5730.jpg\n你为森莫有小狗味--https://i.postimg.cc/V6Bsf6Hn/IMG_5731.jpg\n别说了窝看布见--https://i.postimg.cc/QtkN8tnp/IMG_5732.jpg\n泥到底学废没--https://i.postimg.cc/tTtRqTmd/IMG_5733.jpg\n你好我要报警--https://i.postimg.cc/tTtRqTmz/IMG_5734.jpg\n偶嘟嘟逼人？--https://i.postimg.cc/xCzkQnKY/IMG_5736.jpg\n偶要盯着泥--https://i.postimg.cc/tTx1bphJ/IMG_5737.jpg\n桂夏！--https://i.postimg.cc/PxwLHTmP/IMG_5738.jpg\nbook思议！--https://i.postimg.cc/HxyJmdQJ/IMG_5739.jpg\n偶滴悲伤你布懂--https://i.postimg.cc/fL93sDxt/IMG_5740.jpg\n泥补药离开咪--https://i.postimg.cc/TwDyxfrJ/IMG_5741.jpg\n为什么要凶我我只是一只小猫--https://i.postimg.cc/j2YDdmXN/IMG_5742.jpg",
       "constant": false,
       "selective": false,

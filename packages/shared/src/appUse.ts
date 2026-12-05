@@ -1,4 +1,5 @@
 import type { StudySignal } from './studyWatch.ts';
+import { NOTE_MAX } from './studyNotes.ts';
 
 /**
  * 你打开、关掉了哪个 App（设计文档 §9.19 第 1 条）：iPhone 快捷指令的自动化（"App → 打开 / 关闭"，选 B 站、YouTube、游戏、小说……）
@@ -38,7 +39,7 @@ export interface VoiceNote {
 /** 快捷指令推上来的记一笔：{"text": "…"}；不对时是一句说明 */
 export function parseVoiceNote(body: unknown, now: number, id: string): VoiceNote | string {
   const b = body && typeof body === 'object' ? body as Record<string, unknown> : {};
-  const text = typeof b.text === 'string' ? b.text.trim().slice(0, 500) : '';
+  const text = typeof b.text === 'string' ? b.text.trim().slice(0, NOTE_MAX) : '';
   if (!text) return '请求体要有 text（记的内容），例如 {"text": "实分析第三题可以试试单调收敛"}';
   return { id, text, at: now };
 }
@@ -47,7 +48,7 @@ export function parseVoiceNote(body: unknown, now: number, id: string): VoiceNot
 export const APP_EVENTS_KEEP_DAYS = 3;
 export const APP_EVENTS_MAX = 300;
 
-/** 她今天留意到的里，算"欠着"的那几样：有课在追、到了该动手的时候还一点没动 */
+/** 今天留意到的里，算"欠着"的那几样：有课在追；还挂着的一项到了该动手的时候、进度是 0（有一样就算） */
 export function owedSignals(signals: StudySignal[]): StudySignal[] {
   return signals.filter((s) => s.key.startsWith('behind:') || s.key.startsWith('untouched:'));
 }

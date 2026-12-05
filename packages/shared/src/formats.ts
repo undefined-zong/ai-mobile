@@ -54,7 +54,7 @@ export const APP_MACROS: { name: string; desc: string }[] = [
 /** 触发条件里有特殊含义的写法（其余的是各功能的任务名，以自带预设为准） */
 export const TRIGGER_NOTES: { pattern: string; desc: string }[] = [
   { pattern: Object.keys(LIFE_FLAGS).join(' / '), desc: '角色扮演预设：你人设里开了家务 / 健康系统时才发这块' },
-  { pattern: Object.keys(STUDY_FLAGS).join(' / '), desc: '角色扮演预设：填了学业时 / 她今天看出你开始摆烂时才发这块' },
+  { pattern: Object.keys(STUDY_FLAGS).join(' / '), desc: '角色扮演预设：填了学业时 / 角色今天看出你开始摆烂时才发这块' },
   { pattern: LEVEL_PREFIXES.map((p) => `${p}名字`).join(' / '), desc: '真心话大冒险 / 海龟汤 / 戳戳乐的尺度：一块一个尺度，名字是冒号后面的字' },
   { pattern: Object.keys(IMAGE_MODES).join(' / '), desc: `生图预设：画什么（${Object.values(IMAGE_MODES).join('、')}），只发对应的那块` },
   { pattern: 'outfit-free', desc: '生图预设：生图设置里关了"服装参考"时才发这块（不给角色和你的衣服，衣服由模型按画面自己设计）' },
@@ -207,12 +207,12 @@ function mentions(text: string, key: string): boolean {
 const OUTPUT_NOTES: Partial<Record<PresetCategory, string>> = {
   image: [
     '【生图预设】发给模型的每一个字、出图时加的每一个 tag 都在这个预设的块里，程序不往里加任何字，只给这一次的数据（宏）和类型（块的触发条件按它挑）。',
-    '- 数据宏：{{char}} {{pronoun}} {{user}}；{{char_appearance}}（她的外观 tags）{{char_count}}（里面的人数 tags）{{char_look}}（除了人数的）{{char_outfit}}（今天那套：名字（tags））{{char_outfit_name}} {{char_outfit_tags}} {{char_outfit_locked}}（锁定时的衣服 tags）{{char_negative}}；{{user_appearance}} {{user_outfit}} {{user_negative}}；{{image_place}} {{image_time}} {{image_weather}} {{image_expression}} {{image_size}} {{image_caption}}（写好的画面描述）{{image_recent}}（最近的对话，{{image_recent::N}} 是最后 N 句）；场景自己的数据（heart_where、study_progress、meal_label、date_spot……）。',
-    '- 类型：画什么（scene / portrait / face / background）、时刻（open、peek……）、场景名（heart、study、meal、sleep、date）、怎么在一起（remote / visit / bring）、duo（坐在她旁边）、outfit-free / outfit-locked / outfit-unlocked、size:<画幅>、场景自己的（heat-high、her-dozing、auto-caption……）；每个数据宏有值时多一个 has:<名字>，没值时多一个 no:<名字>。',
+    '- 数据宏：{{char}} {{pronoun}} {{user}}；{{char_appearance}}（角色的外观 tags）{{char_count}}（里面的人数 tags）{{char_look}}（除了人数的）{{char_outfit}}（今天那套：名字（tags））{{char_outfit_name}} {{char_outfit_tags}} {{char_outfit_locked}}（锁定时的衣服 tags）{{char_negative}}；{{user_appearance}} {{user_outfit}} {{user_negative}}；{{image_place}} {{image_time}} {{image_weather}} {{image_expression}} {{image_size}} {{image_caption}}（写好的画面描述）{{image_recent}}（最近的对话，{{image_recent::N}} 是最后 N 句）；场景自己的数据（heart_where、study_progress、meal_label、date_spot……）。',
+    '- 类型：画什么（scene / portrait / face / background）、时刻（open、peek……）、场景名（heart、study、meal、sleep、date）、怎么在一起（remote / visit / bring）、duo（坐在角色旁边）、outfit-free / outfit-locked / outfit-unlocked、size:<画幅>、场景自己的（heat-high、her-dozing、auto-caption……）；每个数据宏有值时多一个 has:<名字>，没值时多一个 no:<名字>。',
     '- 触发条件写几个时有一个对上就发；用 + 连起来（例如 heart+now、meal+side+has:meal_her_food）要每一部分都对上。',
     `- 模型的输出：${IMAGE_PROMPT_SECTIONS.map((k) => `${k}###…###（${IMAGE_PROMPT_SECTION_DOCS[k]}）`).join('；')}。别的段程序不读。`,
     `- 分人物（| 或者 Character N Prompt / Character N UC）时，两个人之间的动作写在各自那一段里，用 ${ACTION_TAG_PREFIXES.map((p) => `${p}#`).join(' / ')} 标出发起、承受、相互。`,
-    '- 分了人时，第 N 个人按触发条件写了 image-char:<N> 的块拼、负面按 image-char-negative:<N> 的块拼（块里 {{char_prompt}} {{char_uc}} 是模型给这个人写的，没有这样的块就用模型写的原样）；出图的块里 {{image_chars}} 是分了几个人，有 has:image_chars / no:image_chars，例如分了人时整体那段不加她的长相、改加在她那个人身上。',
+    '- 分了人时，第 N 个人按触发条件写了 image-char:<N> 的块拼、负面按 image-char-negative:<N> 的块拼（块里 {{char_prompt}} {{char_uc}} 是模型给这个人写的，没有这样的块就用模型写的原样）；出图的块里 {{image_chars}} 是分了几个人，有 has:image_chars / no:image_chars，例如分了人时整体那段不加角色的长相、改加在角色那个人身上。',
     '- 不发给模型、程序按它做事的块（触发条件）：image-prompt:<拼法> 拼出图的正向提示词，image-negative:<拼法> 拼负面词，image-size:<拼法> 是没定画幅时的画幅（拼法：scene / portrait / face / background / no-humans，no-humans 是 image### 写了 no humans 时）；这几块里还能用 {{image}}（image### 整段）{{image_count}}（里面的人数 tags）{{image_tags}}（除了人数的）{{negative}}（negative###）。没有 image-prompt 块时出图就是 image### 原样，没有 image-negative 块时负面词就是 negative### 原样。retry：格式不对时发给模型让它重写（没有就不重写）。vibe:<类型>：这次的类型对上时带上你人设立绘的 Vibe。',
     '旧写法（{"caption", "tags", "negative", "size"} 的 JSON、characters 字段、char### / user###）程序不再读：照参照预设的输出格式那块换成这种写法。',
   ].join('\n'),

@@ -66,7 +66,7 @@ const R = MESSAGE_RANGES;
           <template #right-icon><van-switch v-model="s.splitBubbles" size="22px" class="shrink-0" aria-label="回复分条显示" data-testid="split-bubbles" /></template>
         </van-cell>
       </van-cell-group>
-      <p class="note">她的回复按空行分成几个气泡，像连着发了几条消息。有 $$ 公式块或 HTML 排版的回复整段放在一个气泡里。</p>
+      <p class="note">角色的回复按空行分成几个气泡，像连着发了几条消息。有 $$ 公式块或 HTML 排版的回复整段放在一个气泡里。</p>
 
       <div class="group-title">HTML 渲染</div>
       <van-cell-group inset>

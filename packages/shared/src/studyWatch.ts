@@ -4,30 +4,27 @@ import type { AppEvent } from './appUse.ts';
 import { shiftDate, zonedDateKey, zonedInstant, zonedParts } from './timezone.ts';
 
 /**
- * 她看出你开始摆烂（设计文档 §9.19 第 5 条）：手机和云端用同一套算法。
- * 从学业页（哪门在追、哪项到了该动手的时候还没动）和聊天（说了"无所谓"这类话、回话比平时短、一整天没来）里看，
+ * 角色看出你开始摆烂（设计文档 §9.19 第 5 条）：手机和云端用同一套算法。
+ * 从学业页（哪门在追、哪项到了该动手的时候还没动）、App 里记着的学业功夫（陪伴学习、学业页上动过的）和聊天（一整天没来）里看，
  * 当天看出来当天算，第一天和第五天一样，没有分档。
  * 这里只写看到的事实；她拿这些怎么对你，写在预设里（"学业"那几块，触发条件 study、study-slacking，主动消息的 study-slack 规则）。
  */
 
-/** 她怎么看出你开始摆烂（学业页 → AI 设置里改） */
+/** 角色怎么看出你开始摆烂（学业页 → AI 设置里改） */
 export interface StudyWatchSettings {
-  /** 你在聊天里说了这些词，她就当回事 */
-  words: string[];
-  /** 今天回她的话平均只有平时的几成，算变短（0–1） */
-  shortRatio: number;
+  /** 起床后几个小时，学业上还一样都没动就记（studyMoves 里的一样都算动了） */
+  stillHours: number;
   /** 多少小时没来找她，算"一整天没来" */
   awayHours: number;
 }
 
 export const DEFAULT_STUDY_WATCH: StudyWatchSettings = {
-  words: ['无所谓', '随便', '不想管', '摆烂', '躺平', '不想写', '不想学', '算了'],
-  shortRatio: 0.5,
+  stillHours: 3,
   awayHours: 24,
 };
 
 export const STUDY_WATCH_LIMITS = {
-  shortRatio: { min: 0.1, max: 0.9 },
+  stillHours: { min: 1, max: 12 },
   awayHours: { min: 6, max: 96 },
 } as const;
 
@@ -38,10 +35,8 @@ export function studyWatchSettings(v: Partial<StudyWatchSettings> | null | undef
     const n = typeof x === 'number' ? x : typeof x === 'string' ? Number(x) : NaN;
     return Number.isFinite(n) ? Math.min(lim.max, Math.max(lim.min, n)) : fallback;
   };
-  const words = Array.isArray(v?.words) ? v.words.map((w) => (typeof w === 'string' ? w.trim() : '')).filter(Boolean).slice(0, 40) : d.words;
   return {
-    words,
-    shortRatio: num(v?.shortRatio, STUDY_WATCH_LIMITS.shortRatio, d.shortRatio),
+    stillHours: Math.round(num(v?.stillHours, STUDY_WATCH_LIMITS.stillHours, d.stillHours)),
     awayHours: Math.round(num(v?.awayHours, STUDY_WATCH_LIMITS.awayHours, d.awayHours)),
   };
 }
@@ -63,12 +58,43 @@ export interface StudySnapshot {
   watch: StudyWatchSettings;
   /** 作品集里最近的几篇（"日期 题目"，新的在前）：她记着，过几天提起来 */
   works?: string[];
-  /** 晚上锁手机：几点锁（排"快锁手机了"）、手机上现在设着的密码（早上她那条消息带给你；不进提示词） */
-  lock?: { at: string; code: string };
+  /** 晚上锁手机：几点锁（排"快锁手机了"、早上提一句换新密码）；密码不上云端 */
+  lock?: { at: string };
+  /** 昨天、今天学业上动过的（studyMoves）；以前上传的没有，那时第 5 条先不看 */
+  moved?: StudyMove[];
 }
 
-/** 学业页还什么都没填时为 null（聊天里不发这一块） */
-export function studySnapshot(a: Academics | null | undefined): StudySnapshot | null {
+/**
+ * 学业上动过的一样，App 里真记着的才算：
+ * - 陪伴学习专注满 STUDY_SESSION_MIN 分钟（聊天里的学习卡：几分钟、勾掉几件、约定做到没有、中途离开几次）；
+ * - 学业页：进度往前推、做完一项、记一笔、抄一张卡片、挑了最想啃的题、录了新作业、作品集多了一篇；
+ * - 日程计划上勾掉的一项（日程是从 Canvas、邮箱里读出来排的）。
+ * 一起看书不算（读的可能是小说）。
+ */
+export interface StudyMove {
+  /** 哪天（YYYY-MM-DD）；有 at 时按 at 算 */
+  date: string;
+  at?: number;
+  what: string;
+}
+
+/** 陪伴学习专注满几分钟才算动了 */
+export const STUDY_SESSION_MIN = 10;
+
+/** 学业页上动过的（date 不早于 since 的） */
+export function academicsMoves(a: Academics, since: string): StudyMove[] {
+  const out: StudyMove[] = [];
+  for (const c of a.courses) {
+    for (const i of c.items) for (const n of i.notes ?? []) if (n.date >= since) out.push({ date: n.date, at: n.at, what: `给${c.name} · ${i.title}记了一笔` });
+    for (const k of c.cards ?? []) if (k.date >= since) out.push({ date: k.date, at: k.at, what: `抄了${c.name}的卡片「${k.title}」` });
+  }
+  for (const d of a.days ?? []) if (d.date >= since) out.push({ date: d.date, ...(d.at ? { at: d.at } : {}), what: d.did });
+  for (const p of a.proofs) if (p.date >= since) out.push({ date: p.date, what: `作品集多了一篇：${p.title}` });
+  return out;
+}
+
+/** 学业页还什么都没填时为 null（聊天里不发这一块）；moved 是昨天、今天学业上动过的（studyMoves） */
+export function studySnapshot(a: Academics | null | undefined, moved?: StudyMove[]): StudySnapshot | null {
   if (!a || (!a.goal.trim() && !a.courses.length)) return null;
   return {
     goal: a.goal.trim(),
@@ -91,7 +117,8 @@ export function studySnapshot(a: Academics | null | undefined): StudySnapshot | 
     })),
     watch: studyWatchSettings(a.watch),
     ...(a.proofs?.length ? { works: [...a.proofs].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 4).map((p) => `${p.date} ${p.title}${p.from ? `（${p.from}）` : ''}`) } : {}),
-    ...(a.lock ? { lock: { at: a.lock.at, code: a.lock.code } } : {}),
+    ...(a.lock ? { lock: { at: a.lock.at } } : {}),
+    ...(moved ? { moved: [...moved].sort((x, y) => (x.at ?? 0) - (y.at ?? 0)).slice(-40) } : {}),
   };
 }
 
@@ -112,26 +139,7 @@ export interface WatchMessage {
 }
 
 const HOUR = 3_600_000;
-/** 和"平时"比时往前看几天 */
-const BASELINE_DAYS = 14;
-/** 今天至少回了几条、平时至少有几条，才比长短 */
-const MIN_TODAY = 3;
-const MIN_BASELINE = 10;
-
-function avgLen(list: WatchMessage[]): number {
-  return list.reduce((n, m) => n + [...m.text.trim()].length, 0) / Math.max(1, list.length);
-}
-
-/** 截一小段原话（她引用你说的） */
-function snippet(text: string, word: string): string {
-  const t = text.replace(/\s+/g, ' ').trim();
-  if ([...t].length <= 24) return t;
-  const at = t.indexOf(word);
-  const start = Math.max(0, at - 8);
-  return `${start > 0 ? '…' : ''}${t.slice(start, start + 22)}…`;
-}
-
-/** 算信号时另外知道的：快捷指令报上来的打开 / 关掉 App（第 1 条），你几点睡、几点起（看昨晚熬没熬夜） */
+/** 算信号时另外知道的：快捷指令报上来的打开 / 关掉 App（第 1 条），你几点睡、几点起（看起床后动没动、昨晚熬没熬夜） */
 export interface StudyWatchExtra {
   apps?: AppEvent[];
   sleepTime?: string;
@@ -146,14 +154,16 @@ const clock = (at: number, timeZone: string) => {
   const p = zonedParts(at, timeZone);
   return `${p.hour}:${String(p.minute).padStart(2, '0')}`;
 };
+/** 今天动过的（有几点的按几点算哪天） */
+const movedToday = (s: StudySnapshot, today: string, timeZone: string) => (s.moved ?? []).filter((m) => (m.at ? zonedDateKey(m.at, timeZone) : m.date) === today);
 
 /**
  * 她今天留意到的（没有就是空的）：
  * - 哪门课在追（学业页上的"正在追几天"）；
- * - 哪一项到了该动手的时候（领先 ≤ 0），一点还没动；
+ * - 每一项还挂着的：到了该动手的时候（领先 ≤ 0）、进度是 0，有一样就记；
  * - 欠着这些，今天还打开了 B 站、游戏这类 App（快捷指令报上来的）；
- * - 最近一天里你说了"无所谓"这类话（设置里的词）；
- * - 今天回她的话比平时短（平均长度不到平时的几成）；
+ * - 起床满几个小时（设置里的小时数），学业上还一样都没动：陪伴学习、学业页上的进度、做完、记一笔、卡片、挑题、录作业、作品集、日程上勾掉的，有一样就算动了；
+ *   嘴上在拖、在推、在敷衍，交给角色读聊天、对照"今天手上动过的"自己认；
  * - 好久没来找她（设置里的小时数）；
  * - 昨晚过了睡觉时间一个钟头还没睡（还在跟她聊、还开着 App）。
  */
@@ -169,27 +179,27 @@ export function studySignals(s: StudySnapshot, history: WatchMessage[], now: num
       out.push({ key: `behind:${c.name}`, text: `${c.name}正在追 ${-lead} 天${next ? `（下一项：${next.title}，真截止 ${next.due}）` : ''}`, at: dayStart });
     }
     for (const i of course.items) {
-      // 记过一笔也算动过了
-      if (i.done || i.progress > 0 || i.noted?.length || itemLead(i, today) > 0) continue;
-      out.push({ key: `untouched:${c.name}:${i.title}`, text: `${c.name}的${i.title}到了该动手的时候，还一点没动`, at: dayStart });
+      // 两样里有一样就记：到了该动手的时候、进度是 0（记一笔是给你用的，和这里无关）
+      if (i.done) continue;
+      const facts = [
+        ...(itemLead(i, today) <= 0 ? ['到了该动手的时候'] : []),
+        ...(i.progress <= 0 ? ['进度是 0'] : []),
+      ];
+      if (facts.length) out.push({ key: `untouched:${c.name}:${i.title}`, text: `${c.name}的${i.title}：${facts.join('、')}`, at: dayStart });
     }
   }
   const owing = out.length > 0;
   const opened = owing ? (extra.apps ?? []).filter((e) => e.event === 'open' && e.at >= dayStart && e.at <= now).sort((a, b) => b.at - a.at)[0] : undefined;
   if (opened) out.push({ key: 'watching', text: `欠着这些，${clock(opened.at, timeZone)} 打开了${opened.app}`, at: opened.at });
   const mine = history.filter((m) => m.role === 'user' && !m.deleted && m.text.trim()).sort((a, b) => a.createdAt - b.createdAt);
-  const words = s.watch.words;
-  const said = [...mine].reverse().find((m) => now - m.createdAt < 24 * HOUR && words.some((w) => m.text.includes(w)));
-  if (said) {
-    const w = words.find((x) => said.text.includes(x)) ?? '';
-    out.push({ key: 'words', text: `说了「${snippet(said.text, w)}」`, at: said.createdAt });
-  }
-  const todays = mine.filter((m) => m.createdAt >= dayStart);
-  const before = mine.filter((m) => m.createdAt < dayStart && m.createdAt >= dayStart - BASELINE_DAYS * 24 * HOUR);
-  if (todays.length >= MIN_TODAY && before.length >= MIN_BASELINE) {
-    const a = avgLen(todays);
-    const b = avgLen(before);
-    if (a < b * s.watch.shortRatio) out.push({ key: 'short', text: `今天回话比平时短（平均 ${Math.round(a)} 个字，平时 ${Math.round(b)} 个字）`, at: todays[MIN_TODAY - 1]!.createdAt });
+  // 起床满几个小时，学业上还一样都没动（嘴上在拖、在推、在敷衍读懂意思才认得出，交给角色读聊天，见预设"学业"那几块）
+  const wakeMin = hm(extra.wakeTime);
+  if (s.moved && wakeMin !== null) {
+    const due = zonedInstant(today, wakeMin, timeZone) + s.watch.stillHours * HOUR;
+    const talked = mine.filter((m) => m.createdAt >= dayStart).length;
+    if (now >= due && !movedToday(s, today, timeZone).length) {
+      out.push({ key: 'still', text: `起床 ${s.watch.stillHours} 个小时了，今天学业上一样都还空着（陪伴学习、进度、做完、记一笔、卡片、挑题、录作业、作品集、日程上勾掉的都是 0）${talked ? `，今天跟你聊了 ${talked} 条` : ''}`, at: due });
+    }
   }
   const last = mine.at(-1);
   if (last && now - last.createdAt >= s.watch.awayHours * HOUR) {
@@ -234,6 +244,10 @@ export function studyBlock(s: StudySnapshot, userName: string, now: number, time
     }
   }
   if (s.works?.length) lines.push(`${userName}最近做出来的（作品集）：${s.works.join('；')}`);
+  if (s.moved) {
+    const done = movedToday(s, today, timeZone);
+    lines.push(done.length ? `${userName}今天手上动过的（App 里记着的）：\n${done.map((m) => `- ${m.at ? `${clock(m.at, timeZone)} ` : ''}${m.what}`).join('\n')}` : `${userName}今天手上动过的（App 里记着的）：还空着`);
+  }
   lines.push(signals.length ? `你今天留意到的：\n${signals.map((x) => `- ${x.text}`).join('\n')}` : '你今天留意到的：没什么不对劲的');
   return lines.join('\n');
 }
@@ -241,9 +255,9 @@ export function studyBlock(s: StudySnapshot, userName: string, now: number, time
 /** 聊天、主动消息里学业那几块的触发条件 */
 export const STUDY_FLAGS = {
   study: '学业：填了学业（大目标或课）',
-  'study-slacking': '学业：她今天看出你开始摆烂了',
+  'study-slacking': '学业：角色今天看出你开始摆烂了',
   'watch-owing': '学业：一起看完散场时你还欠着作业',
-  'lock-morning': '学业：早上这条后面附着锁屏密码',
+  'lock-morning': '学业：早上该换锁屏密码了（旧的、新的在学业页上）',
   'study-note': '学业：你刚记了一笔',
 } as const;
 export type StudyFlag = Exclude<keyof typeof STUDY_FLAGS, 'watch-owing' | 'lock-morning' | 'study-note'>;

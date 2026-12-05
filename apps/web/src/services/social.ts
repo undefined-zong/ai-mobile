@@ -103,7 +103,7 @@ export function memoriesText(c: Character, _userName: string): string {
  * 发一条朋友圈要的输入（按角色）：角色卡、今天的节律、记得的事、最近的聊天和朋友圈。
  * 她在社群里发帖、回应时也用这一份（只用角色、节律、记忆、聊天那几项）
  */
-export function socialContextOf(c: Character, preset: Preset | null, opts: { /** 自己发不发朋友圈（上传云端的那份按设置；手动让她发时不看） */ enabled?: boolean } = {}): SocialContext {
+export function socialContextOf(c: Character, preset: Preset | null, opts: { /** 自己发不发朋友圈（上传云端的那份按设置；手动让角色发时不看） */ enabled?: boolean } = {}): SocialContext {
   const chat = useChatStore().chatOfCharacter(c.id);
   const userName = userNameFor(c.id);
   const day = dayOf(c.id);

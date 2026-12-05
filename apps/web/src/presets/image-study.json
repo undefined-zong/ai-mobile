@@ -402,7 +402,7 @@
     },
     {
       "identifier": "capStudyDozing",
-      "name": "要画的画面 · 她睡着了",
+      "name": "要画的画面 · Ta睡着了",
       "role": "user",
       "content": "{{char}}趴在桌上睡着了（进度 {{study_progress}}%）",
       "marker": false,
@@ -417,7 +417,7 @@
     },
     {
       "identifier": "capStudyStuck",
-      "name": "要画的画面 · 她卡住了",
+      "name": "要画的画面 · Ta卡住了",
       "role": "user",
       "content": "{{char}}卡住了，盯着书皱眉（进度 {{study_progress}}%）",
       "marker": false,
@@ -432,7 +432,7 @@
     },
     {
       "identifier": "capStudyFocusGoal",
-      "name": "要画的画面 · 她在专心做手头的事",
+      "name": "要画的画面 · Ta在专心做手头的事",
       "role": "user",
       "content": "{{char}}在专心做\"{{study_goal}}\"（进度 {{study_progress}}%）",
       "marker": false,
@@ -447,7 +447,7 @@
     },
     {
       "identifier": "capStudyFocusPlain",
-      "name": "要画的画面 · 她在专心学习",
+      "name": "要画的画面 · Ta在专心学习",
       "role": "user",
       "content": "{{char}}在专心学习（进度 {{study_progress}}%）",
       "marker": false,
@@ -507,7 +507,7 @@
     },
     {
       "identifier": "capStudyVisit",
-      "name": "要画的画面 · 你坐在她旁边",
+      "name": "要画的画面 · 你坐在Ta旁边",
       "role": "user",
       "content": "在{{image_place}}，{{user}}坐在{{pronoun}}旁边",
       "marker": false,
@@ -523,7 +523,7 @@
     },
     {
       "identifier": "capStudyBring",
-      "name": "要画的画面 · 她坐在你对面",
+      "name": "要画的画面 · Ta坐在你对面",
       "role": "user",
       "content": "在{{image_place}}，{{pronoun}}坐在{{user}}对面",
       "marker": false,
@@ -571,7 +571,7 @@
     },
     {
       "identifier": "capStudyNoticed",
-      "name": "要画的画面 · 她发现你在看",
+      "name": "要画的画面 · Ta发现你在看",
       "role": "user",
       "content": "{{char}}发现{{user}}在看{{pronoun}}，抬头和{{user}}对上了眼",
       "marker": false,
@@ -586,7 +586,7 @@
     },
     {
       "identifier": "capStudyUnnoticed",
-      "name": "要画的画面 · 她没发现你在看",
+      "name": "要画的画面 · Ta没发现你在看",
       "role": "user",
       "content": "{{char}}没发现{{user}}在看{{pronoun}}",
       "marker": false,
@@ -631,7 +631,7 @@
     },
     {
       "identifier": "capStudyMineHer",
-      "name": "要画的画面 · 你这边 · 她隔着屏幕陪着",
+      "name": "要画的画面 · 你这边 · Ta隔着屏幕陪着",
       "role": "user",
       "content": "{{user}}在{{study_her_place}}，隔着屏幕陪着（不在画面里）",
       "marker": false,
