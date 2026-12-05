@@ -1,4 +1,5 @@
 import { courseLead, itemLead, nextItem, type Academics } from './academics.ts';
+import { cardSuggestion } from './studyCards.ts';
 import type { AppEvent } from './appUse.ts';
 import { shiftDate, zonedDateKey, zonedInstant, zonedParts } from './timezone.ts';
 
@@ -53,6 +54,9 @@ export interface StudySnapshot {
   courses: {
     name: string;
     incomplete?: boolean;
+    /** 卡片抄了几张、下一张抄什么（累了也能干，studyCards.ts） */
+    cards?: number;
+    cardNext?: string;
     /** noted：记一笔记过的（最近几笔，"日期 内容"） */
     items: { title: string; due: string; days: number; progress: number; done?: boolean; first?: string; scope?: string; noted?: string[] }[];
   }[];
@@ -72,6 +76,8 @@ export function studySnapshot(a: Academics | null | undefined): StudySnapshot | 
     courses: a.courses.map((c) => ({
       name: c.name,
       ...(c.incomplete ? { incomplete: true } : {}),
+      ...(c.cards?.length ? { cards: c.cards.length } : {}),
+      cardNext: cardSuggestion(c),
       items: c.items.map((i) => ({
         title: i.title,
         due: i.due,
@@ -84,7 +90,7 @@ export function studySnapshot(a: Academics | null | undefined): StudySnapshot | 
       })),
     })),
     watch: studyWatchSettings(a.watch),
-    ...(a.proofs.length ? { works: [...a.proofs].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 4).map((p) => `${p.date} ${p.title}${p.from ? `（${p.from}）` : ''}`) } : {}),
+    ...(a.proofs?.length ? { works: [...a.proofs].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 4).map((p) => `${p.date} ${p.title}${p.from ? `（${p.from}）` : ''}`) } : {}),
     ...(a.lock ? { lock: { at: a.lock.at, code: a.lock.code } } : {}),
   };
 }
@@ -223,6 +229,8 @@ export function studyBlock(s: StudySnapshot, userName: string, now: number, time
     if (pick) {
       const it = pick.item;
       lines.push(`今天最该做的：${pick.course} · ${it.title}${it.scope ? `（${it.scope}）` : ''}${it.first ? `；开头：${it.first}` : ''}${it.noted?.length ? `；${userName}记过：${it.noted.join(' / ')}` : ''}`);
+      const c = s.courses.find((x) => x.name === pick!.course);
+      lines.push(`${userName}累了也能干的（${userName}自己挑）：抄${pick.course}的卡片（${c?.cards ? `抄了 ${c.cards} 张，` : ''}下一张：${c?.cardNext ?? ''}）、把证出来的誊干净收进作品集、录新作业、读${it.title}挑最想啃的那题`);
     }
   }
   if (s.works?.length) lines.push(`${userName}最近做出来的（作品集）：${s.works.join('；')}`);

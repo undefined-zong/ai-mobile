@@ -5,6 +5,10 @@ import {
   ACADEMICS_TASKS,
   bioRows,
   STUDY_WATCH_LIMITS,
+  CARD_KINDS,
+  cardSuggestion,
+  dayLog,
+  type CardKind,
   zonedDateKey,
   zonedParts,
   anyBehind,
@@ -94,7 +98,7 @@ const pick = computed(() => (data.value ? todayPick(data.value.courses, store.to
 const pickLead = computed(() => (pick.value ? leadLabel(itemLead(pick.value.item, store.today)) : null));
 const nowStep = computed(() => data.value?.road.findIndex((s) => s.state === 'now') ?? -1);
 const me = computed(() => usePersonaStore().defaultPersona);
-const rows = computed(() => (data.value ? bioRows(data.value.proofs, data.value.bio ?? [], data.value.road, store.today) : []));
+const rows = computed(() => (data.value ? bioRows(data.value.proofs, data.value.bio ?? [], data.value.road, store.today, dayLog(data.value)) : []));
 /** 传记的这一章：数学家之路上现在这一站 */
 const chapter = computed(() => {
   const road = data.value?.road ?? [];
@@ -283,6 +287,8 @@ function saveItem() {
     showToast('名字和截止日期要填上');
     return;
   }
+  // 录了新作业：传记里那天不是空白（第 7 条）
+  if (!f.id) store.logDay(`录了${f.courseName} · ${f.title.trim()}`);
   itemForm.value = null;
 }
 async function dropItem() {
@@ -587,6 +593,52 @@ function itemState(item: AcademicItem) {
   return item.done ? { text: '做完了', tone: 'clear' as const } : leadLabel(itemLead(item, store.today));
 }
 
+// —— 卡片和累了也能干（第 7 条）：你挑，她不派活；做了这些，传记里那天不是空白 ——
+const cardsOf = ref<string | null>(null);
+const cardsCourse = computed(() => data.value?.courses.find((c) => c.id === cardsOf.value) ?? null);
+const cardForm = ref<{ id: string | null; kind: CardKind; title: string; body: string; source: string }>({ id: null, kind: 'def', title: '', body: '', source: '' });
+const cardKindOptions = (Object.keys(CARD_KINDS) as CardKind[]).map((k) => ({ value: k, label: CARD_KINDS[k] }));
+function openCards(c: Course) {
+  cardsOf.value = c.id;
+  const last = [...(c.cards ?? [])].sort((a, b) => b.at - a.at)[0];
+  cardForm.value = { id: null, kind: 'def', title: '', body: '', source: last?.source ?? '' };
+}
+function editCard(id: string) {
+  const k = cardsCourse.value?.cards?.find((x) => x.id === id);
+  if (k) cardForm.value = { id: k.id, kind: k.kind, title: k.title, body: k.body, source: k.source ?? '' };
+}
+function saveCard() {
+  const c = cardsCourse.value;
+  const f = cardForm.value;
+  if (!c) return;
+  if (f.id) store.updateCard(c.id, f.id, f);
+  else if (!store.addCard(c.id, f)) return showToast('名字或内容写一样');
+  cardForm.value = { id: null, kind: f.kind, title: '', body: '', source: f.source };
+}
+/** 累了也能干那一栏：今天书桌上那门课（没有就第一门）的 */
+const shelfCourse = computed(() => pick.value?.course ?? data.value?.courses[0] ?? null);
+const shelfNext = computed(() => (shelfCourse.value ? nextItem(shelfCourse.value) : null));
+const pickForm = ref<{ courseId: string; itemId: string; title: string; scope: string; ref: string; text: string } | null>(null);
+function openPick() {
+  const c = shelfCourse.value;
+  const it = shelfNext.value;
+  if (!c || !it) return;
+  pickForm.value = { courseId: c.id, itemId: it.id, title: `${c.name} · ${it.title}`, scope: it.scope ?? '', ref: it.ref ?? '', text: it.first ?? '' };
+}
+function savePick() {
+  const f = pickForm.value;
+  if (!f || !store.pickProblem(f.courseId, f.itemId, f.text)) return;
+  pickForm.value = null;
+  showToast('摆上书桌了');
+}
+const proofForm = ref<{ title: string; from: string; body: string } | null>(null);
+function saveProof() {
+  const f = proofForm.value;
+  if (!f?.title.trim()) return;
+  if (!store.addProof(f.title, { from: f.from, body: f.body })) return showToast('作品集里已经有这个题目了');
+  proofForm.value = null;
+}
+
 function toDesk() {
   const p = pick.value;
   if (!p) return;
@@ -774,6 +826,27 @@ function undoWrite() {
           </van-button>
         </section>
 
+        <!-- 累了也能干：你挑一样 -->
+        <section v-if="shelfCourse" class="mx-4 mt-3 card-box" data-testid="shelf">
+          <div class="text-[13.5px] font-600">累了也能干</div>
+          <button type="button" class="shelf-row" data-testid="shelf-cards" @click="openCards(shelfCourse)">
+            <span class="i-lucide-layers shrink-0" />
+            <span class="flex-1 min-w-0">抄卡片 · {{ shelfCourse.name }}<span class="block text-[12px] text-ink-3 truncate">下一张：{{ cardSuggestion(shelfCourse) }}</span></span>
+          </button>
+          <button type="button" class="shelf-row" data-testid="shelf-proof" @click="proofForm = { title: '', from: '', body: '' }">
+            <span class="i-lucide-scroll-text shrink-0" />
+            <span class="flex-1 min-w-0">把证出来的誊干净，收进作品集</span>
+          </button>
+          <button type="button" class="shelf-row" data-testid="shelf-item" @click="newItem(shelfCourse)">
+            <span class="i-lucide-list-plus shrink-0" />
+            <span class="flex-1 min-w-0">录新作业</span>
+          </button>
+          <button v-if="shelfNext" type="button" class="shelf-row" data-testid="shelf-pick" @click="openPick">
+            <span class="i-lucide-crosshair shrink-0" />
+            <span class="flex-1 min-w-0">读{{ shelfNext.title }}，挑最想啃的那题</span>
+          </button>
+        </section>
+
         <!-- 课程 -->
         <div class="group-title flex items-center">
           <span class="flex-1">课程</span>
@@ -818,6 +891,7 @@ function undoWrite() {
               <div v-if="!c.items.length" class="text-[12.5px] text-ink-3 px-1 py-2">还没加作业或考试。</div>
               <div class="flex gap-2 mt-2">
                 <button type="button" class="add-btn" data-testid="add-item" @click="newItem(c)"><span class="i-lucide-plus" />加一项作业 / 考试</button>
+                <button type="button" class="add-btn" data-testid="course-cards" @click="openCards(c)"><span class="i-lucide-layers" />卡片 {{ c.cards?.length ?? 0 }}</button>
                 <span class="flex-1" />
                 <button type="button" class="add-btn muted" @click="editCourse(c)"><span class="i-lucide-pencil" />改这门课</button>
               </div>
@@ -930,6 +1004,10 @@ function undoWrite() {
           </div>
           <div v-else-if="r.kind === 'unwritten'" class="bio-wait">这一节等 AI 来写</div>
           <div v-else-if="r.kind === 'blank'" class="bio-blank">空白 · {{ r.days }} 天</div>
+          <div v-else-if="r.kind === 'day'" class="bio-day" data-testid="bio-day">
+            <span class="bio-date">{{ md(r.date) }}</span>
+            <span class="flex-1 min-w-0">{{ r.did.join('，') }}</span>
+          </div>
           <button v-else type="button" class="bio-entry" @click="openWork(r.entry.id)">
             <span class="bio-date">{{ md(r.entry.date) }}</span>
             <span class="flex-1 min-w-0">
@@ -1012,6 +1090,56 @@ function undoWrite() {
     </van-popup>
 
     <!-- AI 设置 -->
+    <!-- 一门课的卡片 -->
+    <van-popup :show="!!cardsCourse" position="bottom" round :style="{ height: '86%' }" @update:show="(v: boolean) => !v && (cardsOf = null)">
+      <div v-if="cardsCourse" class="sheet" data-testid="cards-sheet">
+        <div class="sheet-title">{{ cardsCourse.name }}的卡片 · {{ cardsCourse.cards?.length ?? 0 }} 张</div>
+        <div class="text-[12px] text-ink-3">下一张抄：{{ cardSuggestion(cardsCourse) }}</div>
+        <form class="mt-2" @submit.prevent="saveCard">
+          <Segmented v-model="cardForm.kind" :options="cardKindOptions" />
+          <input v-model="cardForm.title" class="box mt-2" placeholder="名字：紧集、Heine–Borel 定理" aria-label="卡片名字" />
+          <textarea v-model="cardForm.body" class="box mt-2" rows="4" placeholder="内容，公式用 $…$" aria-label="卡片内容" />
+          <input v-model="cardForm.source" class="box mt-2" placeholder="出处：讲义 §3.2、Rudin Thm 2.41" aria-label="出处" />
+          <van-button type="primary" round block native-type="submit" class="!mt-2">{{ cardForm.id ? '存好' : '抄下这一张' }}</van-button>
+        </form>
+        <div v-for="k in [...(cardsCourse.cards ?? [])].reverse()" :key="k.id" class="study-card">
+          <div class="flex items-center gap-2">
+            <span class="text-[11.5px] text-accent-ink">{{ CARD_KINDS[k.kind] }}</span>
+            <RichText class="flex-1 min-w-0 font-600 text-[13.5px]" :text="k.title" />
+            <button type="button" class="icon-btn" :aria-label="`改${k.title}`" @click="editCard(k.id)"><span class="i-lucide-pencil" /></button>
+            <button type="button" class="icon-btn" :aria-label="`删掉${k.title}`" @click="store.removeCard(cardsCourse.id, k.id)"><span class="i-lucide-x" /></button>
+          </div>
+          <RichText v-if="k.body" class="text-[13px] mt-1" :text="k.body" block />
+          <div class="text-[11.5px] text-ink-3 mt-1">{{ k.source ? `${k.source} · ` : '' }}{{ md(k.date) }}</div>
+        </div>
+      </div>
+    </van-popup>
+
+    <!-- 读下一份作业，挑最想啃的那题 -->
+    <van-popup :show="!!pickForm" position="bottom" round :style="{ maxHeight: '80%' }" @update:show="(v: boolean) => !v && (pickForm = null)">
+      <form v-if="pickForm" class="sheet" data-testid="pick-sheet" @submit.prevent="savePick">
+        <div class="sheet-title">{{ pickForm.title }}</div>
+        <div v-if="pickForm.scope" class="text-[13px]">{{ pickForm.scope }}</div>
+        <div v-if="pickForm.ref" class="text-[12px] text-ink-3 mt-1">{{ pickForm.ref }}</div>
+        <label class="lbl mt-2">
+          最想啃的那题（摆成书桌上开头那一题）
+          <textarea v-model="pickForm.text" class="box" rows="3" aria-label="最想啃的那题" />
+        </label>
+        <van-button type="primary" round block native-type="submit" class="!mt-2" :disabled="!pickForm.text.trim()">就它了</van-button>
+      </form>
+    </van-popup>
+
+    <!-- 誊一篇证明，收进作品集 -->
+    <van-popup :show="!!proofForm" position="bottom" round :style="{ maxHeight: '90%' }" @update:show="(v: boolean) => !v && (proofForm = null)">
+      <form v-if="proofForm" class="sheet" data-testid="proof-sheet" @submit.prevent="saveProof">
+        <div class="sheet-title">誊一篇，收进作品集</div>
+        <input v-model="proofForm.title" class="box" placeholder="题目：证明紧集上的连续函数一致连续" aria-label="题目" />
+        <input v-model="proofForm.from" class="box mt-2" placeholder="出处：实分析 HW5 第 3 题" aria-label="出处" />
+        <textarea v-model="proofForm.body" class="box mt-2" rows="8" placeholder="证明，公式用 $…$" aria-label="证明" />
+        <van-button type="primary" round block native-type="submit" class="!mt-2" :disabled="!proofForm.title.trim()">收进作品集</van-button>
+      </form>
+    </van-popup>
+
     <!-- 记一笔 -->
     <van-popup :show="!!noteForm" position="bottom" round :style="{ maxHeight: '80%' }" @update:show="(v: boolean) => !v && (noteForm = null)">
       <form v-if="noteForm" class="sheet" data-testid="note-sheet" @submit.prevent="saveNote">
@@ -1295,6 +1423,29 @@ function undoWrite() {
   margin: 18px auto 0;
   font-size: 12.5px;
   color: var(--ink-3);
+}
+.shelf-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 9px 0 0;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.study-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg-2);
+}
+.bio-day {
+  display: flex;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
 }
 .promise-row {
   display: flex;

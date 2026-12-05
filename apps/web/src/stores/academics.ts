@@ -5,6 +5,7 @@ import {
   lockNextFor,
   type StudyWatchSettings,
   type StudyNote,
+  type StudyCard,
   academicsCanvasSettings,
   currentChapter,
   rhythmDate,
@@ -290,6 +291,44 @@ export const useAcademicsStore = defineStore('academics', () => {
     if (it?.notes) it.notes = it.notes.filter((n) => n.id !== noteId);
   }
 
+  // —— 卡片和累了也能干（第 7 条，studyCards.ts）——
+  function addCard(courseId: string, f: Pick<StudyCard, 'kind' | 'title' | 'body' | 'source'>): boolean {
+    const c = course(courseId);
+    const title = f.title.trim().slice(0, 120);
+    const body = f.body.trim().slice(0, 8000);
+    if (!c || (!title && !body)) return false;
+    const source = f.source?.trim().slice(0, 120);
+    c.cards = [...(c.cards ?? []), { id: uid('k'), kind: f.kind, title, body, ...(source ? { source } : {}), date: today.value, at: Date.now() }];
+    return true;
+  }
+  function updateCard(courseId: string, cardId: string, f: Pick<StudyCard, 'kind' | 'title' | 'body' | 'source'>) {
+    const k = course(courseId)?.cards?.find((x) => x.id === cardId);
+    if (!k) return;
+    const source = f.source?.trim().slice(0, 120);
+    Object.assign(k, { kind: f.kind, title: f.title.trim().slice(0, 120), body: f.body.trim().slice(0, 8000) });
+    if (source) k.source = source;
+    else delete k.source;
+  }
+  function removeCard(courseId: string, cardId: string) {
+    const c = course(courseId);
+    if (c?.cards) c.cards = c.cards.filter((x) => x.id !== cardId);
+  }
+  /** 那天做过的一件（录了新作业、挑了最想啃的题）：传记里那天不是空白 */
+  function logDay(did: string) {
+    if (!state.data) return;
+    state.data.days = [...(state.data.days ?? []), { date: today.value, did: did.slice(0, 120) }].slice(-500);
+  }
+  /** 读了下一份作业，挑了最想啃的那题：摆成书桌上开头那一题 */
+  function pickProblem(courseId: string, itemId: string, problem: string): boolean {
+    const c = course(courseId);
+    const it = item(courseId, itemId);
+    const p = problem.trim().slice(0, 300);
+    if (!c || !it || !p) return false;
+    it.first = p;
+    logDay(`读了${c.name} · ${it.title}，挑了最想啃的：${p}`);
+    return true;
+  }
+
   // —— 晚上锁手机（第 2 条，screenLock.ts）——
   /** 设几点锁：第一次设时出一个密码，你在设置里设上后点"设好了" */
   function setLockTime(at: string, code?: string) {
@@ -484,6 +523,11 @@ export const useAcademicsStore = defineStore('academics', () => {
     setLockTime,
     addNote,
     removeNote,
+    addCard,
+    updateCard,
+    removeCard,
+    logDay,
+    pickProblem,
     lockApplied,
     lockRotate,
     clearLock,

@@ -8,6 +8,7 @@
 import type { StudyWatchSettings } from './studyWatch.ts';
 import type { ScreenLock } from './screenLock.ts';
 import type { StudyNote } from './studyNotes.ts';
+import type { DayDone, StudyCard } from './studyCards.ts';
 
 /** App 给自己定的目标比真截止早几天 */
 export const TARGET_LEAD_DAYS = 3;
@@ -45,6 +46,8 @@ export interface Course {
   name: string;
   /** 这门课是 incomplete，补完的期限写在它的项目上 */
   incomplete?: boolean;
+  /** 卡片（定义、定理、引理、例子，studyCards.ts） */
+  cards?: StudyCard[];
   /** 连着的 Canvas 课（"course:123"） */
   canvas?: string;
   items: AcademicItem[];
@@ -105,6 +108,8 @@ export interface Academics {
   watch?: Partial<StudyWatchSettings>;
   /** 晚上锁手机（屏幕使用时间的停用时间和密码，见 screenLock.ts）；没设是 undefined */
   lock?: ScreenLock;
+  /** 累了也能干那几样里做过的（录了新作业、挑了最想啃的题；卡片、记一笔按它们自己的日期算，见 studyCards.ts 的 dayLog） */
+  days?: DayDone[];
 }
 
 // —— AI 帮你填（「学业」的 API + "学业"预设）——
@@ -362,6 +367,13 @@ export function bioOutline(a: Academics, name: string, today: string, redo: Acad
     `书名：${name}传`,
     `现在这一章：${now ? chapterLabel(a.road, now) : '（数学家之路还没写）'}`,
     `这个月：${today.slice(0, 7)}`,
+    ...(() => {
+      // 作品集以外，每天做过的（抄卡片、记一笔、录作业、挑题）：最近两个月的
+      const [y = 0, mo = 1] = today.slice(0, 7).split('-').map(Number);
+      const from = mo === 1 ? `${y - 1}-12-01` : `${y}-${String(mo - 1).padStart(2, '0')}-01`;
+      const log = [...dayLog(a)].filter(([d]) => d >= from && d <= today).sort(([x], [y]) => x.localeCompare(y));
+      return log.length ? [`每天做过的（作品集以外，最近两个月）：\n${log.map(([d, did]) => `- ${d} ${did.join('，')}`).join('\n')}`] : [];
+    })(),
     sections.length ? `已经写好的几节（旧的在前）：\n${sections.map((s) => `【${s.month}${s.chapter ? ` · ${chapterLabel(a.road, s.chapter)}` : ''}】\n${s.text}`).join('\n\n')}` : '已经写好的：（还没有）',
     missing.length ? `还没写的月份：${missing.join('、')}` : '',
   ]
@@ -733,6 +745,7 @@ export type BioRow =
   | { kind: 'text'; key: string; section: BioSection }
   | { kind: 'unwritten'; key: string; month: string }
   | { kind: 'entry'; key: string; entry: ProofEntry }
+  | { kind: 'day'; key: string; date: string; did: string[] }
   | { kind: 'blank'; key: string; days: number };
 
 const SEASON = ['冬', '冬', '春', '春', '春', '夏', '夏', '夏', '秋', '秋', '秋', '冬'];
@@ -747,9 +760,34 @@ export function monthLabel(month: string): string {
  * 传记的一页页：新的在前，一个月一节（AI 写的正文，下面是这个月收进作品集的几篇）；
  * 某一节写的时候在数学家之路的另一站，就在它前面起一章；两篇之间没写的日子是空白页（今天不算，今天这页还能写）
  */
-export function bioRows(proofs: ProofEntry[], sections: BioSection[], road: RoadStep[], today: string): BioRow[] {
-  const entries = new Map<string, ProofEntry[]>();
-  for (const p of [...proofs].sort((a, b) => b.date.localeCompare(a.date))) {
+// —— 每天做过的（第 7 条：抄卡片、记一笔、录作业、挑题）——
+
+/** 每天做过的（卡片、记一笔、录作业、挑题）：日期 → 几句；传记里那天就不是空白 */
+export function dayLog(a: Academics): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const add = (date: string, text: string) => out.set(date, [...(out.get(date) ?? []), text]);
+  for (const c of a.courses) {
+    const cards = new Map<string, number>();
+    for (const k of c.cards ?? []) cards.set(k.date, (cards.get(k.date) ?? 0) + 1);
+    for (const [date, n] of cards) add(date, `抄了 ${n} 张${c.name}的卡片`);
+    const notes = new Map<string, number>();
+    for (const it of c.items) for (const n of it.notes ?? []) notes.set(n.date, (notes.get(n.date) ?? 0) + 1);
+    for (const [date, n] of notes) add(date, `给${c.name}记了 ${n} 笔`);
+  }
+  for (const d of a.days ?? []) add(d.date, d.did);
+  return out;
+}
+
+/** days：那天做过的（卡片、记一笔、录作业、挑题，studyCards.ts 的 dayLog）：那天算写过，不是空白 */
+export function bioRows(proofs: ProofEntry[], sections: BioSection[], road: RoadStep[], today: string, days: Map<string, string[]> = new Map()): BioRow[] {
+  type Dated = { id: string; date: string; row: BioRow };
+  const dated: Dated[] = [
+    ...proofs.map((p): Dated => ({ id: p.id, date: p.date, row: { kind: 'entry', key: p.id, entry: p } })),
+    ...[...days].filter(([date]) => date <= today).map(([date, did]): Dated => ({ id: `day:${date}`, date, row: { kind: 'day', key: `day:${date}`, date, did } })),
+  ];
+  const entries = new Map<string, Dated[]>();
+  // 新的在前；同一天作品集在前、那天做过的在后
+  for (const p of dated.sort((a, b) => b.date.localeCompare(a.date) || (a.row.kind === 'day' ? 1 : 0) - (b.row.kind === 'day' ? 1 : 0))) {
     const m = p.date.slice(0, 7);
     entries.set(m, [...(entries.get(m) ?? []), p]);
   }
@@ -773,7 +811,7 @@ export function bioRows(proofs: ProofEntry[], sections: BioSection[], road: Road
     list.forEach((entry, i) => {
       const between = i > 0 ? dayNumber(newer) - dayNumber(entry.date) - 1 : 0;
       if (between > 0) rows.push({ kind: 'blank', key: `blank:${entry.id}`, days: between });
-      rows.push({ kind: 'entry', key: entry.id, entry });
+      rows.push(entry.row);
       // 同一天的几篇之间不算空白
       if (entry.date < newer) newer = entry.date;
     });
