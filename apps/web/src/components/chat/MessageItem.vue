@@ -157,6 +157,17 @@ function codeNote(closed: boolean): string {
   return n ? `仅渲染最近 ${n} 条` : '已设为不渲染';
 }
 
+/**
+ * 她的回复按空行分成几个气泡，像连着发了几条消息（我的 → 消息设置 → 回复分条显示）。
+ * 有 $$ 公式块、HTML 排版时整段放一个气泡，免得把公式、标签拆断。
+ */
+function bubbles(text: string): string[] {
+  if (mine.value || narrator.value || !msgSettings.settings.splitBubbles) return [text];
+  if (text.includes('$$') || (htmlOn.value && /<[a-z][^>]*>/i.test(text))) return [text];
+  const out = text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
+  return out.length ? out : [text];
+}
+
 const blocks = computed<Block[]>(() => {
   const out: Block[] = [];
   textParts.value.forEach((p, pi) => {
@@ -164,7 +175,7 @@ const blocks = computed<Block[]>(() => {
     splitFences(shown(p.text)).forEach((s, si) => {
       if (s.kind === 'text') {
         const text = s.text.replace(/^\s*\n|\n\s*$/g, '');
-        if (text.trim()) out.push({ key: `${pi}-t${si}`, kind: 'text', text });
+        if (text.trim()) bubbles(text).forEach((t, bi) => out.push({ key: `${pi}-t${si}-${bi}`, kind: 'text', text: t }));
         return;
       }
       const frontend = isFrontendCode(s.code);
