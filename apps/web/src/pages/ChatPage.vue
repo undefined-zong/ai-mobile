@@ -8,6 +8,8 @@ import CameraSheet from '@/components/chat/CameraSheet.vue';
 import Composer from '@/components/chat/Composer.vue';
 import PhotoSendSheet from '@/components/chat/PhotoSendSheet.vue';
 import DrawSheet from '@/components/chat/DrawSheet.vue';
+import NoteSheet from '@/components/chat/NoteSheet.vue';
+import { noteToHer, recordNote } from '@/services/studyNotes';
 import MessageItem from '@/components/chat/MessageItem.vue';
 import MessageImageViewer from '@/components/chat/MessageImageViewer.vue';
 import Avatar from '@/components/common/Avatar.vue';
@@ -308,6 +310,10 @@ function onAction(id: string) {
       // 共同存钱罐：和她一起攒钱（不用先定目标，点开就能存）
       void router.push(`/piggy/${encodeURIComponent(c.id)}`);
       break;
+    case 'note':
+      // 记一笔（学业第 6 条）：挑记在哪一项上，写一句，她回一句拉你趁热去写
+      noteOpen.value = true;
+      break;
     case 'cg':
       // 直接调生图：选画什么、写一句画面（可以不写），不经过聊天模型
       drawOpen.value = true;
@@ -407,6 +413,13 @@ function answerDate(messageId: string, ok: boolean) {
 
 // —— 生成配图（＋ → 生成配图）——
 const drawOpen = ref(false);
+const noteOpen = ref(false);
+function onNote(target: { courseId: string; itemId: string }, text: string) {
+  const n = recordNote(text, 'chat', target);
+  noteOpen.value = false;
+  if (!n) return showToast('没记上：那一项找不到了');
+  void noteToHer(n, chatId.value);
+}
 function onDraw(req: { mode: ImageMode; caption: string }) {
   drawOpen.value = false;
   chatStore.drawImage(chatId.value, req);
@@ -768,6 +781,10 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
           {{ m.text || '［卡片］' }}
         </div>
       </div>
+    </van-popup>
+
+    <van-popup v-model:show="noteOpen" position="bottom" round :style="{ maxHeight: '80%' }">
+      <NoteSheet v-if="noteOpen" @save="onNote" @close="noteOpen = false" />
     </van-popup>
 
     <van-popup v-model:show="drawOpen" position="bottom" round :style="{ maxHeight: '90%' }">

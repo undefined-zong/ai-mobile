@@ -39,14 +39,16 @@ export function chatNoteFlags(text: string): string[] {
   return body && recordNote(body, 'chat') ? ['study-note'] : [];
 }
 
-/** 学业页上点的记一笔：在聊天里替你发一句"记一笔 · 课 · 项：…"，她回一句 */
-export async function noteToHer(n: Noted): Promise<void> {
-  const app = useAppStore();
-  const chars = useCharacterStore();
-  const her = chars.byId(app.activeCharacterId) ?? chars.list[0];
-  if (!her) return;
+/** 学业页、聊天 ＋ 里点的记一笔：在聊天里发出你记的"记一笔 · 课 · 项：…"，她回一句（chatId 不给时发给现在的她） */
+export async function noteToHer(n: Noted, chatId?: string): Promise<void> {
   const chat = useChatStore();
-  const ch = chat.chatOfCharacter(her.id) ?? chat.startChat(her);
+  const ch = chatId ? chat.chatById(chatId) : (() => {
+    const app = useAppStore();
+    const chars = useCharacterStore();
+    const her = chars.byId(app.activeCharacterId) ?? chars.list[0];
+    return her ? (chat.chatOfCharacter(her.id) ?? chat.startChat(her)) : undefined;
+  })();
+  if (!ch) return;
   chat.push(ch.id, 'user', [{ type: 'text', text: `记一笔 · ${n.course.name} · ${n.item.title}：${n.note.text}` }]);
   await chat.generate(ch.id, undefined, { flags: ['study-note'] });
 }
