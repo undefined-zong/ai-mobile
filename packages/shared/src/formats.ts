@@ -248,6 +248,8 @@ const KEY_TASK_MARKERS = new Set([
   'rhythmAsk',
   'healthProfile',
   'healthAsk',
+  'academicsCurrent',
+  'academicsInput',
   'parallelAsk',
   'parallelInput',
   'deviceToys',

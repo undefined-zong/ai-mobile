@@ -131,6 +131,7 @@ export interface RegexScript {
  * - health 健康：按你人设里的健康设置排这周和今天的健身计划、饮食计划；
  * - economy 经济：按角色卡和世界书写Ta的经济（用什么钱、生活水平、每月进账、每个月的钱花在哪）；
  * - planner 计划：日程系统里按邮件、日程、家务和健康排你这周和今天的计划；
+ * - academics 学业：AI 帮你填学业（从程序里收集课、作业、考试和进度，照你随口说的、粘进来的大纲填，补全一项）；
  * - parallel 平行时空：她看着你们俩今天的安排给你留言、回你的留言，你请她改日程时决定答不答应、怎么改；
  * - device 控制指令：心跳里按她说的话给连着的玩具写指令（Intiface Central）；
  * - novel 小说：创意工坊里和你商量设定、写章节和番外；
@@ -140,7 +141,7 @@ export interface RegexScript {
  * 前三类默认使用角色扮演的程序填充块，和 SillyTavern 的对话预设一样（角色卡、世界书、聊天记录……）；
  * 后几类是一次性的任务，程序填充块是这件任务的输入（要整理的聊天、要画的画面、她的世界……）。
  */
-export type PresetCategory = 'chat' | 'feature' | 'proactive' | 'theater' | 'summary' | 'image' | 'rhythm' | 'health' | 'economy' | 'planner' | 'parallel' | 'device' | 'novel' | 'sprite' | 'social' | 'diary' | 'assistant';
+export type PresetCategory = 'chat' | 'feature' | 'proactive' | 'theater' | 'summary' | 'image' | 'rhythm' | 'health' | 'economy' | 'planner' | 'academics' | 'parallel' | 'device' | 'novel' | 'sprite' | 'social' | 'diary' | 'assistant';
 
 export const PRESET_CATEGORIES: Record<PresetCategory, { label: string; desc: string; icon: string }> = {
   chat: { label: '对话', desc: '主对话：聊天气泡和剧场模式。每个角色选一个（角色设定 → 预设）', icon: 'i-lucide-message-circle-heart' },
@@ -156,6 +157,11 @@ export const PRESET_CATEGORIES: Record<PresetCategory, { label: string; desc: st
     label: '计划',
     desc: '你的日程计划（人设的日程系统）：每天到点看一遍新邮件、日程软件里这周的安排、家务和健康计划，排这周和今天的。AI 先决定调哪些 MCP 工具查什么，再写计划；查什么、怎么排、输出格式都在这里改（"我的 → 日程计划"）',
     icon: 'i-lucide-calendar-check',
+  },
+  academics: {
+    label: '学业',
+    desc: '学业页的"AI 帮你填"：从程序里收集（人设、Ta们知道的你、记忆、最近的聊天、陪伴学习和一起看书的记录、日程计划、平行时空、Google 日历）找出课、作业、考试、截止日期和进度；照你随口说的、粘进来的课程大纲和作业要求填；加一项时补全空着的。收集哪些地方（程序填充块的开关）、怎么认、输出格式都在这里改（用"学业"的 API）',
+    icon: 'i-lucide-school',
   },
   parallel: {
     label: '平行时空',
@@ -194,7 +200,7 @@ export const PRESET_CATEGORIES: Record<PresetCategory, { label: string; desc: st
   },
 };
 
-export const PRESET_CATEGORY_ORDER: PresetCategory[] = ['chat', 'feature', 'proactive', 'social', 'diary', 'theater', 'summary', 'image', 'rhythm', 'health', 'economy', 'planner', 'parallel', 'device', 'novel', 'sprite', 'assistant'];
+export const PRESET_CATEGORY_ORDER: PresetCategory[] = ['chat', 'feature', 'proactive', 'social', 'diary', 'theater', 'summary', 'image', 'rhythm', 'health', 'economy', 'planner', 'academics', 'parallel', 'device', 'novel', 'sprite', 'assistant'];
 
 /** 默认提供角色扮演编辑选项的分类（所有分类都可以互相复制）。 */
 export const ROLEPLAY_CATEGORIES: PresetCategory[] = ['chat', 'feature', 'proactive'];
@@ -259,7 +265,7 @@ export type LifeFlag = keyof typeof LIFE_FLAGS;
  * 任务类预设（小剧场、总结、生图）的程序填充块：只放这件任务每次的输入（要整理的聊天、要画的画面……）。
  * 说明、规则、输出格式都是预设里的普通块，可以改。
  */
-export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | 'health' | 'economy' | 'planner' | 'parallel' | 'device' | 'novel' | 'sprite' | 'social' | 'diary' | 'assistant', Record<string, string>> = {
+export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | 'health' | 'economy' | 'planner' | 'academics' | 'parallel' | 'device' | 'novel' | 'sprite' | 'social' | 'diary' | 'assistant', Record<string, string>> = {
   theater: {
     storyCharacter: '角色',
     storyWorld: 'Ta的世界（作息、手头的事、身边的人）',
@@ -321,6 +327,20 @@ export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | '
     plannerWeek: '这周的计划（排今天时）',
     plannerRecent: '最近几天的计划和做完了哪些',
     plannerAsk: '这次要做的',
+  },
+  academics: {
+    academicsNow: '今天（日期、星期、时区）',
+    academicsCurrent: '现在填着的学业（大目标、数学家之路、课和每一项带编号、作品集）',
+    academicsInput: '你这次给的（随口说的、粘进来的大纲和作业要求；补全一项时是表单里写着的）',
+    academicsPersona: '你（人设）',
+    academicsProfile: 'Ta们知道的你（画像卡）',
+    academicsMemories: '记忆（关于你的事、约定、待跟进）',
+    academicsChats: '最近的聊天里你说的话',
+    academicsStudy: '陪伴学习的记录（学了多久、任务做完没有）',
+    academicsReading: '一起看书的记录和书架上最近翻过的书',
+    academicsPlanner: '日程计划（这周的、今天的）',
+    academicsParallel: '平行时空里你自己记的事（往后几天）',
+    academicsCalendar: 'Google 日历里往后的安排（开着同步时）',
   },
   parallel: {
     parallelCharacter: '角色（名字、描述、性格、场景）',

@@ -148,6 +148,7 @@ export type AgentRole =
   | 'health'
   | 'economy'
   | 'planner'
+  | 'academics'
   | 'parallel'
   | 'device'
   | 'proactive'
@@ -333,6 +334,13 @@ export const AGENT_META: Record<
     capability: 'chat',
     runsOn: 'both',
     icon: 'i-lucide-calendar-check',
+  },
+  academics: {
+    label: '学业',
+    desc: '学业页的"AI 帮你填"：从程序里收集（聊天、记忆、陪伴学习、一起看书、日程计划、平行时空、Google 日历）找出课、作业、考试、截止日期和进度，照你随口说的、粘进来的课程大纲填，加一项时补全空着的；要读一大堆材料、照格式写，选上下文长、听话的模型',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-school',
   },
   parallel: {
     label: '平行时空',

@@ -1,13 +1,25 @@
-import { rhythmDate, type AcademicItem, type Academics } from '@app/shared';
+import {
+  academicsAiSettings,
+  rhythmDate,
+  type AcademicItem,
+  type AcademicItemDraft,
+  type Academics,
+  type AcademicsAiSettings,
+  type AcademicsChange,
+  type AcademicsScan,
+  type AcademicsSuggestion,
+  type AcademicsTask,
+} from '@app/shared';
 import { defineStore } from 'pinia';
-import { computed, reactive } from 'vue';
+import { computed, reactive, ref } from 'vue';
 import { autoSave, getOne } from '@/db/idb';
 import { uid } from '@/utils/id';
 import { useEnvironmentStore } from './environment';
 
 /**
  * 学业（设计文档 §9.19）：课程、作业和考试、数学家之路、作品集。
- * 存在本机（settings 表的 academics 一项），多设备同步。全部由你自己填：没填的地方是空的。
+ * 存在本机（settings 表的 academics 一项），多设备同步。
+ * 可以自己填，也可以让 AI 填（services/academics.ts）：AI 看出来的放在 pending 里给你挑，用上后能撤销；AI 的设置、最近一次看了什么也存在这一项里。
  */
 
 /** 早先版本放进去的演示内容（按 id 和名字一起认，你自己加的不会碰到） */
@@ -23,6 +35,10 @@ const DEMO_ROAD = ['第一年全 A', '资格考', '找到导师', '第一篇论�
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export type ItemFields = Omit<AcademicItem, 'id' | 'done'>;
+
+function clone<T>(x: T): T {
+  return JSON.parse(JSON.stringify(x)) as T;
+}
 
 function clamp01(n: number) {
   return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
@@ -42,6 +58,12 @@ function withoutDemo(a: Academics): Academics {
 export const useAcademicsStore = defineStore('academics', () => {
   const state = reactive<{ data: Academics | null }>({ data: null });
   const today = computed(() => rhythmDate(new Date(), useEnvironmentStore().settings.timezone));
+  /** AI 帮你填的设置（没设过的按默认） */
+  const aiSettings = computed(() => academicsAiSettings(state.data?.ai));
+  /** 正在让 AI 看（只在内存里）：哪件事、到哪一步 */
+  const run = reactive<{ task: AcademicsTask | null; step: string }>({ task: null, step: '' });
+  /** 刚才用上的 AI 改动（只在内存里）：用上之前的样子，能撤销 */
+  const lastApplied = ref<{ before: Pick<Academics, 'goal' | 'road' | 'courses' | 'proofs'>; count: number; at: number } | null>(null);
 
   const saver = autoSave('settings', () => (state.data ? [{ key: 'academics', value: state.data }] : []), () => state.data, {
     apply: ([c]) => {
@@ -154,11 +176,12 @@ export const useAcademicsStore = defineStore('academics', () => {
 
   // —— 作品集 ——
 
-  /** 收进作品集 */
-  function addProof(title: string) {
+  /** 收进作品集（哪天、出处不给时是今天、不写出处） */
+  function addProof(title: string, extra: { date?: string; from?: string } = {}) {
     const t = title.trim();
     if (!t || !state.data) return;
-    state.data.proofs.unshift({ id: `p${Date.now().toString(36)}`, date: today.value, title: t.slice(0, 80) });
+    const from = extra.from?.trim().slice(0, 120);
+    state.data.proofs.unshift({ id: uid('p'), date: extra.date && DATE_RE.test(extra.date) ? extra.date : today.value, title: t.slice(0, 80), ...(from ? { from } : {}) });
   }
 
   /** 改作品集里的一篇：题目、哪天、出处、誊干净的全文（出处和全文空着就清掉） */
@@ -181,9 +204,115 @@ export const useAcademicsStore = defineStore('academics', () => {
     if (state.data) state.data.proofs = state.data.proofs.filter((p) => p.id !== id);
   }
 
+  // —— AI 帮你填 ——
+
+  function setAiSettings(patch: Partial<AcademicsAiSettings>) {
+    if (state.data) state.data.ai = academicsAiSettings({ ...aiSettings.value, ...patch });
+  }
+
+  function startRun(task: AcademicsTask) {
+    run.task = task;
+    run.step = '';
+  }
+
+  function setStep(step: string) {
+    run.step = step;
+  }
+
+  /** 看完了：记下这一次；pending 给了就换成它（null 清掉），undefined 不动 */
+  function finishRun(scan: AcademicsScan, pending: AcademicsSuggestion | null | undefined) {
+    run.task = null;
+    run.step = '';
+    if (!state.data) return;
+    state.data.scan = scan;
+    if (scan.task === 'academics-scan') state.data.collectedAt = scan.at;
+    if (pending !== undefined) state.data.pending = pending;
+  }
+
+  function addDraft(courseId: string, d: AcademicItemDraft): boolean {
+    const { done: _done, ...fields } = d;
+    return addItem(courseId, fields);
+  }
+
+  /** 用上一处；要改的课、项已经不在了（别处删掉了）就跳过 */
+  function applyOne(c: AcademicsChange): boolean {
+    switch (c.kind) {
+      case 'goal':
+        setGoal(c.goal);
+        return true;
+      case 'road':
+        setRoad(c.stops, c.now);
+        return true;
+      case 'course-add': {
+        const id = addCourse(c.name, c.incomplete);
+        if (!id) return false;
+        for (const d of c.items) addDraft(id, d);
+        return true;
+      }
+      case 'course-edit': {
+        const co = course(c.courseId);
+        if (!co) return false;
+        updateCourse(co.id, c.name ?? co.name, c.incomplete ?? !!co.incomplete);
+        return true;
+      }
+      case 'item-add':
+        return !!course(c.courseId) && addDraft(c.courseId, c.item);
+      case 'item-edit': {
+        const old = item(c.courseId, c.itemId);
+        if (!old) return false;
+        const { done, ...patch } = c.patch;
+        const { id: _id, done: _old, ...fields } = { ...old, ...patch };
+        if (!updateItem(c.courseId, c.itemId, fields)) return false;
+        const it = item(c.courseId, c.itemId);
+        if (it && done !== undefined) {
+          if (done) Object.assign(it, { done: true, progress: 1 });
+          else delete it.done;
+        }
+        return true;
+      }
+      case 'proof-add':
+        addProof(c.title, { date: c.date, from: c.from });
+        return true;
+    }
+  }
+
+  /** 用上几处 AI 的改动；记下用上之前的样子，能撤销。返回用上了几处 */
+  function applyChanges(changes: AcademicsChange[]): number {
+    const d = state.data;
+    if (!d || !changes.length) return 0;
+    const before = clone({ goal: d.goal, road: d.road, courses: d.courses, proofs: d.proofs });
+    const n = changes.filter(applyOne).length;
+    if (n) lastApplied.value = { before, count: n, at: Date.now() };
+    return n;
+  }
+
+  /** 放着的那些里用上选中的几处（没选的不要了） */
+  function applyPending(keys: string[]): number {
+    const p = state.data?.pending;
+    if (!p) return 0;
+    const n = applyChanges(p.changes.filter((c) => keys.includes(c.key)));
+    if (state.data) state.data.pending = null;
+    return n;
+  }
+
+  function dismissPending() {
+    if (state.data) state.data.pending = null;
+  }
+
+  /** 撤销刚才用上的：回到用上之前的样子 */
+  function undoApplied() {
+    const l = lastApplied.value;
+    if (!l || !state.data) return;
+    Object.assign(state.data, clone(l.before));
+    lastApplied.value = null;
+  }
+
   return {
     state,
     today,
+    aiSettings,
+    run,
+    lastApplied,
     hydrate,
     setGoal,
     setRoad,
@@ -197,6 +326,14 @@ export const useAcademicsStore = defineStore('academics', () => {
     addProof,
     updateProof,
     removeProof,
+    setAiSettings,
+    startRun,
+    setStep,
+    finishRun,
+    applyChanges,
+    applyPending,
+    dismissPending,
+    undoApplied,
   };
 });
 

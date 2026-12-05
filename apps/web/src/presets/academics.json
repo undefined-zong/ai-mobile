@@ -1,0 +1,286 @@
+{
+  "format": "ai-mobile-preset",
+  "version": 1,
+  "id": "preset-academics",
+  "category": "academics",
+  "worldInfoEnabled": false,
+  "name": "学业 · AI 帮你填",
+  "defaultFor": [
+    "academics"
+  ],
+  "description": "学业页的\"AI 帮你填\"用：从程序里收集（打开学业页时到点自己看，或者点\"从程序里收集\"）、照你随口说的和粘进来的大纲填、加一项时补全空着的，三件任务按触发条件只发这次的那一块。收集哪些地方就是下面那些程序填充块：关掉哪块，程序就不去收集那块（例如关掉\"Google 日历\"就不读日历）；能挪位置。规则可以改；输出格式里的字段名别改，程序按它读。",
+  "blocks": [
+    {
+      "identifier": "main",
+      "name": "任务",
+      "role": "system",
+      "content": "你在帮{{user}}管学业：这学期的课，每门课下面的作业、考试、project（截止日期、包括什么、开头那一题、讲义 / 教材位置、要几天、做了多少），{{user}}的大目标和要经过的几站（数学家之路），作品集（{{user}}证出来的东西）。{{user}}懒得自己填，你替{{user}}填。只输出一个 JSON 对象，不要任何其他文字。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "scanTask",
+      "name": "这一次：从程序里收集",
+      "role": "system",
+      "content": "这一次：下面是程序从 App 里收集到的东西（人设、Ta们知道的你、记忆、最近的聊天里{{user}}说的话、陪伴学习和一起看书的记录、日程计划、平行时空、Google 日历）。从里面找出和学业有关的：新冒出来的课、作业、考试、project 和截止日期；哪一项做了多少、做完了没有（聊天里说做完了、交了，陪伴学习里那项任务勾掉了）；{{user}}证出来的东西；大目标和要走的路有没有说变了。和\"现在填着的学业\"比，只写要加的和要改的；已经填对了的不写。什么都没找到时 courses 写空数组。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "academics-scan"
+      ]
+    },
+    {
+      "identifier": "fillTask",
+      "name": "这一次：照你给的填",
+      "role": "system",
+      "content": "这一次：{{user}}在\"你这次给的\"里随口说了几句，或者粘了一段课程大纲、作业要求、考试安排。照它填进学业：拆成课和一项一项的作业、考试、project，每项写截止日期、包括什么、开头那一题、讲义 / 教材位置，估计要几天。说的是已有的课或项时改那一门 / 那一项，不要重复加。程序收集到的其他东西只用来补细节（课名的全称、截止日期、做了多少）。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "academics-fill"
+      ]
+    },
+    {
+      "identifier": "itemTask",
+      "name": "这一次：补全一项",
+      "role": "system",
+      "content": "这一次：补全一项。\"你这次给的\"是{{user}}正在填的那一项（哪门课、写了什么、哪些空着）。写了的保留原样，把空着的补上：截止日期、包括什么、开头那一题、讲义 / 教材位置、大概要几天、做了多少。只从材料里找（课程大纲、聊天、日程、日历……），找不到的空着；days 按这项的分量估计。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "academics-item"
+      ]
+    },
+    {
+      "identifier": "rules",
+      "name": "规则",
+      "role": "system",
+      "content": "规则：\n- 编号：\"现在填着的学业\"里课写作 C1、C2，课下面的项写作 C1.1、C1.2。改已有的课或项时写它的 id，只写要改的字段；新加的不写 id。\n- due：真截止，YYYY-MM-DD。只写材料里有的日期；\"下周五\"\"这周日\"按\"今天\"换算。找不到截止日期的项不加。\n- title：作业、考试或 project 的名字，照原样写（\"Problem Set 6\"\"期中考试\"\"期末 project\"）。scope：这一项的全部内容，照原样写（\"第 2–5 题\"\"第 1–6 章\"）。first：开头那一题或那一节，题目原文照抄。ref：讲义 / 教材里对应的位置（\"讲义 §3.2\"\"Rudin 第 7 章\"）。\n- days：照这项的分量估计要几天的功夫（整数，一般作业 2–4 天，考试复习 5–10 天，project 按要求）。progress：做了多少（0–1）；看得出做完了写 done: true。\n- 课：name 写课程名或课号；和已有的是同一门课时用它的 id，不要另加一门。incomplete：这门课是 Incomplete、要补完时写 true。\n- goal、road：只在{{user}}明确说了大目标、要经过的几站时写。road.stops 是从头到尾的几站（含走过的），road.now 是现在在第几站（从 0 数）。\n- proofs：{{user}}说证出来了什么（定理、命题、习题）时写一条：title（证出来的是什么）、date（哪天，YYYY-MM-DD）、from（哪门课、哪次作业，不知道就空着）。作品集里已有的不写。\n- why：一句话，从哪看到的（\"12/3 聊天里说……\"\"日程计划里周四……\"\"你粘的大纲\"），给{{user}}看。\n- 不编：材料里没有的课、作业、日期一律不写。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "academics-scan",
+        "academics-fill"
+      ]
+    },
+    {
+      "identifier": "format",
+      "name": "输出格式",
+      "role": "system",
+      "content": "输出格式：\n{\"note\": \"一两句：看到了什么、改了哪些\", \"goal\": {\"text\": \"大目标\", \"why\": \"…\"}, \"road\": {\"stops\": [\"第一年全 A\", \"资格考\", \"找到导师\"], \"now\": 0, \"why\": \"…\"}, \"courses\": [{\"id\": \"C1\", \"name\": \"Real Analysis\", \"incomplete\": false, \"why\": \"…\", \"items\": [{\"id\": \"C1.2\", \"title\": \"Problem Set 6\", \"due\": \"2026-12-12\", \"scope\": \"第 2–5 题\", \"first\": \"…\", \"ref\": \"讲义 §3.2\", \"days\": 3, \"progress\": 0.4, \"done\": false, \"why\": \"…\"}]}], \"proofs\": [{\"title\": \"…\", \"date\": \"2026-12-03\", \"from\": \"…\", \"why\": \"…\"}]}\n不改的字段、不改的课和项都不写；goal、road 不改时整个不写；没有要加的作品时 proofs 写空数组。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "academics-scan",
+        "academics-fill"
+      ]
+    },
+    {
+      "identifier": "itemFormat",
+      "name": "输出格式（补全一项）",
+      "role": "system",
+      "content": "输出格式：\n{\"title\": \"Problem Set 6\", \"due\": \"2026-12-12\", \"scope\": \"第 2–5 题\", \"first\": \"…\", \"ref\": \"讲义 §3.2\", \"days\": 3, \"progress\": 0}\ndue 找不到写空字符串；找不到的文字字段写空字符串；progress 看不出来写 0。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      },
+      "triggers": [
+        "academics-item"
+      ]
+    },
+    {
+      "identifier": "academicsNow",
+      "name": "今天（日期、星期、时区）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsCurrent",
+      "name": "现在填着的学业（大目标、数学家之路、课和每一项带编号、作品集）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsInput",
+      "name": "你这次给的（随口说的、粘进来的大纲和作业要求；补全一项时是表单里写着的）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsPersona",
+      "name": "你（人设）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsProfile",
+      "name": "Ta们知道的你（画像卡）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsMemories",
+      "name": "记忆（关于你的事、约定、待跟进）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsChats",
+      "name": "最近的聊天里你说的话",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsStudy",
+      "name": "陪伴学习的记录（学了多久、任务做完没有）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsReading",
+      "name": "一起看书的记录和书架上最近翻过的书",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsPlanner",
+      "name": "日程计划（这周的、今天的）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsParallel",
+      "name": "平行时空里你自己记的事（往后几天）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
+      "identifier": "academicsCalendar",
+      "name": "Google 日历里往后的安排（开着同步时）",
+      "role": "user",
+      "content": "",
+      "marker": true,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    }
+  ],
+  "sampler": {
+    "temperature": 0.4,
+    "topP": 1,
+    "maxTokens": 6000,
+    "contextTokens": 48000,
+    "frequencyPenalty": 0,
+    "presencePenalty": 0,
+    "stream": false
+  },
+  "formats": {
+    "newChatPrompt": "",
+    "newExampleChatPrompt": "",
+    "continueNudgePrompt": "",
+    "impersonationPrompt": "",
+    "sendIfEmpty": "",
+    "wiFormat": "{0}",
+    "scenarioFormat": "{{scenario}}",
+    "personalityFormat": "{{personality}}",
+    "namesBehavior": 0,
+    "squashSystemMessages": false,
+    "preferCharacterPrompt": true,
+    "preferCharacterJailbreak": true
+  },
+  "regex": []
+}

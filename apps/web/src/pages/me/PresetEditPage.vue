@@ -4,6 +4,7 @@ import {
   DEVICE_INLINE_FLAG,
   HEALTH_TASKS,
   PLANNER_TASKS,
+  ACADEMICS_TASKS,
   PARALLEL_TASKS,
   SOCIAL_TASKS,
   COMMUNITY_TASKS,
@@ -257,7 +258,7 @@ function triggerLabel(t: string): string {
   if (t.startsWith(SPRITE_EXPR)) return `表情"${t.slice(SPRITE_EXPR.length)}"`;
   if (t.startsWith(SPRITE_POSE)) return `动作"${t.slice(SPRITE_POSE.length)}"`;
   if (SPRITE_TRIGGERS[t]) return SPRITE_TRIGGERS[t];
-  return IMAGE_MODES[t as keyof typeof IMAGE_MODES] ?? momentLabel(t) ?? RHYTHM_TASKS[t as keyof typeof RHYTHM_TASKS] ?? HEALTH_TASKS[t as keyof typeof HEALTH_TASKS] ?? PLANNER_TASKS[t as keyof typeof PLANNER_TASKS] ?? PARALLEL_TASKS[t as keyof typeof PARALLEL_TASKS] ?? SOCIAL_TASKS[t as keyof typeof SOCIAL_TASKS] ?? COMMUNITY_TASKS[t as keyof typeof COMMUNITY_TASKS]
+  return IMAGE_MODES[t as keyof typeof IMAGE_MODES] ?? momentLabel(t) ?? RHYTHM_TASKS[t as keyof typeof RHYTHM_TASKS] ?? HEALTH_TASKS[t as keyof typeof HEALTH_TASKS] ?? PLANNER_TASKS[t as keyof typeof PLANNER_TASKS] ?? ACADEMICS_TASKS[t as keyof typeof ACADEMICS_TASKS] ?? PARALLEL_TASKS[t as keyof typeof PARALLEL_TASKS] ?? SOCIAL_TASKS[t as keyof typeof SOCIAL_TASKS] ?? COMMUNITY_TASKS[t as keyof typeof COMMUNITY_TASKS]
     ?? COMMUNITY_IMAGE_MOMENTS[t as keyof typeof COMMUNITY_IMAGE_MOMENTS] ?? ROLEPLAY_FLAGS[t] ?? CARD_FLAGS[t] ?? PROACTIVE_RULE_TRIGGERS[t] ?? t;
 }
 /** 尺度：真心话大冒险、海龟汤、戳戳乐的预设里，块上能填"…的尺度"（名字写进触发条件 前缀名字） */
@@ -379,6 +380,8 @@ const HINT: Record<PresetCategory, string> = {
     '两个用途各用一个："写Ta的经济"（角色 → 经济 → 让 AI 按角色卡写；输入是角色、作者备注和世界书、建过世界时Ta的世界和身边的人、Ta现在的经济）和"记账"（开了自动记账的角色每晚 21:00 记当天的账；输入是角色、角色的经济和最近的经济情况、Ta这一天的节律、这一天和你、共同存钱罐、最近几天的账）。"程序填充"的块只有放在预设里、开着才发；生活水平怎么定、怎么花、超不超支写在规则里，可以改；输出格式里的字段名别改，程序按它读。',
   planner:
     '日程系统用。"查邮件和日程""排这周""排今天"三件任务按触发条件只发这次要做的那一块（在块里设"只在做这些事时发送"）；"程序填充"的块是这一次的输入（你和你写的情况、今天、家务和健康、能用的 MCP 工具、查到的邮件和日程、这周的计划、最近几天）。哪些邮件算要紧、时间线怎么排写在规则里，可以改；输出格式里的字段名别改，程序按它读。',
+  academics:
+    '学业页的"AI 帮你填"用。"从程序里收集""照你给的填""补全一项"三件任务按触发条件只发这次要做的那几块（在块里设"只在做这些事时发送"）；"程序填充"的块是这一次的输入（今天、现在填着的学业、你这次给的，和从程序里收集的：人设、画像卡、记忆、最近的聊天里你说的话、陪伴学习和一起看书的记录、日程计划、平行时空、Google 日历）。关掉哪块收集的，程序就不去读那块；往前、往后看几天在学业页的 AI 设置里改。课和项各有编号（C1、C1.1），改已有的写编号。怎么认作业和截止日期写在规则里，可以改；输出格式里的字段名别改，程序按它读。',
   parallel:
     '平行时空用。"Ta给你留言""回你的留言""你请Ta改日程"三件任务按触发条件只发这次要做的那一块（在块里设"只在做这些事时发送"）；"程序填充"的块是这一次的输入（角色、现在、Ta今天的节律、Ta世界里的地点、你今天的安排、记忆、最近的聊天和留言、这一条留言）。两边的事各有编号（Ta的 C1…、你的 U1…），留言说的是哪一项写编号。留言的分寸、改日程答不答应的规矩写在规则和任务块里，可以改；输出格式里的字段名别改，程序按它读。',
   device:
@@ -593,6 +596,12 @@ const HINT: Record<PresetCategory, string> = {
           <div class="field-label">只在做这些事时发送（都不选 = 一直发）</div>
           <div class="flex flex-wrap gap-1.5">
             <button v-for="(label, t) in PLANNER_TASKS" :key="t" type="button" class="opt" :class="{ on: editing.triggers?.includes(t) }" @click="toggleTrigger(editing, t)">{{ label }}</button>
+          </div>
+        </template>
+        <template v-else-if="preset.category === 'academics'">
+          <div class="field-label">只在做这些事时发送（都不选 = 一直发）</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button v-for="(label, t) in ACADEMICS_TASKS" :key="t" type="button" class="opt" :class="{ on: editing.triggers?.includes(t) }" @click="toggleTrigger(editing, t)">{{ label }}</button>
           </div>
         </template>
         <template v-else-if="preset.category === 'parallel'">
