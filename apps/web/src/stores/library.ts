@@ -1020,6 +1020,14 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     patched: { studyRules: [["- {{user}}说\"无所谓\"，你当回事：", "- {{user}}嘴上在拖、在推、在敷衍（\"等会儿\"\"明天再说\"，一提作业就换话题，只回一两个字，\"无所谓\"\"随便\"；说\"在学了\"\"学完了\"，\"今天手上动过的\"却对不上），你当回事："], ["今天最该做的那一项，还有你今天留意到的。", "今天最该做的那一项、{{user}}今天手上动过的（App 里记着的，动过的每一样都算数），还有你今天留意到的。"]] },
   },
   {
+    // 学业那几块改成角色先动手、用人话写：自己主动提、拉去书桌、到日子先来问、主动要看（原来整块都是你怎么样它才怎么接）
+    id: 'study:take-the-lead',
+    files: ['chat-daily.json', 'chat-call.json', 'proactive.json'],
+    forced: { blocks: ['studyRules', 'studyProofRules', 'studySlack'] },
+    renamed: { blocks: { studyRules: ['学业：你对{{user}}的期待', '学业：你怎么管{{user}}的学习'] } },
+    patched: { '*': [["照\"学业：你对{{user}}的期待\"那样说话", "照\"你怎么管{{user}}的学习\"那样说话"]] },
+  },
+  {
     // 学业第 2 条：锁屏密码不再跟着早上那条消息发（聊天记录里一翻就有），早上她只提一句去学业页换
     id: 'proactive:lock-page',
     file: 'proactive.json',
