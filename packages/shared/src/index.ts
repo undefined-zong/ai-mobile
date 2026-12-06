@@ -76,3 +76,4 @@ export * from './appUse.ts';
 export * from './screenLock.ts';
 export * from './studyNotes.ts';
 export * from './studyCards.ts';
+export * from './wellness.ts';

@@ -216,6 +216,12 @@ function goPiggy(characterId: string) {
 const escapeScene = getScene('escape');
 // —— 休息：她的世界里在"一起做点什么"里；你自己的世界那边可以一个人歇会儿 ——
 const restScene = getScene('rest');
+// —— 心理健康：也一直在，她陪你；你自己的世界那边可以一个人用那些小工具 ——
+const mindScene = getScene('mind');
+function goMind(characterId: string) {
+  app.activeCharacterId = characterId;
+  void router.push('/scene/mind');
+}
 function goEscape(characterId: string) {
   app.activeCharacterId = characterId;
   void router.push('/scene/escape');
@@ -408,6 +414,12 @@ watch(
             <span class="act-name">{{ escapeScene.name }}</span>
             <span class="act-where">带{{ owner.name }}去远方</span>
           </button>
+          <!-- 心理健康：一直在，她陪你用那些小工具、陪你聊 -->
+          <button class="act press" :style="{ '--tone': mindScene.tint }" data-act="mind" @click="goMind(owner.id)">
+            <span class="act-icon"><span :class="mindScene.icon" /></span>
+            <span class="act-name">{{ mindScene.name }}</span>
+            <span class="act-where">{{ owner.name }}陪你</span>
+          </button>
         </div>
       </template>
 
@@ -481,6 +493,14 @@ watch(
             <div class="flex-1 min-w-0 text-left">
               <div class="text-[15px] font-600 truncate">一个人歇会儿</div>
               <div class="text-[12px] text-ink-3 truncate">午睡、散步、泡澡、静坐、听音乐，有白噪音</div>
+            </div>
+            <span class="i-lucide-chevron-right text-ink-3" />
+          </button>
+          <button class="near-row press" data-act="mind-solo" @click="router.push({ path: '/scene/mind', query: { solo: '1' } })">
+            <span class="near-icon"><span :class="mindScene.icon" /></span>
+            <div class="flex-1 min-w-0 text-left">
+              <div class="text-[15px] font-600 truncate">一个人用心理健康</div>
+              <div class="text-[12px] text-ink-3 truncate">心情日志、呼吸、宝盒、烦恼匣子……到了也可以叫上谁</div>
             </div>
             <span class="i-lucide-chevron-right text-ink-3" />
           </button>

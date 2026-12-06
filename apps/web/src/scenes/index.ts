@@ -7,6 +7,7 @@ import GameScene from './GameScene.vue';
 import HeartScene from './HeartScene.vue';
 import HomeScene from './HomeScene.vue';
 import MealScene from './MealScene.vue';
+import MindScene from './MindScene.vue';
 import MusicScene from './MusicScene.vue';
 import PokeScene from './PokeScene.vue';
 import ReadScene from './ReadScene.vue';
@@ -31,4 +32,5 @@ export const SCENE_COMPONENTS: Partial<Record<SceneId, Component>> = {
   heart: HeartScene,
   escape: EscapeScene,
   rest: RestScene,
+  mind: MindScene,
 };

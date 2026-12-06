@@ -48,6 +48,7 @@ import { useSocialStore } from '@/stores/social';
 import { useParallelStore } from '@/stores/parallel';
 import { startHealthSchedule } from '@/services/healthSchedule';
 import { startParallelSchedule } from '@/services/parallel';
+import { useWellnessStore } from '@/stores/wellness';
 import { useAssistantStore } from '@/stores/assistant';
 import { useCommunityStore } from '@/stores/community';
 import { startSocialSchedule } from '@/services/social';
@@ -135,6 +136,8 @@ const hydrated = Promise.allSettled([
   useAlbumStore().hydrate(),
   // 我的 → 助手：和助手的对话、选着的对象、应用过的修改（能撤销）
   useAssistantStore().hydrate(),
+  // 心理健康：心情日志、习惯、宝盒、案子、烦恼匣子……
+  useWellnessStore().hydrate(),
 ]);
 
 // iPhone 上只有用户点过屏幕后"解锁"的 <audio> 才能在网络请求之后播放语音：第一次点屏幕时解锁

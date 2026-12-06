@@ -154,6 +154,7 @@ export type AgentRole =
   | 'proactive'
   | 'social'
   | 'diary'
+  | 'mind'
   | 'assistant'
   | 'vision'
   | 'tts'
@@ -250,6 +251,13 @@ export const AGENT_META: Record<
     capability: 'chat',
     runsOn: 'client',
     icon: 'i-lucide-leaf',
+  },
+  mind: {
+    label: '心理健康',
+    desc: '心理健康里Ta说的话：AI 心理咨询（照你在心理健康里记下的近况陪你聊：直说、给办法、推你往前，CBT / DBT 的套路一概省掉），你做完一件事时Ta说一句。默认跟随主对话，改成单独设置后只给心理健康用；提示词在"功能 → 心理健康"预设里调',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-sprout',
   },
   heart: {
     label: '心跳',

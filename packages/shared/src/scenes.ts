@@ -4,7 +4,7 @@ import type { Outfit, Pose } from './expressions.ts';
 import type { ControlTagKind } from './tags.ts';
 import type { ProactiveTriggerId } from './types/proactive.ts';
 
-export type SceneId = 'free' | 'exercise' | 'meal' | 'study' | 'sleep' | 'music' | 'date' | 'poke' | 'watch' | 'game' | 'read' | 'home' | 'heart' | 'escape' | 'rest';
+export type SceneId = 'free' | 'exercise' | 'meal' | 'study' | 'sleep' | 'music' | 'date' | 'poke' | 'watch' | 'game' | 'read' | 'home' | 'heart' | 'escape' | 'rest' | 'mind';
 
 export type TimeOfDay = 'dawn' | 'morning' | 'noon' | 'afternoon' | 'dusk' | 'night' | 'late';
 
@@ -264,10 +264,27 @@ export const SCENES: SceneDef[] = [
     proactiveTriggers: [],
     dataSources: ['App 内计时', '白噪音：本机合成（雨声、炉火、海浪、风扇）', '网易云音乐 Worker：歌单'],
   },
+  {
+    id: 'mind',
+    name: '心理健康',
+    icon: 'i-lucide-sprout',
+    tagline: '心情日志、呼吸、宝盒、烦恼匣子……十几件小工具；{{pronoun}}在旁边陪你，也陪你聊心里的事',
+    backdrop: 'bedroom',
+    ambient: [],
+    outfit: 'daily',
+    pose: 'sit',
+    tint: '#f0a35e',
+    // 自带的"心理健康"功能预设里有自己的场景规则；这里只在功能预设跟随对话预设时用
+    promptFragment:
+      '【场景：心理健康】{{user}}在用心理健康里的工具（记心情、呼吸、散步、查案、锁烦恼……），你在旁边陪着，也陪{{user}}聊心里的事。直说、具体、给办法，把{{user}}往前推；{{user}}压力大时先哄。CBT、DBT 和心理咨询的套路一概省掉。',
+    allowedTags: ['expr'],
+    proactiveTriggers: [],
+    dataSources: ['你在心理健康里记的：心情日志、焦虑记录、关爱习惯、散步、感恩罐、宝盒、案子、烦恼匣子、日记', '"心理健康"功能预设：陪你聊、你做完一件事时说一句'],
+  },
 ];
 
-/** 共同的家、心跳、出逃另有一直在的入口，不放在她世界的地点上 */
-export const OWN_ENTRY_SCENES: ReadonlySet<SceneId> = new Set<SceneId>(['home', 'heart', 'escape']);
+/** 共同的家、心跳、出逃、心理健康另有一直在的入口，不放在她世界的地点上 */
+export const OWN_ENTRY_SCENES: ReadonlySet<SceneId> = new Set<SceneId>(['home', 'heart', 'escape', 'mind']);
 
 /** 能写在她世界的地点上、和她一起做的事（建世界、优化小世界、"一起做点什么"都按这个） */
 export const WORLD_ACTIVITY_SCENES: SceneDef[] = SCENES.filter((s) => !OWN_ENTRY_SCENES.has(s.id));

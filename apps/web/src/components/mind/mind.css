@@ -1,0 +1,241 @@
+/*
+ * 心理健康的样子：米白底、大圆角的卡片、深棕字、橘色点缀，手绘小图（MindArt）。
+ * 只在 .mind-ui 里面生效，不动 App 其余地方的主题。
+ */
+.mind-ui {
+  --m-bg: #f9f8f1;
+  --m-card: #f2efe4;
+  --m-card-2: #ebe6d8;
+  --m-ink: #2f2a25;
+  --m-ink-2: #8a8378;
+  --m-ink-3: #b3ada1;
+  --m-line: #e3ddcd;
+  --m-accent: #f08a3c;
+  --m-good: #6fb586;
+  color: var(--m-ink);
+  color-scheme: light;
+}
+.m-head {
+  text-align: center;
+  padding: 6px 8px 18px;
+}
+.m-title {
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--m-ink);
+}
+.m-sub {
+  margin-top: 8px;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--m-ink-2);
+}
+.m-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: -4px 0 0 -6px;
+  border-radius: 99px;
+  color: var(--m-ink-2);
+  background: transparent;
+  border: 0;
+  font-size: 24px;
+}
+.m-section {
+  margin: 20px 4px 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--m-ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.m-section small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--m-ink-2);
+}
+.m-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 20px 18px 20px 22px;
+  border-radius: 28px;
+  background: var(--m-card);
+  border: 0;
+  text-align: left;
+  color: var(--m-ink);
+}
+.m-card + .m-card {
+  margin-top: 12px;
+}
+.m-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  font-weight: 800;
+}
+.m-card-desc {
+  margin-top: 8px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--m-ink-2);
+}
+.m-add {
+  position: absolute;
+  top: 12px;
+  right: 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  font-size: 12.5px;
+  color: var(--m-ink-3);
+}
+.m-add.on {
+  color: var(--m-good);
+}
+.m-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 8px 8px 11px 11px;
+  background: var(--m-accent);
+  color: #fff;
+  font-size: 13px;
+}
+.m-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 99px;
+  border: 0;
+  background: var(--m-ink);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+.m-btn:disabled {
+  opacity: 0.4;
+}
+.m-btn.soft {
+  background: var(--m-card);
+  color: var(--m-ink);
+}
+.m-btn.small {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13.5px;
+}
+.m-btn.block {
+  width: 100%;
+}
+.m-link {
+  border: 0;
+  background: transparent;
+  color: var(--m-ink-2);
+  font-size: 13px;
+  padding: 4px 2px;
+}
+.m-input,
+.m-textarea {
+  width: 100%;
+  border-radius: 16px;
+  border: 1.5px solid var(--m-line);
+  background: #fffdf8;
+  color: var(--m-ink);
+  font-size: 15px;
+  padding: 11px 14px;
+  outline: none;
+}
+.m-input:focus,
+.m-textarea:focus {
+  border-color: var(--m-ink-3);
+}
+.m-textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.65;
+}
+.m-input::placeholder,
+.m-textarea::placeholder {
+  color: var(--m-ink-3);
+}
+.m-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.m-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 14px;
+  border-radius: 99px;
+  border: 1.5px solid var(--m-line);
+  background: #fffdf8;
+  color: var(--m-ink);
+  font-size: 13.5px;
+}
+.m-chip.on {
+  background: var(--m-ink);
+  border-color: var(--m-ink);
+  color: #fff;
+}
+.m-box {
+  padding: 16px;
+  border-radius: 22px;
+  background: var(--m-card);
+}
+.m-box + .m-box {
+  margin-top: 10px;
+}
+.m-label {
+  font-size: 13px;
+  color: var(--m-ink-2);
+  margin: 14px 2px 8px;
+}
+.m-empty {
+  padding: 26px 10px;
+  text-align: center;
+  color: var(--m-ink-3);
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+.m-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.m-meta {
+  font-size: 12px;
+  color: var(--m-ink-3);
+}
+.m-x {
+  border: 0;
+  background: transparent;
+  color: var(--m-ink-3);
+  font-size: 16px;
+  padding: 4px;
+}
+.m-big-num {
+  font-family: var(--font-num);
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: var(--m-ink);
+  font-variant-numeric: tabular-nums;
+}
