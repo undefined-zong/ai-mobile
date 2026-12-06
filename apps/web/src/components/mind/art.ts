@@ -189,15 +189,19 @@ export const ART: Record<string, string> = {
     <path d="M91 86 L97 103 L103 86Z" fill="#f3d9a4"/>
     <path d="M95 97.5 L97 103 L99 97.5Z" fill="${INK}" stroke-width="1.6"/>`,
 
-  // 1 分钟呼吸：小猫趴在云上睡觉
+  // 1 分钟呼吸：小猫趴在云上睡觉。外面带 .breathing 时跟着 --b（0 呼尽 → 1 吸满）呼吸：背拱起来、头跟着抬，呼气时鼻子前飘出两缕气（mind.css 的 bc- 规则）
   'cloud-cat': `
     <circle cx="23" cy="66" r="13" fill="#e7f3fb"/>
     <circle cx="99" cy="64" r="13" fill="#e7f3fb"/>
+    <g class="bc-puff" stroke="#9cc7e8" stroke-width="2.4">
+      <path d="M98 47 q2.5 -3 5 0 t5 0"/>
+      <path d="M100 54 q2.5 -3 5 0 t5 0"/>
+    </g>
     ${merge([
-      ['M30 82 C28 66 42 57 60 57 C78 57 91 63 92 77 C93 85 88 89 80 89 H40 C34 89 30 87 30 82Z', CREAM],
-      [catHeadPath(79, 52, 16), CREAM],
+      ['M30 82 C28 66 42 57 60 57 C78 57 91 63 92 77 C93 85 88 89 80 89 H40 C34 89 30 87 30 82Z', CREAM, 'bc-body'],
+      [catHeadPath(79, 52, 16), CREAM, 'bc-head'],
     ])}
-    ${catFace(79, 52, 16, 'sleepy')}
+    <g class="bc-head">${catFace(79, 52, 16, 'sleepy')}</g>
     <path d="M14 102 C6 102 4 91 11 87 C7 79 17 73 25 78 C29 71 41 71 45 78 C51 72 61 72 65 78 C71 72 83 72 87 78 C93 72 105 75 105 83 C113 83 116 96 108 100 C106 102 103 103 99 103 H18 C16 103 15 103 14 102Z" fill="#dceef9"/>
     <path d="M24 92 Q34 88 42 92 M70 94 Q80 90 88 94" stroke="${CREAM}" stroke-width="3"/>`,
 

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import MindArt from '../MindArt.vue';
 import { prepareChime, type Chime } from '@/services/chime';
 import { useMindStore } from '@/stores/mind';
 
 /**
- * 1 分钟呼吸：吸 4 秒、停 2 秒、呼 6 秒，一轮 12 秒，五轮正好一分钟。小猫和云跟着胀起来、缩回去，换气时轻轻震一下，到点响铃。
+ * 1 分钟呼吸：吸 4 秒、停 2 秒、呼 6 秒，一轮 12 秒，五轮正好一分钟。换气时轻轻震一下，到点响铃。
+ * 整张图大小不变，是小猫自己在呼吸：吸气背拱起来、头跟着抬，呼气慢慢落回去，鼻子前飘出两缕气（mind.css 的 bc- 规则）。
+ * 没开始的时候小猫睡着，自己慢慢喘气（一口 4 秒、幅度小一半）。每一帧把 --b / --pf / --px 直接写在小猫外面那层上，不走 Vue 重绘。
  * embedded：焦虑之旅"池塘"那一站嵌在里面用，做完 emit done，不另外记一次练习。
  */
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
@@ -34,26 +36,48 @@ const phase = computed(() => {
   if (t < 6) return { i: 1, t: t - 4, left: 6 - t };
   return { i: 2, t: t - 6, left: CYCLE - t };
 });
-const scale = computed(() => {
-  if (!running.value) return 1;
-  const p = phase.value;
-  if (p.i === 0) return 1 + 0.38 * ease(p.t / 4);
-  if (p.i === 1) return 1.38;
-  return 1.38 - 0.38 * ease(p.t / 6);
-});
 const ease = (x: number) => 0.5 - Math.cos(Math.PI * Math.min(1, Math.max(0, x))) / 2;
 const left = computed(() => Math.ceil(TOTAL - elapsed.value));
 const progress = computed(() => Math.min(1, elapsed.value / TOTAL));
 
-function frame() {
-  elapsed.value = (performance.now() - startedAt) / 1000;
-  if (phase.value.i !== lastPhase) {
-    lastPhase = phase.value.i;
-    navigator.vibrate?.(18);
+// —— 小猫的一口气 ——
+const cat = ref<HTMLElement | null>(null);
+/** 这一刻吸了多满（0~1）、在不在呼气（呼气走到哪了 0~1，别的时候 -1） */
+function breathAt(now: number): { b: number; ex: number } {
+  if (running.value) {
+    const p = phase.value;
+    if (p.i === 0) return { b: ease(p.t / 4), ex: -1 };
+    if (p.i === 1) return { b: 1, ex: -1 };
+    return { b: 1 - ease(p.t / 6), ex: p.t / 6 };
   }
-  if (elapsed.value >= TOTAL) return finish();
+  // 睡着时自己喘气：吸 1.6 秒、呼 2.4 秒，幅度一半
+  const t = (now / 1000) % 4;
+  if (t < 1.6) return { b: 0.5 * ease(t / 1.6), ex: -1 };
+  return { b: 0.5 * (1 - ease((t - 1.6) / 2.4)), ex: (t - 1.6) / 2.4 };
+}
+function paint(now: number) {
+  const el = cat.value;
+  if (!el) return;
+  const { b, ex } = breathAt(now);
+  const strength = running.value ? 1 : 0.55;
+  el.style.setProperty('--b', b.toFixed(4));
+  el.style.setProperty('--pf', ex < 0 ? '0' : (Math.sin(Math.PI * Math.min(1, ex * 1.15)) * strength).toFixed(3));
+  el.style.setProperty('--px', ex < 0 ? '0' : ex.toFixed(3));
+}
+
+function frame(now: number) {
+  if (running.value) {
+    elapsed.value = (now - startedAt) / 1000;
+    if (phase.value.i !== lastPhase) {
+      lastPhase = phase.value.i;
+      navigator.vibrate?.(18);
+    }
+    if (elapsed.value >= TOTAL) finish();
+  }
+  paint(now);
   raf = requestAnimationFrame(frame);
 }
+onMounted(() => (raf = requestAnimationFrame(frame)));
 function start() {
   chime?.dispose();
   chime = prepareChime();
@@ -61,10 +85,8 @@ function start() {
   running.value = true;
   lastPhase = -1;
   startedAt = performance.now();
-  raf = requestAnimationFrame(frame);
 }
 function finish() {
-  cancelAnimationFrame(raf);
   running.value = false;
   done.value = true;
   elapsed.value = TOTAL;
@@ -73,7 +95,6 @@ function finish() {
   else mind.addSession('breath', TOTAL);
 }
 function stop() {
-  cancelAnimationFrame(raf);
   running.value = false;
   elapsed.value = 0;
 }
@@ -92,8 +113,8 @@ const C = 2 * Math.PI * R;
         <circle cx="120" cy="120" :r="R" fill="none" stroke="var(--m-line)" stroke-width="6" />
         <circle cx="120" cy="120" :r="R" fill="none" stroke="var(--m-blue)" stroke-width="6" stroke-linecap="round" :stroke-dasharray="C" :stroke-dashoffset="C * (1 - progress)" transform="rotate(-90 120 120)" />
       </svg>
-      <div class="puff" :style="{ transform: `scale(${scale})` }">
-        <MindArt name="cloud-cat" :size="150" />
+      <div ref="cat" class="breathing">
+        <MindArt name="cloud-cat" :size="196" />
       </div>
     </div>
     <div class="text-center mt-2">
@@ -132,9 +153,6 @@ const C = 2 * Math.PI * R;
   inset: 0;
   width: 100%;
   height: 100%;
-}
-.puff {
-  will-change: transform;
 }
 .breath-embed {
   padding: 4px 0 8px;

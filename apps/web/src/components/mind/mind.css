@@ -316,3 +316,24 @@
     transform: rotate(9deg);
   }
 }
+
+/*
+ * 呼吸的小猫（art.ts 的 cloud-cat，外面带 .breathing）：整张图大小不变，只有身子在呼吸。
+ * --b：0 呼尽 → 1 吸满，背从贴着云的那一边往上拱、肚子往两边鼓一点，头跟着抬；
+ * --pf / --px：呼气时鼻子前那两缕气的浓淡和飘出去多远。三个值由 Breath.vue 每一帧写上。
+ */
+.breathing .bc-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: scale(calc(1 + 0.035 * var(--b, 0)), calc(1 + 0.17 * var(--b, 0)));
+}
+.breathing .bc-head {
+  transform: translateY(calc(-4.6px * var(--b, 0)));
+}
+.bc-puff {
+  opacity: 0;
+}
+.breathing .bc-puff {
+  opacity: var(--pf, 0);
+  transform: translate(calc(9px * var(--px, 0)), calc(-3px * var(--px, 0)));
+}
