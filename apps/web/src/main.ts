@@ -42,6 +42,7 @@ import { useHomeStore } from './stores/home';
 import { useHealthStore } from './stores/health';
 import { usePlannerStore } from './stores/planner';
 import { useAcademicsStore } from './stores/academics';
+import { useMindStore } from './stores/mind';
 import { finishOAuth, isOAuthReturn } from './services/mcp';
 import { showToast } from 'vant';
 import { useSocialStore } from '@/stores/social';
@@ -124,6 +125,8 @@ const hydrated = Promise.allSettled([
   usePlannerStore().hydrate(),
   // 学业：课程、作业和考试、数学家之路、作品集
   useAcademicsStore().hydrate(),
+  // 心理：心情打卡、每个小工具记下的东西、每日例行
+  useMindStore().hydrate(),
   // 平行时空：你每天自己记的事和改过的地方、和她们的留言
   useParallelStore().hydrate(),
   // 朋友圈：她们发的、你发的，和朋友圈的设置

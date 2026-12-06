@@ -36,6 +36,10 @@ import PersonaMoneyPage from '@/pages/me/PersonaMoneyPage.vue';
 import PiggyPage from '@/pages/PiggyPage.vue';
 import HealthPlanPage from '@/pages/me/HealthPlanPage.vue';
 import AcademicsPage from '@/pages/me/AcademicsPage.vue';
+import MindPage from '@/pages/mind/MindPage.vue';
+import MindCategoryPage from '@/pages/mind/MindCategoryPage.vue';
+import MindToolPage from '@/pages/mind/MindToolPage.vue';
+import MindTalkPage from '@/pages/mind/MindTalkPage.vue';
 import PersonaPlannerPage from '@/pages/me/PersonaPlannerPage.vue';
 import PersonaImagePage from '@/pages/me/PersonaImagePage.vue';
 import PlannerPage from '@/pages/me/PlannerPage.vue';
@@ -68,6 +72,8 @@ export const routes: RouteRecordRaw[] = [
       { path: 'chats', component: ChatsPage, meta: { title: '消息' } },
       // 学业是一个页签，紧挨着消息
       { path: 'academics', component: AcademicsPage, meta: { title: '学业' } },
+      // 心理：心情打卡、每日例行、三个分类的小工具、找Ta聊聊（设计文档 §9.20）
+      { path: 'mind', component: MindPage, meta: { title: '心理' } },
       {
         path: 'social',
         component: SocialPage,
@@ -95,6 +101,10 @@ export const routes: RouteRecordRaw[] = [
   { path: '/parallel/:charId', component: ParallelPage, meta: { title: '平行时空' } },
   // 共同存钱罐：你和她一起攒钱（地图上她的世界"一起做点什么"里、"我的 → 我的人设 → 经济系统"里）
   { path: '/piggy/:charId?', component: PiggyPage, meta: { title: '共同存钱罐' } },
+  // 心理的分类页、工具页、AI 心理咨询（不在页签里，铺满整屏）
+  { path: '/mind/c/:cat', component: MindCategoryPage, meta: { title: '心理' } },
+  { path: '/mind/t/:tool', component: MindToolPage, meta: { title: '心理' } },
+  { path: '/mind/talk', component: MindTalkPage, meta: { title: '找Ta聊聊' } },
   { path: '/me/characters', component: CharactersPage, meta: { title: '角色卡' } },
   { path: '/me/characters/:id', component: CharacterEditPage, meta: { title: '编辑角色' } },
   { path: '/me/personas', component: PersonasPage, meta: { title: '我的人设' } },

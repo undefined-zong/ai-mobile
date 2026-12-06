@@ -21,6 +21,7 @@ import { SOCIAL_TASKS } from './types/social.ts';
  *   都是"社媒"分类的预设、调"社媒"的 API；朋友圈的配图用"配图"的生图预设，社群帖子的配图用"社群配图"（community-image，可以跟随配图）。
  * - 立绘：AI 画立绘用"立绘"预设（sprite）：写外观 tags、各个表情和动作的 tags、出图参数都在它里面。
  * - 助手："我的 → 助手"用"助手"预设（assistant），调"助手"的 API。
+ * - 心理咨询：心理页的"找Ta聊聊"用 mind（功能分类，可以跟随对话预设），调"心理咨询"的 API；聊的话记在和Ta的那条聊天里（cue 是"心理咨询"）。
  * - 学业：学业页的"AI 帮你填"（从程序里收集、照你给的填、补全一项）和写作品集、传记用"学业"预设（academics），调"学业"的 API。
  * - 平行时空：她给你留言、回你的留言、你请她改日程都用"平行时空"预设（parallel），调"平行时空"的 API；
  *   每天到点把日程计划、家务、健康计划整理成你的一份计划用"平行时空 · 整理你的一天"（parallel-plan，同一类预设、同一个 API）；
@@ -44,6 +45,7 @@ export type PresetUseId =
   | 'economy-ledger'
   | 'planner'
   | 'academics'
+  | 'mind'
   | 'parallel'
   | 'parallel-plan'
   | 'parallel-capture'
@@ -299,6 +301,14 @@ export const PRESET_USES: PresetUse[] = [
     desc: '学业页的"AI 帮你填"：从程序里收集课、作业、考试、截止日期和进度（打开学业页时到点自己看，也能点"从程序里收集"），照你随口说的、粘进来的大纲填，加一项时补全空着的；作品集和传记也由它写',
     icon: 'i-lucide-school',
     follow: null,
+  },
+  {
+    id: 'mind',
+    category: 'feature',
+    label: '心理咨询',
+    desc: '心理页的"找Ta聊聊"：Ta看着你在心理里记下的心情、日志、烦恼和练习陪你说话（思维侦探里"交给Ta破案"、各个工具里"给Ta看"也用它）；可以选"跟随对话预设"',
+    icon: 'i-lucide-sprout',
+    follow: 'chat',
   },
   {
     id: 'parallel',

@@ -5,6 +5,7 @@ import {
   HEALTH_TASKS,
   PLANNER_TASKS,
   ACADEMICS_TASKS,
+  MIND_TASKS,
   PARALLEL_TASKS,
   SOCIAL_TASKS,
   COMMUNITY_TASKS,
@@ -80,6 +81,8 @@ const ROLE: Record<PromptBlock['role'], string> = { system: '系统', user: '用
 const roleplay = computed(() => !!preset.value && isRoleplayCategory(preset.value.category));
 /** 给副对话用的预设：块上能选"主动卡片"的开关（这一轮能用哪个模块才发那一块） */
 const forSecondary = computed(() => !!preset.value && lib.usesOf(preset.value.id).some((u) => u.id === 'secondary'));
+/** 心理咨询用的预设：块上可以选心理的四个任务 */
+const forMind = computed(() => !!preset.value && (lib.usesOf(preset.value.id).some((u) => u.id === 'mind') || preset.value.blocks.some((b) => b.triggers?.some((t) => t in MIND_TASKS))));
 const usedBy = computed(() => {
   const p = preset.value;
   if (!p) return '';
@@ -259,7 +262,7 @@ function triggerLabel(t: string): string {
   if (t.startsWith(SPRITE_EXPR)) return `表情"${t.slice(SPRITE_EXPR.length)}"`;
   if (t.startsWith(SPRITE_POSE)) return `动作"${t.slice(SPRITE_POSE.length)}"`;
   if (SPRITE_TRIGGERS[t]) return SPRITE_TRIGGERS[t];
-  return IMAGE_MODES[t as keyof typeof IMAGE_MODES] ?? momentLabel(t) ?? RHYTHM_TASKS[t as keyof typeof RHYTHM_TASKS] ?? HEALTH_TASKS[t as keyof typeof HEALTH_TASKS] ?? PLANNER_TASKS[t as keyof typeof PLANNER_TASKS] ?? ACADEMICS_TASKS[t as keyof typeof ACADEMICS_TASKS] ?? PARALLEL_TASKS[t as keyof typeof PARALLEL_TASKS] ?? SOCIAL_TASKS[t as keyof typeof SOCIAL_TASKS] ?? COMMUNITY_TASKS[t as keyof typeof COMMUNITY_TASKS]
+  return IMAGE_MODES[t as keyof typeof IMAGE_MODES] ?? momentLabel(t) ?? RHYTHM_TASKS[t as keyof typeof RHYTHM_TASKS] ?? HEALTH_TASKS[t as keyof typeof HEALTH_TASKS] ?? PLANNER_TASKS[t as keyof typeof PLANNER_TASKS] ?? ACADEMICS_TASKS[t as keyof typeof ACADEMICS_TASKS] ?? MIND_TASKS[t as keyof typeof MIND_TASKS] ?? PARALLEL_TASKS[t as keyof typeof PARALLEL_TASKS] ?? SOCIAL_TASKS[t as keyof typeof SOCIAL_TASKS] ?? COMMUNITY_TASKS[t as keyof typeof COMMUNITY_TASKS]
     ?? COMMUNITY_IMAGE_MOMENTS[t as keyof typeof COMMUNITY_IMAGE_MOMENTS] ?? ROLEPLAY_FLAGS[t] ?? CARD_FLAGS[t] ?? PROACTIVE_RULE_TRIGGERS[t] ?? t;
 }
 /** 尺度：真心话大冒险、海龟汤、戳戳乐的预设里，块上能填"…的尺度"（名字写进触发条件 前缀名字） */
@@ -630,6 +633,12 @@ const HINT: Record<PresetCategory, string> = {
             <div class="text-[12px] text-ink-3 mt-2.5 mb-1.5">主动消息的规则（选了就只在这条规则来找你时发送）</div>
             <div class="flex flex-wrap gap-1.5">
               <button v-for="(label, t) in PROACTIVE_RULE_TRIGGERS" :key="t" type="button" class="opt" :class="{ on: editing.triggers?.includes(t) }" @click="toggleTrigger(editing, t)">{{ label }}</button>
+            </div>
+          </template>
+          <template v-if="forMind">
+            <div class="text-[12px] text-ink-3 mt-2.5 mb-1.5">心理咨询（选了就只在这件事时发送）</div>
+            <div class="flex flex-wrap gap-1.5">
+              <button v-for="(label, t) in MIND_TASKS" :key="t" type="button" class="opt" :class="{ on: editing.triggers?.includes(t) }" @click="toggleTrigger(editing, t)">{{ label }}</button>
             </div>
           </template>
           <template v-if="forSecondary">
