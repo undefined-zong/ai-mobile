@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { showToast } from 'vant';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import AssetImg from '@/components/common/AssetImg.vue';
 import MindArt from '../MindArt.vue';
 import ShareToHer from '../ShareToHer.vue';
+import WalkScene from '../WalkScene.vue';
 import { dayLabel, mmss, mondayOf } from '../util';
 import { putAsset } from '@/services/assets';
 import { useMindStore } from '@/stores/mind';
 import { compressPhoto } from '@/utils/image';
 
 /**
- * 户外散步：点开始计时（开着定位时顺便算走了多远），路上随手记看见的、拍一张；回家了存下。
+ * 户外散步：点出发，小猫跟着一起走（WalkScene），计时（开着定位时顺便算走了多远），路上随手记看见的、拍一张；回家了存下。
  * 走着的这一趟记在本机（localStorage），切出去、刷新回来还接着算。
+ * 从愉快活动里点「带小猫出门」进来（?plan=那一件的 id）：回家时顺手把那一件勾上，路上看见的记成它的一句话。
  */
 const mind = useMindStore();
+const route = useRoute();
 const data = computed(() => mind.state.data!);
 const KEY = 'mind:walk';
 
@@ -23,8 +27,14 @@ interface Live {
   saw: string;
   photoKey?: string;
   gps: boolean;
+  /** 带着出门的那件愉快活动 */
+  plan?: string;
 }
+
 const live = ref<Live | null>(null);
+/** 这一趟要顺手勾上的愉快活动：走着的用记下的，没出发时看地址 */
+const planId = computed(() => live.value?.plan ?? (typeof route.query.plan === 'string' ? route.query.plan : ''));
+const plan = computed(() => (planId.value ? (data.value.pleasant.find((p) => p.id === planId.value && !p.doneAt) ?? null) : null));
 const now = ref(Date.now());
 let timer: ReturnType<typeof setInterval> | undefined;
 let watchId: number | null = null;
@@ -77,7 +87,7 @@ function tickOn() {
   timer = setInterval(() => (now.value = Date.now()), 1000);
 }
 function start() {
-  live.value = { startedAt: Date.now(), meters: 0, saw: '', gps: useGps.value };
+  live.value = { startedAt: Date.now(), meters: 0, saw: '', gps: useGps.value, ...(plan.value ? { plan: plan.value.id } : {}) };
   persist();
   tickOn();
   if (useGps.value) startGps();
@@ -99,7 +109,7 @@ async function onFile(e: Event) {
   }
 }
 
-const finished = ref<{ minutes: number; meters?: number; saw: string } | null>(null);
+const finished = ref<{ minutes: number; meters?: number; saw: string; plan?: string } | null>(null);
 function stopGps() {
   if (watchId != null) navigator.geolocation?.clearWatch(watchId);
   watchId = null;
@@ -110,7 +120,9 @@ function finish() {
   if (!l) return;
   const minutes = Math.max(1, Math.round((Date.now() - l.startedAt) / 60000));
   mind.addWalk({ minutes, meters: l.meters || undefined, saw: l.saw, photoKey: l.photoKey }, l.startedAt);
-  finished.value = { minutes, meters: l.meters || undefined, saw: l.saw };
+  const p = plan.value;
+  if (p) mind.finishPleasant(p.id, undefined, l.saw ? `散步 ${minutes} 分钟，看见${l.saw}` : `散步 ${minutes} 分钟`);
+  finished.value = { minutes, meters: l.meters || undefined, saw: l.saw, ...(p ? { plan: p.title } : {}) };
   live.value = null;
   persist();
   stopGps();
@@ -144,8 +156,9 @@ const shareText = computed(() => (finished.value ? `刚散步回来：走了 ${f
 <template>
   <div class="mind-scroll">
     <section v-if="live" class="mind-card paper text-center">
-      <MindArt name="walk-cat" :size="110" class="mx-auto walking" />
+      <WalkScene walking />
       <div class="timer">{{ mmss(seconds) }}</div>
+      <div v-if="plan" class="plan-tag">回家时顺手勾上「{{ plan.title }}」</div>
       <div v-if="live.gps" class="mind-muted">{{ gpsNote || `${km} 公里` }}</div>
       <textarea v-model="live.saw" class="mind-field mt-4 text-left" rows="2" maxlength="300" placeholder="路上看见了什么：一只猫、一棵开花的树…" @input="persist" />
       <div class="flex gap-2 mt-3">
@@ -160,6 +173,7 @@ const shareText = computed(() => (finished.value ? `刚散步回来：走了 ${f
       <MindArt name="steps" :size="96" class="mx-auto" />
       <div class="text-[19px] font-800 mt-2">走了 {{ finished.minutes }} 分钟{{ finished.meters ? ` · ${(finished.meters / 1000).toFixed(2)} 公里` : '' }}</div>
       <div class="mind-muted mt-1">这周一共走了 {{ weekMinutes }} 分钟</div>
+      <div v-if="finished.plan" class="plan-tag"><span class="i-lucide-circle-check" />愉快活动「{{ finished.plan }}」勾上了</div>
       <div class="flex gap-2 justify-center mt-4 flex-wrap">
         <ShareToHer tool="walk" :text="shareText" />
         <button class="mind-btn soft" @click="finished = null">好</button>
@@ -167,8 +181,9 @@ const shareText = computed(() => (finished.value ? `刚散步回来：走了 ${f
     </section>
 
     <section v-else class="mind-card paper text-center">
-      <MindArt name="walk-cat" :size="110" class="mx-auto" />
-      <div class="text-[19px] font-800 mt-2">出门走一圈</div>
+      <WalkScene :walking="false" />
+      <div class="text-[19px] font-800 mt-3">出门走一圈</div>
+      <div v-if="plan" class="plan-tag">带着愉快活动「{{ plan.title }}」出门，回家时顺手勾上</div>
       <div class="mind-muted mt-1">这周走了 {{ weekWalks.length }} 次、{{ weekMinutes }} 分钟</div>
       <label class="flex items-center justify-center gap-2 mt-3 text-[14px] font-700 text-[var(--m-ink-2)]">
         <input v-model="useGps" type="checkbox" class="w-4.5 h-4.5" />用定位算走了多远
@@ -191,19 +206,23 @@ const shareText = computed(() => (finished.value ? `刚散步回来：走了 ${f
 
 <style scoped>
 .timer {
-  margin-top: 6px;
+  margin-top: 10px;
   font-family: var(--font-num);
   font-size: 52px;
   font-weight: 800;
   letter-spacing: 0.04em;
 }
-.walking {
-  animation: walk-bob 0.9s ease-in-out infinite;
-}
-@keyframes walk-bob {
-  50% {
-    transform: translateY(-5px) rotate(-2deg);
-  }
+.plan-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: #fbe7c4;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.5;
 }
 .snap {
   height: 160px;

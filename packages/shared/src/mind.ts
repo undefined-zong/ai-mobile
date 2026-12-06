@@ -314,6 +314,8 @@ export interface MindData {
   doneTags: string[];
   pleasantIdeas: string[];
   pleasant: PleasantPlan[];
+  /** 愉快活动每周做几件：从哪个周一起（键）改成几件（值）。只往上加，旧的几周照旧按当时的算 */
+  pleasantGoals: Record<string, number>;
   treasures: Treasure[];
   habits: CareHabit[];
   /** 每天打勾的习惯 id */
@@ -346,6 +348,31 @@ export const DEFAULT_PLEASANT_IDEAS = [
   '和 Ta 约一次会',
 ];
 
+/** 愉快活动起步每周做几件；做满一周就能往上加一件，最多加到这么多 */
+export const PLEASANT_GOAL_START = 3;
+export const PLEASANT_GOAL_MAX = 14;
+
+/** monday 那一周的愉快活动目标：往前找最近一次改的 */
+export function pleasantGoalFor(data: MindData, monday: string): number {
+  let at = '';
+  let goal = PLEASANT_GOAL_START;
+  for (const [from, n] of Object.entries(data.pleasantGoals)) {
+    if (from <= monday && from > at && Number.isFinite(n)) {
+      at = from;
+      goal = n;
+    }
+  }
+  return Math.max(1, Math.min(PLEASANT_GOAL_MAX, Math.round(goal)));
+}
+
+/** 那天所在那一周的周一 */
+export function mondayOfDate(date: string): string {
+  return shiftDate(date, -((weekdayOf(date) + 6) % 7));
+}
+
+/** 户外的那类愉快活动（排着的能直接带小猫出门走，走完自动勾上） */
+export const isWalkLike = (title: string) => /散步|走走|走一走|走一圈|徒步|爬山|遛|公园|河边|江边|海边|户外|郊外|outdoor|walk|hike|nature/i.test(title);
+
 export const DEFAULT_HABITS: CareHabit[] = [
   { id: 'h-water', name: '喝水', icon: 'i-lucide-glass-water', levels: ['喝 4 杯水', '喝 6 杯水', '喝 8 杯水'], level: 0 },
   { id: 'h-wash', name: '洗漱', icon: 'i-lucide-sparkles', levels: ['早上刷牙洗脸', '早晚都刷牙洗脸', '早晚洗漱 + 护肤'], level: 0 },
@@ -376,6 +403,7 @@ export function emptyMind(): MindData {
     doneTags: [],
     pleasantIdeas: [...DEFAULT_PLEASANT_IDEAS],
     pleasant: [],
+    pleasantGoals: {},
     treasures: [],
     habits: DEFAULT_HABITS.map((h) => ({ ...h, levels: [...h.levels] })),
     habitLog: {},
@@ -408,6 +436,7 @@ export function normalizeMind(v: unknown): MindData | null {
     doneTags: arr<string>(m.doneTags),
     pleasantIdeas: Array.isArray(m.pleasantIdeas) ? arr<string>(m.pleasantIdeas) : base.pleasantIdeas,
     pleasant: arr(m.pleasant),
+    pleasantGoals: rec<number>(m.pleasantGoals),
     treasures: arr(m.treasures),
     habits: Array.isArray(m.habits) ? arr<CareHabit>(m.habits) : base.habits,
     habitLog: rec<string[]>(m.habitLog),
@@ -628,6 +657,9 @@ export function mindRecordsText(data: MindData, today: string, days = 14): strin
   if (tre.length) lines.push(`宝盒里最近收的：${tre.map((t) => `${md(t.date)} ${clip(t.title, 30)}`).join('；')}`);
   const walks = data.walks.filter((w) => inRange(w.date));
   if (walks.length) lines.push(`散步：${walks.length} 次，一共 ${walks.reduce((a, w) => a + w.minutes, 0)} 分钟${walks.at(-1)?.saw ? `；最近一次看见：${clip(walks.at(-1)!.saw, 40)}` : ''}`);
+  const monday = mondayOfDate(today);
+  const weekDone = data.pleasant.filter((p) => p.doneAt && p.date >= monday && p.date <= shiftDate(monday, 6)).length;
+  if (data.pleasant.some((p) => p.date >= monday)) lines.push(`愉快活动这周：目标 ${pleasantGoalFor(data, monday)} 件，做完 ${weekDone} 件`);
   const plans = data.pleasant.filter((p) => p.date >= from);
   if (plans.length) {
     const done = plans.filter((p) => p.doneAt);

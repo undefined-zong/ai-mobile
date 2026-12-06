@@ -1,4 +1,4 @@
-import { daysBetween, shiftDate, weekdayOf } from '@app/shared';
+import { daysBetween, mondayOfDate, shiftDate, weekdayOf } from '@app/shared';
 
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
@@ -33,6 +33,4 @@ export function lastDays(today: string, n: number): string[] {
 }
 
 /** 这周一 */
-export function mondayOf(date: string): string {
-  return shiftDate(date, -((weekdayOf(date) + 6) % 7));
-}
+export const mondayOf = mondayOfDate;

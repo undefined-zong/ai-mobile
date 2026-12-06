@@ -5,6 +5,8 @@ import {
   HABIT_LEVEL_UP_DAYS,
   habitStreak,
   normalizeMind,
+  PLEASANT_GOAL_MAX,
+  pleasantGoalFor,
   rhythmDate,
   shiftDate,
   type AnxietyEntry,
@@ -123,19 +125,35 @@ export const useMindStore = defineStore('mind', () => {
   function dropIdea(text: string) {
     d().pleasantIdeas = d().pleasantIdeas.filter((x) => x !== text);
   }
-  function planPleasant(title: string, date: string) {
+  function planPleasant(title: string, date: string): string | null {
     const t = title.trim().slice(0, 40);
-    if (!t) return;
-    d().pleasant.push({ id: uid('p'), title: t, date });
+    if (!t) return null;
+    const id = uid('p');
+    d().pleasant.push({ id, title: t, date });
     keep(d().pleasant);
+    return id;
   }
   function finishPleasant(id: string, felt: PleasantPlan['felt'], note: string) {
     const p = d().pleasant.find((x) => x.id === id);
     if (!p) return;
     p.doneAt = Date.now();
-    p.felt = felt;
+    if (felt) p.felt = felt;
+    else delete p.felt;
     p.note = note.trim();
     markUsed('pleasant', dayOf(p.doneAt));
+  }
+  /** 勾错了：取消勾，回到排着的 */
+  function undoPleasant(id: string) {
+    const p = d().pleasant.find((x) => x.id === id);
+    if (!p) return;
+    delete p.doneAt;
+    delete p.felt;
+    delete p.note;
+  }
+  /** 从 monday 那周起，每周多做一件（只往上加） */
+  function raisePleasantGoal(monday: string) {
+    const next = Math.min(PLEASANT_GOAL_MAX, pleasantGoalFor(d(), monday) + 1);
+    d().pleasantGoals = { ...d().pleasantGoals, [monday]: next };
   }
   function movePleasant(id: string, date: string) {
     const p = d().pleasant.find((x) => x.id === id);
@@ -325,6 +343,8 @@ export const useMindStore = defineStore('mind', () => {
     dropIdea,
     planPleasant,
     finishPleasant,
+    undoPleasant,
+    raisePleasantGoal,
     movePleasant,
     dropPleasant,
     addTreasure,

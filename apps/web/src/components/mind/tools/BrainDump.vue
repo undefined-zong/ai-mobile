@@ -63,31 +63,44 @@ const laterItems = computed(() => current.value?.items.filter((i) => i.pile === 
 const goneCount = computed(() => current.value?.items.filter((i) => i.pile === 'let-go').length ?? 0);
 const shareText = computed(() => `现在做：${nowItems.value.map((i) => `${i.text}${i.done ? '（做完了）' : ''}`).join('、') || '无'}\n之后做：${laterItems.value.map((i) => i.text).join('、') || '无'}\n放走了 ${goneCount.value} 个念头`);
 
-/** 泡泡在区域里的位置（按顺序错开） */
+/**
+ * 泡泡在池子里的位置：两列六行十二个格子，按打散的顺序一个个填（前几个就铺开），格子里再错开一点，右列低半行；
+ * 满十二个从头再来，整体挪一点免得正好叠在一起。池子撑满屏幕，格子按百分比跟着变大。
+ */
+const SLOTS = [7, 2, 10, 4, 0, 9, 5, 11, 1, 6, 3, 8];
 function spot(i: number) {
-  const cols = [8, 52, 28, 66, 14, 44];
-  return { left: `${cols[i % cols.length]}%`, top: `${8 + ((i * 37) % 70)}%`, animationDelay: `0s, ${(i % 5) * 0.4}s` };
+  const slot = SLOTS[i % SLOTS.length]!;
+  const round = Math.floor(i / SLOTS.length);
+  const col = slot % 2;
+  const row = Math.floor(slot / 2);
+  // 右列比左列低半行，两边长泡泡就算横着够到对方也错开高度
+  const left = col ? 50 + ((row * 5 + round * 7) % 9) : 4 + ((row * 3 + round * 5) % 6);
+  const top = 3 + row * 14.5 + (col ? 7 : 0) + ((round * 4) % 8);
+  return { left: `${left}%`, top: `${top}%`, animationDelay: `0s, ${(i % 5) * 0.4}s` };
 }
 </script>
 
 <template>
   <div class="mind-scroll">
     <!-- 倒出来 -->
-    <template v-if="phase === 'pour'">
+    <div v-if="phase === 'pour'" class="pour">
       <div class="text-center mb-2">
         <div class="text-[20px] font-800">把脑子里的全倒出来</div>
         <div class="mind-muted">想到什么写什么，一条一个泡泡，写完按回车</div>
       </div>
       <div class="pool">
         <span v-for="(d, i) in drafts" :key="d.id" class="bub" :style="spot(i)">{{ d.text }}</span>
-        <MindArt v-if="!drafts.length" name="bubbles" :size="110" class="m-auto opacity-60" />
+        <div v-if="!drafts.length" class="pool-empty">
+          <MindArt name="bubbles" :size="120" class="mx-auto opacity-60" />
+          <div class="mind-muted mt-3">写下的每一条都会变成一个泡泡浮在这里</div>
+        </div>
       </div>
       <form class="flex gap-2 mt-3" @submit.prevent="pour">
         <input ref="input" v-model="line" class="mind-field flex-1" maxlength="120" enterkeyhint="enter" placeholder="作业、待回的消息、要买的东西、那句话……" />
-        <button class="mind-btn small" :disabled="!line.trim()">放进去</button>
+        <button class="mind-btn small self-stretch" :disabled="!line.trim()">放进去</button>
       </form>
       <button class="mind-btn block mt-3" :disabled="!drafts.length && !line.trim()" @click="doneDumping">倒完了（{{ drafts.length }}）</button>
-    </template>
+    </div>
 
     <!-- 分一分 -->
     <template v-else-if="phase === 'sort' && unsorted.length">
@@ -136,9 +149,16 @@ function spot(i: number) {
 </template>
 
 <style scoped>
+/* 倒出来这一步撑满整屏：池子占掉标题和输入框以外的全部高度，输入框贴着底下 */
+.pour {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
 .pool {
   position: relative;
-  height: 300px;
+  flex: 1;
+  min-height: 300px;
   border-radius: 28px;
   background: linear-gradient(180deg, #eaf6fb, #f8f6ee);
   border: 2.5px solid var(--m-line);
@@ -161,10 +181,16 @@ function spot(i: number) {
 }
 @keyframes bub-in {
   from {
-    transform: scale(0.3);
+    transform: translateY(80px) scale(0.3);
     opacity: 0;
   }
 }
+.pool-empty {
+  margin: auto;
+  padding: 0 24px;
+  text-align: center;
+}
+
 @keyframes bub-float {
   50% {
     translate: 0 -10px;
