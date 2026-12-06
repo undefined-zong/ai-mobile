@@ -14,15 +14,81 @@ import { useMindStore } from '@/stores/mind';
 const mind = useMindStore();
 const data = computed(() => mind.state.data!);
 const at = computed(() => journeyAt(data.value));
+/**
+ * 地图（300×620）：七站沿一条 S 形小路排开，路只从站点的正上方、正下方经过，
+ * 所以站名写在站点外侧；每站的景物（长椅、池塘、树林、花坛、灯塔）放在路弯出来的空地里，
+ * 和路边、站名之间都留着空隙，谁也不压谁。
+ */
 const POS = [
-  { x: 150, y: 56 },
-  { x: 236, y: 136 },
-  { x: 84, y: 214 },
-  { x: 226, y: 300 },
-  { x: 86, y: 386 },
-  { x: 222, y: 466 },
-  { x: 150, y: 560 },
+  { x: 150, y: 54 },
+  { x: 214, y: 140 },
+  { x: 86, y: 226 },
+  { x: 214, y: 312 },
+  { x: 86, y: 398 },
+  { x: 214, y: 478 },
+  { x: 150, y: 556 },
 ];
+/** 站名的位置：左边的站写在左边（右对齐），右边的站写在右边 */
+const LABEL: { x: number; anchor: 'start' | 'end' }[] = [
+  { x: 102, anchor: 'end' },
+  { x: 242, anchor: 'start' },
+  { x: 58, anchor: 'end' },
+  { x: 242, anchor: 'start' },
+  { x: 58, anchor: 'end' },
+  { x: 242, anchor: 'start' },
+  { x: 178, anchor: 'start' },
+];
+/** 景物：公园门口的拱门、长椅、池塘、小树林、花坛、灯塔、几棵点缀的树。被挡住的线（树干顶、花茎底、拱门两头）都先画，挡它的后画 */
+const SCENERY = [
+  '<path d="M117 34 Q150 2 183 34" fill="none" stroke-width="5"/>',
+  '<path d="M117 34 Q150 2 183 34" fill="none" stroke="#e0b07a" stroke-width="2"/>',
+  '<rect x="111" y="30" width="12" height="50" rx="3" fill="#e0b07a"/>',
+  '<rect x="177" y="30" width="12" height="50" rx="3" fill="#e0b07a"/>',
+  '<path d="M109 30 H125 M175 30 H191" stroke-width="3"/>',
+  '<path d="M126 127 V133 M152 127 V133 M126 139 V148 M152 139 V148" stroke-width="3"/>',
+  '<rect x="118" y="119" width="42" height="8" rx="2.5" fill="#e0b07a"/>',
+  '<rect x="116" y="132" width="46" height="8" rx="2.5" fill="#e0b07a"/>',
+  '<ellipse cx="186" cy="232" rx="34" ry="14" fill="#bfe0f2"/>',
+  '<path d="M162 233 Q172 228 182 233" fill="none" stroke="#fffdf7" stroke-width="2.4"/>',
+  '<path d="M203 230 a7 4 0 1 0 6 3 L203 232Z" fill="#8fcf6b" stroke-width="2"/>',
+  '<path d="M113 302 V315 Q113 317 115 317 H117 Q119 317 119 315 V302Z" fill="#b98a5a" stroke-width="2.4"/>',
+  '<circle cx="116" cy="296" r="13" fill="#8fcf6b"/>',
+  '<path d="M108.85 293.4 Q110.15 288.2 115.35 287.42" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
+  '<path d="M145 320 V333 Q145 335 147 335 H149 Q151 335 151 333 V320Z" fill="#b98a5a" stroke-width="2.4"/>',
+  '<circle cx="148" cy="314" r="11" fill="#8fcf6b"/>',
+  '<path d="M141.95 311.8 Q143.05 307.4 147.45 306.74" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
+  '<path d="M95 340 V353 Q95 355 97 355 H99 Q101 355 101 353 V340Z" fill="#b98a5a" stroke-width="2.4"/>',
+  '<circle cx="98" cy="334" r="10" fill="#8fcf6b"/>',
+  '<path d="M92.5 332 Q93.5 328 97.5 327.4" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
+  '<path d="M170 398 V416" stroke-width="2.4"/>',
+  '<path d="M190 394 V416" stroke-width="2.4"/>',
+  '<path d="M208 400 V416" stroke-width="2.4"/>',
+  '<path d="M162 420 Q190 400 218 420Z" fill="#b98a5a" stroke-width="2.4"/>',
+  '<circle cx="170" cy="392" r="6.5" fill="#f29f8f" stroke-width="2.4"/>',
+  '<circle cx="170" cy="392" r="2" fill="#fffdf7" stroke="none"/>',
+  '<circle cx="190" cy="388" r="6.5" fill="#f6c94c" stroke-width="2.4"/>',
+  '<circle cx="190" cy="388" r="2" fill="#fffdf7" stroke="none"/>',
+  '<circle cx="208" cy="394" r="6.5" fill="#f29f8f" stroke-width="2.4"/>',
+  '<circle cx="208" cy="394" r="2" fill="#fffdf7" stroke="none"/>',
+  '<path d="M71 452 H83 L87 502 H67Z" fill="#fffdf7"/>',
+  '<path d="M70.2 462 H83.8 L84.6 472 H69.4Z" fill="#f08a52" stroke="none"/>',
+  '<path d="M68.6 482 H85.4 L86.2 492 H67.8Z" fill="#f08a52" stroke="none"/>',
+  '<path d="M71 452 H83 L87 502 H67Z" fill="none"/>',
+  '<rect x="70" y="442" width="14" height="10" rx="1.5" fill="#f6c94c"/>',
+  '<path d="M67 442 L77 432 L87 442Z" fill="#f08a52"/>',
+  '<path d="M33 126 V139 Q33 141 35 141 H37 Q39 141 39 139 V126Z" fill="#b98a5a" stroke-width="2.4"/>',
+  '<circle cx="36" cy="120" r="13" fill="#8fcf6b"/>',
+  '<path d="M28.85 117.4 Q30.15 112.2 35.35 111.42" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
+  '<path d="M259 46 V59 Q259 61 261 61 H263 Q265 61 265 59 V46Z" fill="#b98a5a" stroke-width="2.4"/>',
+  '<circle cx="262" cy="40" r="12" fill="#8fcf6b"/>',
+  '<path d="M255.4 37.6 Q256.6 32.8 261.4 32.08" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
+  '<path d="M37 306 V319 Q37 321 39 321 H41 Q43 321 43 319 V306Z" fill="#b98a5a" stroke-width="2.4"/>',
+  '<circle cx="40" cy="300" r="12" fill="#8fcf6b"/>',
+  '<path d="M33.4 297.6 Q34.6 292.8 39.4 292.08" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
+  '<path d="M259 242 V255 Q259 257 261 257 H263 Q265 257 265 255 V242Z" fill="#b98a5a" stroke-width="2.4"/>',
+  '<circle cx="262" cy="236" r="12" fill="#8fcf6b"/>',
+  '<path d="M255.4 233.6 Q256.6 228.8 261.4 228.08" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
+].join('');
 const path = (() => {
   let d = `M${POS[0]!.x} ${POS[0]!.y}`;
   for (let i = 1; i < POS.length; i++) {
@@ -58,7 +124,7 @@ function finish(content = text.value) {
   mind.finishStop(s.id, content);
   back();
 }
-const BODY = ['头', '喉咙', '肩膀', '胸口', '胃', '手', '腿', '说不清'];
+const BODY = ['头', '喉咙', '肩膀', '胸口', '胃', '手', '腿', '全身'];
 function toggle(p: string) {
   parts.value = parts.value.includes(p) ? parts.value.filter((x) => x !== p) : [...parts.value, p];
 }
@@ -87,28 +153,21 @@ const shareText = computed(() => recap.value.map((r) => `${r.stop.name}：${r.te
     <template v-if="!viewing">
       <div class="text-center mb-3">
         <div class="text-[20px] font-800">{{ at >= JOURNEY_STOPS.length ? '你走到了海滩' : `第 ${at + 1} 站：${JOURNEY_STOPS[at]!.name}` }}</div>
-        <div class="mind-muted">{{ at >= JOURNEY_STOPS.length ? '随时回来，坐在海边听一会儿。' : '点亮着的那一站，走下去' }}</div>
+        <div class="mind-muted">{{ at >= JOURNEY_STOPS.length ? '七站全部走完。' : '点亮着的那一站，走下去' }}</div>
       </div>
       <svg viewBox="0 0 300 620" class="map" stroke="#2b2a26" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="0" y="0" width="300" height="500" rx="28" fill="#dff0d3" stroke="none" />
-        <path d="M0 470 Q80 500 150 488 Q220 476 300 500 V592 Q300 620 272 620 H28 Q0 620 0 592Z" fill="#f6e3b8" stroke="none" />
-        <path d="M0 560 Q40 548 80 560 Q120 572 160 560 Q200 548 240 560 Q270 568 300 558 V592 Q300 620 272 620 H28 Q0 620 0 592Z" fill="#9cc7e8" stroke="none" class="sea" />
-        <path d="M30 586 q12 -6 24 0 M200 596 q12 -6 24 0 M120 604 q10 -5 20 0" fill="none" stroke="#fffdf7" stroke-width="2.4" />
-        <!-- 树、池塘、花、灯塔 -->
-        <g v-for="t in [[40, 70], [262, 60], [36, 300], [270, 230], [150, 330], [40, 140]]" :key="t.join()" :transform="`translate(${t[0]} ${t[1]})`">
-          <path d="M0 18 V8" />
-          <circle cx="0" cy="0" r="13" fill="#8fcf6b" />
-        </g>
-        <ellipse cx="150" cy="200" rx="44" ry="20" fill="#bfe0f2" />
-        <g v-for="f in [[150, 420], [168, 432], [134, 434]]" :key="f.join()"><circle :cx="f[0]" :cy="f[1]" r="6" fill="#f29f8f" stroke-width="2" /></g>
-        <path d="M268 400 L276 452 H260Z" fill="#fffdf7" />
-        <path d="M262 420 H274 M264 436 H275" stroke="#f08a52" stroke-width="3" />
+        <path d="M0 28 Q0 0 28 0 H272 Q300 0 300 28 V530 H0Z" fill="#dff0d3" stroke="none" />
+        <path d="M0 488 Q80 510 150 500 Q220 490 300 508 V592 Q300 620 272 620 H28 Q0 620 0 592Z" fill="#f6e3b8" stroke="none" />
+        <path d="M0 588 Q40 578 80 588 Q120 598 160 588 Q200 578 240 588 Q270 594 300 586 V592 Q300 620 272 620 H28 Q0 620 0 592Z" fill="#9cc7e8" stroke="none" />
+        <path class="sea" d="M36 604 q10 -5 20 0 M212 608 q10 -5 20 0 M120 612 q8 -4 16 0" fill="none" stroke="#fffdf7" stroke-width="2.4" />
+        <!-- eslint-disable-next-line vue/no-v-html -->
+        <g v-html="SCENERY" />
         <path :d="path" fill="none" stroke="#c9b48a" stroke-width="14" />
         <path :d="path" fill="none" stroke="#fffdf7" stroke-width="3" stroke-dasharray="2 12" />
         <g v-for="(s, i) in JOURNEY_STOPS" :key="s.id" class="stop" :class="{ done: i < at, now: i === at, lock: i > at }" @click="openStop(i)">
           <circle :cx="POS[i]!.x" :cy="POS[i]!.y" r="22" :fill="i < at ? '#6fbf5a' : i === at ? '#f08a52' : '#e8e3d3'" />
           <text :x="POS[i]!.x" :y="POS[i]!.y + 6" text-anchor="middle" stroke="none" :fill="i <= at ? '#fff' : '#a8a499'" font-size="17" font-weight="800">{{ i < at ? '✓' : i + 1 }}</text>
-          <text :x="POS[i]!.x" :y="POS[i]!.y + 42" text-anchor="middle" stroke="#f8f6ee" stroke-width="4" paint-order="stroke" fill="#2b2a26" font-size="13" font-weight="800">{{ s.name }}</text>
+          <text :x="LABEL[i]!.x" :y="POS[i]!.y + 5" :text-anchor="LABEL[i]!.anchor" stroke="#f8f6ee" stroke-width="4" paint-order="stroke" fill="#2b2a26" font-size="13" font-weight="800">{{ s.name }}</text>
         </g>
       </svg>
       <div v-if="at > 0" class="flex justify-center gap-2 mt-4 flex-wrap">
@@ -155,7 +214,7 @@ const shareText = computed(() => recap.value.map((r) => `${r.stop.name}：${r.te
             <div class="text-[15px] leading-relaxed whitespace-pre-wrap">{{ r.text }}</div>
           </div>
         </section>
-        <button class="mind-btn block mt-4" @click="finish('走到了海滩')">{{ logOf(viewing.id) ? '再坐一会儿就走' : '坐下来，到了' }}</button>
+        <button class="mind-btn block mt-4" @click="finish('走到了海滩')">{{ logOf(viewing.id) ? '再听一阵浪' : '坐下来，到了' }}</button>
       </template>
     </template>
   </div>
@@ -189,7 +248,7 @@ const shareText = computed(() => recap.value.map((r) => `${r.stop.name}：${r.te
 }
 @keyframes sea {
   50% {
-    transform: translateY(-4px);
+    transform: translateX(6px);
   }
 }
 .scene {

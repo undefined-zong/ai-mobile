@@ -7,8 +7,8 @@ import { ambience, type NoiseMix } from '@/services/ambience';
 import { useMindStore } from '@/stores/mind';
 
 /**
- * 安心角落：跟着七个问题，一步步写出一个让你安心的地方（在哪、看见、听见、闻到、身体、谁在、那句话），写成一张明信片。
- * "去待一会儿"：整屏只剩这个地方，一句一句慢慢浮出来，底下垫着雨声或炉火。
+ * 安心角落：跟着七个问题，一步步写出一个让你安心的地方（在哪、看见、听见、闻到、身体、谁在、在那里做什么），写成一张明信片。
+ * "去待一会儿"：整屏只剩这个地方，一句一句浮出来，底下垫着雨声、炉火或海浪。
  */
 const mind = useMindStore();
 const corner = computed(() => mind.state.data!.safeCorner);
@@ -115,7 +115,7 @@ const shareText = computed(() => SAFE_CORNER_STEPS.map((s) => (corner.value?.ans
       <div class="stay-lines">
         <p v-for="(l, i) in lines.slice(0, shown)" :key="i" class="stay-line" :class="{ last: i === lines.length - 1 }">{{ l }}</p>
       </div>
-      <div class="mind-muted text-center mt-6">点一下看下一句 · 想待多久待多久</div>
+      <div class="mind-muted text-center mt-6">点一下看下一句</div>
       <button class="mind-btn soft block mt-4" @click.stop="leave">回来</button>
     </div>
   </div>

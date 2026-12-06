@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { MIND_CATEGORIES, MIND_TOOLS, MOODS, mindMoodOf, routineStreak, shiftDate, weekdayOf, type MoodKey } from '@app/shared';
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
 import MindArt from '@/components/mind/MindArt.vue';
+import MindTop from '@/components/mind/MindTop.vue';
 import MoodSheet from '@/components/mind/MoodSheet.vue';
 import '@/components/mind/mind.css';
 import { counselorOf, lastTalkLine } from '@/services/mind';
@@ -11,11 +12,17 @@ import { useMindStore } from '@/stores/mind';
 import { usePersonaStore } from '@/stores/personas';
 
 /**
- * 心理页签的首页（设计文档 §9.20）：今天的心情、找Ta聊（AI 心理咨询）、每日例行、三个分类、全部工具、心情月历。
+ * 心理模块的首页（设计文档 §9.20）：今天的心情、找Ta聊（AI 心理咨询）、每日例行、三个分类、全部工具、心情月历。
+ * 从"一起做点什么"的格子、聊天的＋面板进来，地址带 ?with=角色 id：找Ta聊聊的换成这个角色。
  */
+const route = useRoute();
 const router = useRouter();
 const mind = useMindStore();
-onMounted(() => void mind.hydrate());
+onMounted(async () => {
+  await mind.hydrate();
+  const id = route.query.with;
+  if (typeof id === 'string' && id) mind.setCounselor(id);
+});
 const data = computed(() => mind.state.data);
 const today = computed(() => mind.today);
 
@@ -63,7 +70,8 @@ const monthCount = computed(() => month.value.filter((c) => c?.color).length);
 
 <template>
   <div class="mind" data-page="mind">
-    <div class="mind-scroll" :style="{ paddingTop: 'calc(var(--safe-top) + 18px)' }">
+    <MindTop fallback="/" />
+    <div class="mind-scroll">
       <!-- 问候 -->
       <div class="flex items-end justify-between px-1">
         <div>
@@ -104,7 +112,7 @@ const monthCount = computed(() => month.value.filter((c) => c?.color).length);
         </div>
         <div class="flex-1 min-w-0">
           <div class="text-[18px] font-800">找{{ counselor?.name ?? 'Ta' }}聊聊</div>
-          <div class="mind-muted line-clamp-2">{{ talkLine || `${counselor?.name ?? 'Ta'}看得到你在这里记下的一切，有什么直接说。` }}</div>
+          <div class="mind-muted line-clamp-2">{{ talkLine || `${counselor?.name ?? 'Ta'}看过你在这里记下的每一笔。` }}</div>
         </div>
         <span class="i-lucide-chevron-right text-[22px] text-[var(--m-ink-3)]" />
       </section>

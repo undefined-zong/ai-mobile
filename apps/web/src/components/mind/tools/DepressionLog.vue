@@ -94,7 +94,7 @@ const recent = computed(() => [...data.value.depression].reverse().slice(0, 20))
       </div>
 
       <label class="mind-label">今天让你亮起来的那一下</label>
-      <input v-model="lift" class="mind-field" maxlength="80" placeholder="哪怕很小：一口好吃的、一句话、一段路" />
+      <input v-model="lift" class="mind-field" maxlength="80" placeholder="一口好吃的、一句话、一段路" />
 
       <label class="mind-label">还想写的</label>
       <textarea v-model="note" class="mind-field" rows="3" maxlength="800" placeholder="今天怎么过的" />
@@ -115,7 +115,7 @@ const recent = computed(() => [...data.value.depression].reverse().slice(0, 20))
 
     <div class="mind-h">让你亮起来的事<button class="mind-h-side" @click="router.push('/mind/t/detective')">翻全部线索 ›</button></div>
     <section class="mind-card">
-      <div v-if="!lifts.length" class="mind-card-desc mt-0">连着记上一两周，有做的、有没做的日子都记，侦探就能对比出是哪几件事让你亮起来。</div>
+      <div v-if="!lifts.length" class="mind-card-desc mt-0">连着记上一两周，做了的和空着的日子都记下，侦探就能对比出是哪几件事让你亮起来。</div>
       <div v-for="c in lifts" :key="c.title" class="clue">
         <span class="i-lucide-sun text-[20px] text-[#f0b93a] shrink-0 mt-0.5" />
         <div>

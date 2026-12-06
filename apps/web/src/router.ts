@@ -72,8 +72,6 @@ export const routes: RouteRecordRaw[] = [
       { path: 'chats', component: ChatsPage, meta: { title: '消息' } },
       // 学业是一个页签，紧挨着消息
       { path: 'academics', component: AcademicsPage, meta: { title: '学业' } },
-      // 心理：心情打卡、每日例行、三个分类的小工具、找Ta聊聊（设计文档 §9.20）
-      { path: 'mind', component: MindPage, meta: { title: '心理' } },
       {
         path: 'social',
         component: SocialPage,
@@ -101,7 +99,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/parallel/:charId', component: ParallelPage, meta: { title: '平行时空' } },
   // 共同存钱罐：你和她一起攒钱（地图上她的世界"一起做点什么"里、"我的 → 我的人设 → 经济系统"里）
   { path: '/piggy/:charId?', component: PiggyPage, meta: { title: '共同存钱罐' } },
-  // 心理的分类页、工具页、AI 心理咨询（不在页签里，铺满整屏）
+  // 心理（设计文档 §9.20）：一个模块，从"一起做点什么"的格子和聊天的＋面板进来（?with=角色 id：找Ta聊聊的就是Ta）
+  { path: '/mind', component: MindPage, meta: { title: '心理' } },
   { path: '/mind/c/:cat', component: MindCategoryPage, meta: { title: '心理' } },
   { path: '/mind/t/:tool', component: MindToolPage, meta: { title: '心理' } },
   { path: '/mind/talk', component: MindTalkPage, meta: { title: '找Ta聊聊' } },

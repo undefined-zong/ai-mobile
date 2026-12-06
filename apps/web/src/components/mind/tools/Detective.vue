@@ -56,7 +56,7 @@ const share = computed(() => detectiveShare().text);
     <div class="mind-h">找到的线索<span class="mind-h-side">{{ clues.length }} 条</span></div>
     <section v-if="!clues.length" class="mind-card">
       <div class="mind-card-desc mt-0">
-        线索还少。连着一两周每天记心情、抑郁日志（勾上做了的事），焦虑起来时记一笔，侦探就能对比出规律：有做和没做的日子都要有记录，对比才出得来。
+        线索还少。连着一两周每天记心情、抑郁日志（勾上做了的事），焦虑起来时记一笔，侦探就能对比出规律：做了和空着的日子都记下，对比才出得来。
       </div>
     </section>
     <section v-for="c in clues" :key="c.title" class="clue" :style="{ background: TINT[c.kind] }">

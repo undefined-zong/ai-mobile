@@ -70,6 +70,7 @@ const ACTIONS = [
   { id: 'heart', label: '心跳', icon: 'i-lucide-heart-pulse' },
   { id: 'parallel', label: '平行时空', icon: 'i-lucide-orbit' },
   { id: 'piggy', label: '存钱罐', icon: 'i-lucide-piggy-bank' },
+  { id: 'mind', label: '心理', icon: 'i-lucide-sprout' },
   { id: 'meal', label: '饭照', icon: 'i-lucide-utensils' },
   { id: 'cg', label: '生成配图', icon: 'i-lucide-wand-sparkles' },
   { id: 'call', label: '语音通话', icon: 'i-lucide-phone' },

@@ -12,7 +12,7 @@ const STEPS = [
   { n: 5, sense: '看见', icon: 'i-lucide-eye', color: '#9cc7e8', ask: '找 5 样你现在看得见的东西', hint: '颜色、形状、光照在哪：窗帘的褶子、杯子上的字……' },
   { n: 4, sense: '摸到', icon: 'i-lucide-hand', color: '#f6c94c', ask: '找 4 样你摸得到的东西', hint: '去摸一摸：袖口的布、桌面的凉、手机的边。' },
   { n: 3, sense: '听见', icon: 'i-lucide-ear', color: '#a8d672', ask: '听 3 种声音', hint: '远的、近的、自己的呼吸。' },
-  { n: 2, sense: '闻到', icon: 'i-lucide-wind', color: '#b7a4e0', ask: '闻 2 种味道', hint: '空气、衣服、手上；闻不出来就去找一样闻。' },
+  { n: 2, sense: '闻到', icon: 'i-lucide-wind', color: '#b7a4e0', ask: '闻 2 种味道', hint: '空气、衣服、手上；味道太淡，就去找一样凑近闻。' },
   { n: 1, sense: '尝到', icon: 'i-lucide-cup-soda', color: '#f29f8f', ask: '尝 1 种味道', hint: '嘴里现在的味道，或者去喝一口水。' },
 ];
 const step = ref(-1);
@@ -65,7 +65,7 @@ function tick(i: number) {
       <div class="mt-3">
         <div v-for="(_, i) in answers[step]" :key="`${step}-${i}`" class="slot">
           <button class="tick" :class="{ on: ticks[step]![i] || answers[step]![i]!.trim() }" :style="ticks[step]![i] || answers[step]![i]!.trim() ? { background: cur.color } : undefined" :aria-label="`第 ${i + 1} 样`" @click="tick(i)">{{ i + 1 }}</button>
-          <input v-model="answers[step]![i]" class="mind-field flex-1 !py-2.5" maxlength="40" :placeholder="`${cur.sense}的第 ${i + 1} 样（可以只点左边的圆）`" />
+          <input v-model="answers[step]![i]" class="mind-field flex-1 !py-2.5" maxlength="40" :placeholder="`${cur.sense}的第 ${i + 1} 样（或者点左边的圆）`" />
         </div>
       </div>
       <button class="mind-btn block mt-4" :disabled="filled < cur.n" @click="next">{{ step < STEPS.length - 1 ? `数到 ${cur.n} 了，下一步` : '数完了' }}</button>

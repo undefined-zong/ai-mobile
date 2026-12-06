@@ -25,7 +25,7 @@ const cat = computed(() => MIND_CATEGORIES.find((c) => c.id === route.params.cat
         </div>
         <ToolCard v-for="t in cat.tools" :key="t" :tool="t" />
       </template>
-      <div v-else class="mind-empty">找不到这个分类</div>
+      <div v-else class="mind-empty">地址里的分类有误，回心理首页挑一个</div>
     </div>
   </div>
 </template>

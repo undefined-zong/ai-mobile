@@ -15,7 +15,7 @@ const mind = useMindStore();
 const PHASES = [
   { name: '吸气', sec: 4 },
   { name: '停一下', sec: 2 },
-  { name: '慢慢呼气', sec: 6 },
+  { name: '呼气', sec: 6 },
 ] as const;
 const CYCLE = 12;
 const TOTAL = 60;
@@ -103,7 +103,7 @@ const C = 2 * Math.PI * R;
       </template>
       <template v-else-if="done">
         <div class="text-[24px] font-800">一分钟，做完了</div>
-        <div class="mind-muted mt-1">肩膀松下来了吗？</div>
+        <div class="mind-muted mt-1">五轮，整整六十秒。</div>
       </template>
       <template v-else>
         <div class="text-[22px] font-800">跟着小猫呼吸一分钟</div>

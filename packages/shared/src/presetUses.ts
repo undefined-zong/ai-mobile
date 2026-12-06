@@ -306,7 +306,7 @@ export const PRESET_USES: PresetUse[] = [
     id: 'mind',
     category: 'feature',
     label: '心理咨询',
-    desc: '心理页的"找Ta聊聊"：Ta看着你在心理里记下的心情、日志、烦恼和练习陪你说话（思维侦探里"交给Ta破案"、各个工具里"给Ta看"也用它）；可以选"跟随对话预设"',
+    desc: '心理模块的"找Ta聊聊"：Ta看着你在心理里记下的心情、日志、烦恼和练习跟你说话（思维侦探里"交给Ta破案"、各个工具里"给Ta看"也用它）；可以选"跟随对话预设"',
     icon: 'i-lucide-sprout',
     follow: 'chat',
   },

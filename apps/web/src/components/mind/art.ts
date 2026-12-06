@@ -2,229 +2,327 @@
  * 心理页的插画（设计文档 §9.20）：粗描边、平涂，全部手写的 SVG（120×120），没有外部图片。
  * 描边颜色、粗细由外面的 <svg> 统一给（MindArt.vue），这里不写描边的就跟着外面；不要描边的写 stroke="none"。
  * 吉祥物是一只奶白色的小猫。
+ *
+ * 画法上的规矩：
+ * - 同一个角色的头、身子、尾巴、腿用 merge() 拼成一个剪影，只描最外面一圈，拼接处一条线都没有；
+ * - 物体之间只有前后遮挡：后面的先画，前面的盖上去，线头藏在前面那个的填充底下；
+ * - 装在里面的东西（水滴里的浪、方框里的海）用裁切，边缘只剩容器那一条线。裁切的 id 写 __ID__，MindArt 换成每张自己的。
  */
 
 const INK = '#2b2a26';
+const CREAM = '#fffdf7';
+const PINK = '#f6b3a8';
+const NOSE = '#f29f8f';
 
-/** 小猫的头（中心 cx, cy，半宽 r），eyes：happy 弯弯眼 / dot 圆点眼 / sleepy 闭眼 */
-export function catHead(cx: number, cy: number, r: number, eyes: 'happy' | 'dot' | 'sleepy' = 'happy', blush = true): string {
-  const e = r * 0.42;
-  const ey = cy - r * 0.05;
-  const eye =
-    eyes === 'dot'
-      ? `<circle cx="${cx - e}" cy="${ey}" r="${r * 0.09}" fill="${INK}" stroke="none"/><circle cx="${cx + e}" cy="${ey}" r="${r * 0.09}" fill="${INK}" stroke="none"/>`
-      : eyes === 'sleepy'
-        ? `<path d="M${cx - e - r * 0.14} ${ey} q${r * 0.14} ${r * 0.12} ${r * 0.28} 0" fill="none" stroke-width="2.4"/><path d="M${cx + e - r * 0.14} ${ey} q${r * 0.14} ${r * 0.12} ${r * 0.28} 0" fill="none" stroke-width="2.4"/>`
-        : `<path d="M${cx - e - r * 0.14} ${ey + r * 0.04} q${r * 0.14} -${r * 0.16} ${r * 0.28} 0" fill="none" stroke-width="2.4"/><path d="M${cx + e - r * 0.14} ${ey + r * 0.04} q${r * 0.14} -${r * 0.16} ${r * 0.28} 0" fill="none" stroke-width="2.4"/>`;
-  const cheeks = blush
-    ? `<ellipse cx="${cx - r * 0.62}" cy="${cy + r * 0.2}" rx="${r * 0.16}" ry="${r * 0.09}" fill="#f6b3a8" stroke="none"/><ellipse cx="${cx + r * 0.62}" cy="${cy + r * 0.2}" rx="${r * 0.16}" ry="${r * 0.09}" fill="#f6b3a8" stroke="none"/>`
-    : '';
-  return `
-    <path d="M${cx - r * 0.92} ${cy - r * 0.2} L${cx - r * 0.78} ${cy - r * 1.02} L${cx - r * 0.3} ${cy - r * 0.72} Q${cx} ${cy - r * 0.82} ${cx + r * 0.3} ${cy - r * 0.72} L${cx + r * 0.78} ${cy - r * 1.02} L${cx + r * 0.92} ${cy - r * 0.2} Q${cx + r * 1.02} ${cy + r * 0.62} ${cx} ${cy + r * 0.66} Q${cx - r * 1.02} ${cy + r * 0.62} ${cx - r * 0.92} ${cy - r * 0.2}Z" fill="#fffdf7"/>
-    <path d="M${cx - r * 0.74} ${cy - r * 0.42} L${cx - r * 0.7} ${cy - r * 0.82} L${cx - r * 0.44} ${cy - r * 0.64}Z" fill="#f6b3a8" stroke="none"/>
-    <path d="M${cx + r * 0.74} ${cy - r * 0.42} L${cx + r * 0.7} ${cy - r * 0.82} L${cx + r * 0.44} ${cy - r * 0.64}Z" fill="#f6b3a8" stroke="none"/>
-    ${eye}${cheeks}
-    <path d="M${cx - r * 0.08} ${cy + r * 0.12} L${cx + r * 0.08} ${cy + r * 0.12} L${cx} ${cy + r * 0.22}Z" fill="#f29f8f" stroke-width="1.6"/>
-    <path d="M${cx} ${cy + r * 0.22} q-${r * 0.1} ${r * 0.14} -${r * 0.2} ${r * 0.06} M${cx} ${cy + r * 0.22} q${r * 0.1} ${r * 0.14} ${r * 0.2} ${r * 0.06}" fill="none" stroke-width="1.8"/>`;
+const n = (v: number) => +v.toFixed(2);
+
+/** 几块拼成一个剪影：先画两倍粗的描边，再把所有填充盖上去，只剩最外面一圈线 */
+function merge(parts: [d: string, fill: string][], w = 3): string {
+  const shapes = parts.map(([d, fill]) => `<path d="${d}" fill="${fill}"/>`).join('');
+  return `<g stroke-width="${w * 2}">${shapes}</g><g stroke="none">${shapes}</g>`;
 }
 
+/** 小猫的头（中心 cx, cy，半宽 r）：圆脸两只耳朵，一条闭合的路径 */
+export function catHeadPath(cx: number, cy: number, r: number): string {
+  const p = (x: number, y: number) => `${n(cx + x * r)} ${n(cy + y * r)}`;
+  return (
+    `M${p(-0.96, 0)} L${p(-0.86, -0.96)} Q${p(-0.82, -1.06)} ${p(-0.72, -1.0)} L${p(-0.34, -0.72)} ` +
+    `Q${p(0, -0.8)} ${p(0.34, -0.72)} L${p(0.72, -1.0)} Q${p(0.82, -1.06)} ${p(0.86, -0.96)} L${p(0.96, 0)} ` +
+    `C${p(1.0, 0.5)} ${p(0.62, 0.74)} ${p(0, 0.74)} C${p(-0.62, 0.74)} ${p(-1.0, 0.5)} ${p(-0.96, 0)}Z`
+  );
+}
+
+/** 小猫的五官和耳朵里的粉色（画在头的剪影上面）。eyes：happy 弯弯眼 / dot 圆点眼 / sleepy 闭着的眼 */
+export function catFace(cx: number, cy: number, r: number, eyes: 'happy' | 'dot' | 'sleepy' = 'happy', blush = true): string {
+  const p = (x: number, y: number) => `${n(cx + x * r)} ${n(cy + y * r)}`;
+  const ears = `<path d="M${p(-0.76, -0.84)} L${p(-0.8, -0.42)} L${p(-0.48, -0.64)}Z M${p(0.76, -0.84)} L${p(0.8, -0.42)} L${p(0.48, -0.64)}Z" fill="${PINK}" stroke="none"/>`;
+  const ew = Math.max(2, n(r * 0.11));
+  const eye = (sx: number) => {
+    const x = cx + sx * 0.4 * r;
+    const y = cy + 0.02 * r;
+    if (eyes === 'dot') return `<circle cx="${n(x)}" cy="${n(y)}" r="${n(r * 0.09)}" fill="${INK}" stroke="none"/>`;
+    const d = eyes === 'happy' ? -0.15 : 0.13;
+    return `<path d="M${n(x - 0.13 * r)} ${n(y + (eyes === 'happy' ? 0.05 : 0) * r)} q${n(0.13 * r)} ${n(d * r)} ${n(0.26 * r)} 0" stroke-width="${ew}"/>`;
+  };
+  const cheeks = blush
+    ? `<ellipse cx="${n(cx - 0.62 * r)}" cy="${n(cy + 0.28 * r)}" rx="${n(0.15 * r)}" ry="${n(0.085 * r)}" fill="${PINK}" stroke="none"/><ellipse cx="${n(cx + 0.62 * r)}" cy="${n(cy + 0.28 * r)}" rx="${n(0.15 * r)}" ry="${n(0.085 * r)}" fill="${PINK}" stroke="none"/>`
+    : '';
+  const fw = Math.max(1.4, n(r * 0.075));
+  return (
+    `${ears}${eye(-1)}${eye(1)}${cheeks}` +
+    `<path d="M${p(-0.075, 0.17)} L${p(0.075, 0.17)} L${p(0, 0.26)}Z" fill="${NOSE}" stroke-width="${fw}"/>` +
+    `<path d="M${p(0, 0.26)} q${n(-0.09 * r)} ${n(0.12 * r)} ${n(-0.19 * r)} ${n(0.05 * r)} M${p(0, 0.26)} q${n(0.09 * r)} ${n(0.12 * r)} ${n(0.19 * r)} ${n(0.05 * r)}" stroke-width="${fw}"/>`
+  );
+}
+
+/** 四角星（点缀用，单独一个，不碰别的东西） */
 const sparkle = (x: number, y: number, s: number, fill: string) =>
-  `<path d="M${x} ${y - s} Q${x + s * 0.18} ${y - s * 0.18} ${x + s} ${y} Q${x + s * 0.18} ${y + s * 0.18} ${x} ${y + s} Q${x - s * 0.18} ${y + s * 0.18} ${x - s} ${y} Q${x - s * 0.18} ${y - s * 0.18} ${x} ${y - s}Z" fill="${fill}" stroke-width="1.8"/>`;
+  `<path d="M${x} ${y - s} Q${n(x + s * 0.2)} ${n(y - s * 0.2)} ${x + s} ${y} Q${n(x + s * 0.2)} ${n(y + s * 0.2)} ${x} ${y + s} Q${n(x - s * 0.2)} ${n(y + s * 0.2)} ${x - s} ${y} Q${n(x - s * 0.2)} ${n(y - s * 0.2)} ${x} ${y - s}Z" fill="${fill}" stroke-width="2"/>`;
+
+/** 一只猫爪（小椭圆） */
+const paw = (x: number, y: number, rx = 5, ry = 4.2) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${CREAM}" stroke-width="2.6"/>`;
 
 export const ART: Record<string, string> = {
+  // 抑郁日志：一把撑开的伞，旁边一个小太阳
   umbrella: `
-    <g transform="rotate(-18 60 64)">
-      <path d="M12 64 Q60 2 108 64 Q96 55 84 64 Q72 55 60 64 Q48 55 36 64 Q24 55 12 64Z" fill="#b9a6ec"/>
-      <path d="M36 64 Q42 24 60 14 Q78 24 84 64 Q72 55 60 64 Q48 55 36 64Z" fill="#fffdf7"/>
-      <path d="M60 14 L60 100 Q60 110 68 109 Q76 108 75 99" fill="none" stroke-width="3.4"/>
-      <circle cx="60" cy="11" r="3.4" fill="${INK}"/>
+    <g transform="rotate(-14 60 62)">
+      <path d="M60 58 V97 Q60 105 67 105 Q74 105 74 98" stroke-width="3.4"/>
+      <path d="M60 19 V12"/>
+      <path d="M14 58 C14 34 34 19 60 19 C86 19 106 34 106 58 Q94.5 50 83 58 Q71.5 50 60 58 Q48.5 50 37 58 Q25.5 50 14 58Z" fill="#c3b3ef"/>
+      <path d="M37 58 Q39 31 60 19 Q81 31 83 58 Q71.5 50 60 58 Q48.5 50 37 58Z" fill="${CREAM}"/>
     </g>
-    <circle cx="96" cy="22" r="6" fill="#fbe08b" stroke-width="2.2"/>
-    <path d="M96 10 v-4 M96 34 v4 M84 22 h-4 M108 22 h4 M88 14 l-3 -3 M104 30 l3 3 M104 14 l3 -3 M88 30 l-3 3" stroke="#f0b93a" stroke-width="2.2"/>`,
+    <circle cx="104" cy="16" r="6.5" fill="#fbd767" stroke-width="2.4"/>
+    <path d="M104 5 V2 M104 27 V30 M93 16 H90 M115 16 H118 M96.5 8.5 L94.5 6.5 M111.5 23.5 L113.5 25.5 M111.5 8.5 L113.5 6.5" stroke="#f0b93a" stroke-width="2.4"/>`,
+
+  // 愉快活动：一盆小苗和一块调色盘
   hobby: `
-    <path d="M44 56 Q42 42 44 32" fill="none"/>
-    <path d="M44 40 Q30 26 20 36 Q30 46 44 40Z" fill="#8fcf6b"/>
-    <path d="M44 36 Q56 22 68 30 Q58 42 44 36Z" fill="#8fcf6b"/>
-    <path d="M24 56 H64 L60 90 H28Z" fill="#e2895b"/>
-    <rect x="21" y="52" width="46" height="10" rx="4" fill="#ee9d6e"/>
-    <path d="M56 74 Q58 62 76 62 Q100 62 102 74 Q104 86 88 86 Q84 86 82 82 Q78 78 72 84 Q60 90 56 74Z" fill="#f3d9a4"/>
-    <circle cx="70" cy="70" r="3.6" fill="#f29f7f" stroke-width="1.8"/>
-    <circle cx="82" cy="67" r="3.6" fill="#8fcf6b" stroke-width="1.8"/>
-    <circle cx="93" cy="72" r="3.6" fill="#9cc7e8" stroke-width="1.8"/>
-    <path d="M60 96 L92 84 L110 96 L78 108Z" fill="#d9604f"/>
-    <path d="M60 96 L60 101 L78 113 L110 101 L110 96" fill="#fffdf7"/>
-    <path d="M66 96 L92 87" fill="none" stroke="#fbe4da" stroke-width="2.4"/>`,
+    <path d="M27 41 Q16 30 9 39 Q17 50 27 45" fill="#8fcf6b"/>
+    <path d="M42 34 Q54 22 62 31 Q54 42 42 40" fill="#8fcf6b"/>
+    <path d="M34 64 C34 52 34 44 42 36 M34 52 C32 48 30 46 27 44" stroke-width="3"/>
+    <path d="M18 70 H50 L46 101 Q45.5 105 41.5 105 H26.5 Q22.5 105 22 101Z" fill="#e2895b"/>
+    <rect x="15" y="62" width="38" height="11" rx="4" fill="#ee9d6e"/>
+    <path d="M60 84 C58 66 76 56 92 60 C108 64 112 80 104 90 C97 99 88 92 83 97 C77 103 62 102 60 84Z" fill="#f3d9a4"/>
+    <circle cx="75" cy="74" r="4.2" fill="#f29f7f" stroke-width="2"/>
+    <circle cx="88" cy="70" r="4.2" fill="#8fcf6b" stroke-width="2"/>
+    <circle cx="98" cy="80" r="4.2" fill="#9cc7e8" stroke-width="2"/>
+    <circle cx="72" cy="88" r="4.2" fill="#b7a4e0" stroke-width="2"/>`,
+
+  // 宝盒：一只合着盖的宝箱，上面闪两下
   chest: `
-    <path d="M18 62 H100 V98 Q100 104 94 104 H24 Q18 104 18 98Z" fill="#b9773f"/>
-    <path d="M18 76 H100 M18 90 H100" fill="none" stroke-width="2.4"/>
-    <path d="M30 62 L46 40 Q50 36 60 40 L78 50 L86 62" fill="#fffdf7"/>
-    <path d="M40 62 L52 46 L70 56 L74 62" fill="#f7ecd6"/>
-    <path d="M22 60 L36 28 Q40 20 52 20 H90 Q104 20 104 34 L100 60" fill="#c98a4e"/>
-    <path d="M36 28 Q50 34 52 50" fill="none" stroke-width="2.4"/>
-    <circle cx="88" cy="94" r="2.6" fill="${INK}" stroke="none"/>
-    <circle cx="30" cy="84" r="2.6" fill="${INK}" stroke="none"/>
-    <rect x="54" y="72" width="12" height="12" rx="3" fill="#f6c94c"/>`,
+    <defs><clipPath id="__ID__c"><path d="M18 60 V50 Q18 32 38 30 H82 Q102 32 102 50 V98 Q102 104 96 104 H24 Q18 104 18 98Z"/></clipPath></defs>
+    <path d="M18 60 H102 V98 Q102 104 96 104 H24 Q18 104 18 98Z" fill="#c98a4e"/>
+    <path d="M18 60 V50 Q18 32 38 30 H82 Q102 32 102 50 V60Z" fill="#b9773f"/>
+    <g clip-path="url(#__ID__c)">
+      <path d="M18 82 H102" stroke-width="2.4"/>
+      <path d="M32 20 V110 M88 20 V110" stroke="#8a5a2e" stroke-width="2.6"/>
+    </g>
+    <path d="M18 60 V50 Q18 32 38 30 H82 Q102 32 102 50 V98 Q102 104 96 104 H24 Q18 104 18 98Z M18 60 H102"/>
+    <rect x="51" y="52" width="18" height="20" rx="4" fill="#f6c94c"/>
+    <path d="M60 59 V65" stroke-width="2.6"/>
+    ${sparkle(28, 15, 6, '#fbd767')}
+    ${sparkle(94, 13, 5, CREAM)}`,
+
+  // 关爱习惯：洒水壶，壶嘴洒出两滴水
   can: `
-    <path d="M16 48 L30 44 L46 66 L40 70Z" fill="#f6c94c"/>
-    <ellipse cx="18" cy="46" rx="8" ry="5" transform="rotate(-20 18 46)" fill="#f6c94c"/>
-    <path d="M14 44 l2 1 M18 42 l1 2 M21 45 l-1 1" stroke-width="1.8"/>
-    <path d="M40 46 Q40 38 66 38 Q92 38 92 46 V92 Q92 100 66 100 Q40 100 40 92Z" fill="#f6c94c"/>
-    <ellipse cx="66" cy="46" rx="26" ry="8" fill="#fbe08b"/>
-    <ellipse cx="66" cy="45" rx="12" ry="3.4" fill="#e9b52e"/>
-    <path d="M90 52 Q112 50 108 72 Q104 86 90 84" fill="none" stroke-width="5"/>
-    <path d="M90 52 Q112 50 108 72 Q104 86 90 84" fill="none" stroke="#f6c94c" stroke-width="2"/>
-    <path d="M40 84 Q66 92 92 84" fill="none" stroke-width="2.4"/>
-    <path d="M52 56 Q50 70 52 78" fill="none" stroke="#fffdf7" stroke-width="3"/>`,
+    <path d="M84 54 Q108 54 108 76 Q108 98 84 98 V90 Q100 90 100 76 Q100 62 84 62Z" fill="#f6c94c"/>
+    <path d="M40 90 L18 58 L26 52 L42 76Z" fill="#f6c94c"/>
+    <ellipse cx="20" cy="53" rx="9" ry="5.5" transform="rotate(-34 20 53)" fill="#fbd767"/>
+    <path d="M36 50 H84 V96 Q84 104 76 104 H44 Q36 104 36 96Z" fill="#f6c94c"/>
+    <rect x="33" y="44" width="54" height="10" rx="4" fill="#fbd767"/>
+    <path d="M46 64 V86" stroke="${CREAM}" stroke-width="4"/>
+    <path d="M10 70 Q7 75 10 77 Q13 75 10 70Z M18 78 Q15 83 18 85 Q21 83 18 78Z" fill="#9cc7e8" stroke-width="2"/>`,
+
+  // 户外散步：一只运动鞋
   steps: `
-    <path d="M22 48 Q18 30 34 26 Q50 24 50 42 Q50 60 40 70 Q30 72 22 48Z" fill="#e2c08d"/>
-    <path d="M30 34 Q34 50 38 62 M38 30 Q42 44 44 54" fill="none" stroke-width="2"/>
-    <path d="M66 70 Q62 52 78 48 Q94 46 94 64 Q94 82 84 92 Q74 94 66 70Z" fill="#e2c08d"/>
-    <path d="M74 56 Q78 72 82 84 M82 52 Q86 66 88 76" fill="none" stroke-width="2"/>
-    <circle cx="70" cy="24" r="3" fill="#c9c4b8" stroke-width="1.6"/>
-    <circle cx="84" cy="30" r="2" fill="#e2895b" stroke="none"/>
-    <circle cx="26" cy="90" r="2.2" fill="#e2c08d" stroke="none"/>
-    <circle cx="38" cy="100" r="2.6" fill="#c9c4b8" stroke-width="1.4"/>
-    ${sparkle(98, 30, 5, '#fffdf7')}
-    ${sparkle(56, 102, 4.4, '#fffdf7')}`,
+    <defs><clipPath id="__ID__s"><path d="M18 92 Q14 72 26 64 L44 52 Q51 48 55 55 L62 66 Q74 72 92 74 Q107 76 106 92Z"/></clipPath></defs>
+    <path d="M18 92 Q14 72 26 64 L44 52 Q51 48 55 55 L62 66 Q74 72 92 74 Q107 76 106 92Z" fill="#9cc7e8"/>
+    <g clip-path="url(#__ID__s)">
+      <path d="M47 62 L55 58 M52 69 L60 65 M58 75 L66 71" stroke-width="2.6"/>
+      <path d="M30 84 Q52 74 80 84" stroke="${CREAM}" stroke-width="4"/>
+      <path d="M86 75 Q93 84 92 92" stroke-width="2.6"/>
+    </g>
+    <path d="M12 92 H104 Q109 92 109 98 Q109 104 103 104 H17 Q11 104 11 98 Q11 92 12 92Z" fill="${CREAM}"/>
+    <path d="M20 98 H100" stroke="#e2ddcd" stroke-width="2.4"/>`,
+
+  // 感恩罐：玻璃罐里一张张叠好的纸条
   jar: `
-    <rect x="38" y="16" width="44" height="12" rx="4" fill="#dff0f7"/>
-    <path d="M40 28 Q30 34 30 50 V96 Q30 106 42 106 H78 Q90 106 90 96 V50 Q90 34 80 28Z" fill="#eef8fb"/>
-    <path d="M36 72 L48 64 L58 74 L46 80Z" fill="#f29f7f" stroke-width="2"/>
-    <path d="M58 70 Q66 60 74 70 Q66 78 58 70Z" fill="#a8d672" stroke-width="2"/>
-    <path d="M40 92 L52 84 L60 96 L48 100Z" fill="#f7d6a0" stroke-width="2"/>
-    <path d="M62 88 Q70 78 80 86 Q74 98 62 88Z" fill="#f29f7f" stroke-width="2"/>
-    <path d="M66 98 L80 94 L84 102 L70 104Z" fill="#a8d672" stroke-width="2"/>
-    <path d="M38 54 Q38 44 46 40" fill="none" stroke="#fffdf7" stroke-width="3.4"/>`,
+    <defs><clipPath id="__ID__j"><path d="M41 28 Q31 34 31 48 V96 Q31 105 42 105 H78 Q89 105 89 96 V48 Q89 34 79 28Z"/></clipPath></defs>
+    <path d="M41 28 Q31 34 31 48 V96 Q31 105 42 105 H78 Q89 105 89 96 V48 Q89 34 79 28Z" fill="#eaf6fa"/>
+    <g clip-path="url(#__ID__j)" stroke-width="2.2">
+      <rect x="35" y="90" width="15" height="11" rx="2.5" transform="rotate(-8 42 95)" fill="#f29f7f"/>
+      <rect x="53" y="91" width="15" height="11" rx="2.5" transform="rotate(6 60 96)" fill="#fbd767"/>
+      <rect x="71" y="89" width="14" height="11" rx="2.5" transform="rotate(-5 78 94)" fill="#a8d672"/>
+      <rect x="44" y="76" width="15" height="11" rx="2.5" transform="rotate(10 51 81)" fill="#b7a4e0"/>
+      <rect x="63" y="75" width="15" height="11" rx="2.5" transform="rotate(-9 70 80)" fill="#9cc7e8"/>
+    </g>
+    <path d="M38 50 Q38 40 45 36" stroke="${CREAM}" stroke-width="4"/>
+    <rect x="37" y="15" width="46" height="14" rx="4" fill="#f0c27a"/>
+    <path d="M45 22 H75" stroke="#d9a453" stroke-width="2.4"/>`,
+
+  // 思维侦探：放大镜
   lens: `
-    <path d="M64 70 L94 100" stroke-width="13"/>
-    <path d="M64 70 L94 100" stroke="#6b4a2e" stroke-width="7"/>
-    <path d="M70 76 L76 82" stroke="#f6c94c" stroke-width="7"/>
-    <circle cx="46" cy="50" r="30" fill="#f6c94c"/>
-    <circle cx="46" cy="50" r="21" fill="#cfeaf6"/>
-    <path d="M32 42 Q36 32 46 30" fill="none" stroke="#fffdf7" stroke-width="4"/>`,
+    <path d="M66 72 L96 102" stroke-width="15"/>
+    <path d="M66 72 L96 102" stroke="#7a5233" stroke-width="9"/>
+    <path d="M68 74 L76 82" stroke="#f6c94c" stroke-width="9" stroke-linecap="butt"/>
+    <circle cx="46" cy="50" r="31" fill="#f6c94c"/>
+    <circle cx="46" cy="50" r="21" fill="#d7eef8"/>
+    <path d="M33 43 Q37 33 47 31" stroke="${CREAM}" stroke-width="4.4"/>`,
+
+  // 每日日记：一本日记和一支铅笔
   quill: `
-    <path d="M100 14 Q60 22 46 60 L38 80 Q74 72 92 44 Q100 30 100 14Z" fill="#fffdf7"/>
-    <path d="M100 14 Q72 44 40 78" fill="none" stroke-width="2.4"/>
-    <path d="M62 44 L72 50 M56 54 L66 60 M80 30 L88 36" fill="none" stroke-width="1.8"/>
-    <path d="M40 78 L30 88 L26 100 L36 96 L46 86Z" fill="#f6c94c"/>
-    <path d="M26 100 L32 94" stroke-width="2"/>
-    <circle cx="38" cy="86" r="3" fill="#b9a6ec" stroke-width="1.6"/>
-    ${sparkle(26, 30, 6, '#fbe08b')}`,
+    <rect x="26" y="20" width="58" height="86" rx="5" fill="${CREAM}"/>
+    <rect x="20" y="14" width="58" height="86" rx="6" fill="#f29f8f"/>
+    <path d="M30 14 V100" stroke-width="2.6"/>
+    <rect x="40" y="30" width="28" height="16" rx="3" fill="${CREAM}" stroke-width="2.4"/>
+    <path d="M45 38 H63" stroke-width="2.2"/>
+    <path d="M54 76 C46 70 43 63 48 59 C51 57 54 59 54 62 C54 59 57 57 60 59 C65 63 62 70 54 76Z" fill="${CREAM}" stroke-width="2.4"/>
+    <path d="M64 100 V111 L68 107 L72 111 V100" fill="#f6c94c" stroke-width="2.4"/>
+    <rect x="91" y="22" width="12" height="12" rx="4" fill="#f29f8f"/>
+    <path d="M91 34 H103 V86 H91Z" fill="#fbd767"/>
+    <path d="M91 30 H103" stroke-width="2.4"/>
+    <path d="M91 86 L97 103 L103 86Z" fill="#f3d9a4"/>
+    <path d="M95 97.5 L97 103 L99 97.5Z" fill="${INK}" stroke-width="1.6"/>`,
+
+  // 1 分钟呼吸：小猫趴在云上睡觉
   'cloud-cat': `
-    <path d="M18 80 Q6 78 10 66 Q12 56 24 58 Q26 42 44 46 Q52 32 68 40 Q84 34 92 50 Q108 50 108 64 Q112 78 98 82 Q90 94 74 88 Q62 98 46 90 Q28 96 18 80Z" fill="#dceef9"/>
-    <path d="M34 76 Q30 58 52 56 Q72 56 78 66 Q84 76 74 82 Q56 88 34 76Z" fill="#fffdf7"/>
-    <path d="M30 70 Q18 64 22 58" fill="none" stroke-width="2.6"/>
-    ${catHead(76, 54, 16, 'sleepy')}
-    <path d="M44 80 q-2 6 4 6 M58 82 q-2 6 4 6" fill="none" stroke-width="2.4"/>`,
+    <circle cx="23" cy="66" r="13" fill="#e7f3fb"/>
+    <circle cx="99" cy="64" r="13" fill="#e7f3fb"/>
+    ${merge([
+      ['M30 82 C28 66 42 57 60 57 C78 57 91 63 92 77 C93 85 88 89 80 89 H40 C34 89 30 87 30 82Z', CREAM],
+      [catHeadPath(79, 52, 16), CREAM],
+    ])}
+    ${catFace(79, 52, 16, 'sleepy')}
+    <path d="M14 102 C6 102 4 91 11 87 C7 79 17 73 25 78 C29 71 41 71 45 78 C51 72 61 72 65 78 C71 72 83 72 87 78 C93 72 105 75 105 83 C113 83 116 96 108 100 C106 102 103 103 99 103 H18 C16 103 15 103 14 102Z" fill="#dceef9"/>
+    <path d="M24 92 Q34 88 42 92 M70 94 Q80 90 88 94" stroke="${CREAM}" stroke-width="3"/>`,
+
+  // 西瓜太极拳：小猫抱着西瓜站着
   'melon-cat': `
-    <path d="M40 104 Q36 72 60 70 Q84 72 80 104Z" fill="#fffdf7"/>
-    <path d="M48 104 v6 M72 104 v6" stroke-width="3"/>
-    ${catHead(60, 50, 22, 'happy')}
-    <circle cx="60" cy="88" r="15" fill="#6fbf5a"/>
-    <path d="M52 76 Q48 88 52 100 M60 73 V103 M68 76 Q72 88 68 100" fill="none" stroke="#2f7a3a" stroke-width="2.4"/>
-    <path d="M42 84 Q46 92 48 88 M78 84 Q74 92 72 88" fill="none" stroke-width="2.6"/>`,
+    ${merge([
+      ['M45 100 V104 Q45 108 50 108 H54 Q58 108 58 104 V100Z', CREAM],
+      ['M62 100 V104 Q62 108 66 108 H70 Q75 108 75 104 V100Z', CREAM],
+      ['M40 101 C36 80 44 44 60 44 C76 44 84 80 80 101 C80 104 77 105 74 105 H46 C43 105 40 104 40 101Z', CREAM],
+      ['M46 60 C36 64 32 76 38 84 C40 87 45 86 44 82 C40 76 42 68 50 66Z', CREAM],
+      ['M74 60 C84 64 88 76 82 84 C80 87 75 86 76 82 C80 76 78 68 70 66Z', CREAM],
+      [catHeadPath(60, 31, 20), CREAM],
+    ])}
+    ${catFace(60, 31, 20, 'happy')}
+    <circle cx="60" cy="80" r="16" fill="#6fbf5a" stroke="none"/>
+    <path d="M60 64 V96 M53 65.6 Q46 80 53 94.4 M67 65.6 Q74 80 67 94.4" stroke="#2f7a3a" stroke-width="2.4"/>
+    <circle cx="60" cy="80" r="16"/>
+    ${paw(45, 83, 5.4, 6.4)}
+    ${paw(75, 83, 5.4, 6.4)}`,
+
+  // 思绪清空：两个泡泡
   bubbles: `
     <circle cx="50" cy="52" r="34" fill="#e8f6fb"/>
-    <path d="M28 40 Q32 26 46 22" fill="none" stroke="#fffdf7" stroke-width="5"/>
-    <path d="M78 64 Q74 80 60 84" fill="none" stroke="#f6c94c" stroke-width="2.4"/>
-    <path d="M70 30 Q80 40 82 52" fill="none" stroke="#a8d672" stroke-width="2.4"/>
-    <path d="M24 70 Q30 80 40 84" fill="none" stroke="#f29f7f" stroke-width="2.4"/>
-    <circle cx="90" cy="92" r="14" fill="#e8f6fb"/>
-    <path d="M82 86 Q84 80 90 79" fill="none" stroke="#fffdf7" stroke-width="3"/>
-    <path d="M98 98 Q94 104 88 104" fill="none" stroke="#9cc7e8" stroke-width="2"/>`,
+    <path d="M28 40 Q32 26 46 22" stroke="${CREAM}" stroke-width="5"/>
+    <path d="M80 60 Q78 76 64 84" stroke="#f6c94c" stroke-width="2.6"/>
+    <path d="M70 26 Q80 34 83 46" stroke="#a8d672" stroke-width="2.6"/>
+    <path d="M22 64 Q27 76 37 82" stroke="#f29f7f" stroke-width="2.6"/>
+    <circle cx="94" cy="92" r="14" fill="#e8f6fb"/>
+    <path d="M86 86 Q88 80 94 79" stroke="${CREAM}" stroke-width="3"/>
+    <circle cx="20" cy="104" r="6" fill="#e8f6fb" stroke-width="2.4"/>`,
+
+  // 冥想：一团安静的火苗
   flame: `
-    <ellipse cx="60" cy="106" rx="22" ry="4" fill="#cdeee4" stroke="none"/>
-    <path d="M60 14 Q64 28 58 34 Q76 40 84 62 Q92 88 70 102 Q60 106 50 102 Q28 92 34 66 Q36 52 46 44 Q46 58 54 62 Q48 40 60 14Z" fill="#5fd3b5"/>
-    <path d="M60 52 Q74 64 72 82 Q70 96 60 98 Q48 96 48 84 Q48 72 56 70 Q54 60 60 52Z" fill="#a9ecd9"/>
-    <path d="M58 10 Q62 4 60 0" fill="none" stroke-width="2.2"/>`,
+    <ellipse cx="60" cy="108" rx="24" ry="4.4" fill="#cdeee4" stroke="none"/>
+    <path d="M60 12 C64 28 82 40 82 66 C82 88 72 102 60 102 C48 102 38 88 38 66 C38 52 46 44 50 36 C52 46 56 50 58 52 C56 38 56 26 60 12Z" fill="#5fd3b5"/>
+    <path d="M60 50 C63 60 72 66 72 80 C72 91 67 96 60 96 C53 96 48 91 48 80 C48 70 56 64 60 50Z" fill="#a9ecd9" stroke-width="2.4"/>`,
+
+  // 烦恼匣子：一只扣好的木匣
   box: `
-    <path d="M22 44 L74 30 L102 46 L50 62Z" fill="#e6ddc9"/>
-    <path d="M22 44 L50 62 L50 106 L22 88Z" fill="#d4c8ad"/>
-    <path d="M50 62 L102 46 L102 92 L50 106Z" fill="#f4efe2"/>
-    <path d="M36 40 L88 54 L88 64 L36 50Z" fill="#c99a5e"/>
-    <path d="M60 70 q4 -6 8 0 q-4 8 -8 0Z M70 66 q4 -6 8 0 q-4 8 -8 0Z" fill="#f08a52" stroke="none"/>
-    <path d="M76 82 l2 2 M84 76 l2 2 M80 92 l2 2 M90 86 l2 2" stroke="#f08a52" stroke-width="2.4"/>`,
+    <rect x="20" y="48" width="80" height="58" rx="6" fill="#e9c99a"/>
+    <rect x="14" y="32" width="92" height="22" rx="6" fill="#d9a865"/>
+    <path d="M26 43 H94" stroke="#c48f4c" stroke-width="2.4"/>
+    <rect x="51" y="46" width="18" height="18" rx="4" fill="#f6c94c"/>
+    <circle cx="60" cy="55" r="2.6" fill="${INK}" stroke="none"/>
+    <path d="M60 96 C51 90 47 84 50.5 80 C53 77.5 57.5 78 60 81.5 C62.5 78 67 77.5 69.5 80 C73 84 69 90 60 96Z" fill="#f29f8f" stroke-width="2.4"/>`,
+
+  // 焦虑之旅：一滴水，里面两层浪
   drop: `
-    <path d="M60 10 Q30 52 30 76 Q30 104 60 106 Q90 104 90 76 Q90 52 60 10Z" fill="#a9e3dc"/>
-    <path d="M32 80 Q44 66 58 76 Q72 86 88 72 Q90 100 62 104 Q36 104 32 80Z" fill="#7cc8de"/>
-    <path d="M40 92 Q52 82 64 90 Q76 98 86 88 Q78 104 60 104 Q46 102 40 92Z" fill="#8f9ee6"/>
-    <path d="M44 56 Q48 44 54 38" fill="none" stroke="#fffdf7" stroke-width="4"/>`,
+    <defs><clipPath id="__ID__d"><path d="M60 10 C60 10 30 48 30 74 C30 92 44 106 60 106 C76 106 90 92 90 74 C90 48 60 10 60 10Z"/></clipPath></defs>
+    <path d="M60 10 C60 10 30 48 30 74 C30 92 44 106 60 106 C76 106 90 92 90 74 C90 48 60 10 60 10Z" fill="#b8e8e1" stroke="none"/>
+    <g clip-path="url(#__ID__d)">
+      <path d="M20 78 C32 68 44 68 56 76 C68 84 80 82 100 70 V120 H20Z" fill="#7cc8de"/>
+      <path d="M20 94 C32 86 44 86 56 92 C68 98 82 96 100 88 V120 H20Z" fill="#8f9ee6"/>
+    </g>
+    <path d="M60 10 C60 10 30 48 30 74 C30 92 44 106 60 106 C76 106 90 92 90 74 C90 48 60 10 60 10Z"/>
+    <path d="M44 58 Q47 46 54 38" stroke="${CREAM}" stroke-width="4"/>`,
+
+  // 54321：五种感官（看、摸、听、闻、尝）
   senses: `
-    <circle cx="60" cy="26" r="16" fill="#9cc7e8"/>
-    <path d="M50 26 Q60 16 70 26 Q60 36 50 26Z" fill="#fffdf7" stroke-width="2"/><circle cx="60" cy="26" r="3" fill="${INK}" stroke="none"/>
-    <circle cx="26" cy="54" r="16" fill="#f6c94c"/>
-    <path d="M20 62 V50 Q20 47 22 47 Q24 47 24 50 V46 Q24 43 26 43 Q28 43 28 46 V48 Q28 45 30 45 Q32 45 32 48 V58 Q32 64 26 64 Q21 64 20 62Z" fill="#fffdf7" stroke-width="1.8"/>
-    <circle cx="94" cy="54" r="16" fill="#a8d672"/>
-    <path d="M88 52 Q88 44 95 44 Q102 44 102 52 Q102 58 96 60 Q95 64 92 64" fill="none" stroke-width="2.2"/>
-    <circle cx="40" cy="92" r="16" fill="#b7a4e0"/>
-    <path d="M40 82 Q38 94 34 96 Q38 100 40 98 Q42 100 46 96 Q42 94 40 82" fill="none" stroke-width="2.2"/>
-    <circle cx="80" cy="92" r="16" fill="#f29f8f"/>
-    <path d="M70 92 Q80 84 90 92 Q80 100 70 92Z" fill="#fffdf7" stroke-width="2"/><path d="M71 92 H89" stroke-width="1.6"/>`,
+    <circle cx="60" cy="24" r="16" fill="#9cc7e8"/>
+    <path d="M48 24 Q60 13 72 24 Q60 35 48 24Z" fill="${CREAM}" stroke-width="2.2"/>
+    <circle cx="60" cy="24" r="4" fill="${INK}" stroke="none"/>
+    <circle cx="24" cy="52" r="16" fill="#f6c94c"/>
+    <path d="M18 62 V48 Q18 45.5 20 45.5 Q22 45.5 22 48 V44 Q22 41.5 24 41.5 Q26 41.5 26 44 V46 Q26 43.5 28 43.5 Q30 43.5 30 46 V52 L32 50 Q34 48.6 35 50.4 L30 60 Q28 63 24 63 H21 Q18 63 18 62Z" fill="${CREAM}" stroke-width="2"/>
+    <circle cx="96" cy="52" r="16" fill="#a8d672"/>
+    <path d="M90 52 C90 44 94 41 98 41 C103 41 105 45 105 49 C105 54 100 55 99 59 C98 62 96 63 93.5 62" fill="${CREAM}" stroke-width="2.2"/>
+    <path d="M97 51 C97 48 99 47 100 48.5" stroke-width="2"/>
+    <circle cx="38" cy="92" r="16" fill="#b7a4e0"/>
+    <path d="M38 82 C37 88 32 94 32 97 C32 100 35 101 38 99.5 C41 101 44 100 44 97 C44 94 39 88 38 82Z" fill="${CREAM}" stroke-width="2"/>
+    <circle cx="82" cy="92" r="16" fill="#f29f8f"/>
+    <path d="M72 89 Q82 84 92 89 Q82 101 72 89Z" fill="${CREAM}" stroke-width="2"/>
+    <path d="M78 93 Q82 97 86 93" fill="#e2687a" stroke-width="1.8"/>`,
+
+  // 焦虑记录：花盆里长出一颗心形的叶子
   'heart-pot': `
-    <path d="M60 64 Q24 44 30 26 Q36 10 54 18 Q60 22 60 28 Q60 22 66 18 Q84 10 90 26 Q96 44 60 64Z" fill="#8fcf6b"/>
-    <path d="M60 58 Q36 42 40 30 Q44 22 54 26 Q60 30 60 36 Q60 30 66 26 Q76 22 80 30 Q84 42 60 58Z" fill="#b7e39a" stroke="none"/>
-    <path d="M38 64 H82 L78 102 Q78 106 74 106 H46 Q42 106 42 102Z" fill="#c9784a"/>
-    <rect x="34" y="60" width="52" height="12" rx="5" fill="#d98a5a"/>`,
+    <path d="M60 64 V44" stroke-width="3"/>
+    <path d="M60 56 C54 52 46 54 44 60 C50 64 56 62 60 58" fill="#8fcf6b" stroke-width="2.6"/>
+    <path d="M60 46 C50 38 34 32 34 20 C34 12 42 8 49 11 C54 13 58 17 60 22 C62 17 66 13 71 11 C78 8 86 12 86 20 C86 32 70 38 60 46Z" fill="#8fcf6b"/>
+    <path d="M60 38 C52 32 42 28 42 21 C42 17 46 15 50 17 C54 19 58 24 60 28 C62 24 66 19 70 17 C74 15 78 17 78 21 C78 28 68 32 60 38Z" fill="#b7e39a" stroke="none"/>
+    <path d="M38 72 H82 L78 102 Q77.5 106 73.5 106 H46.5 Q42.5 106 42 102Z" fill="#c9784a"/>
+    <rect x="34" y="62" width="52" height="12" rx="5" fill="#d98a5a"/>`,
+
+  // 安心角落：小猫坐在软垫上，捧着一杯热饮
   'corner-cat': `
-    <path d="M40 100 Q36 74 60 72 Q84 74 80 100Z" fill="#fffdf7"/>
-    <path d="M42 80 Q26 70 18 76 M78 80 Q94 70 102 76" fill="none" stroke-width="3"/>
-    ${catHead(60, 52, 22, 'happy')}
-    <path d="M50 100 v6 M70 100 v6" stroke-width="3"/>
-    ${sparkle(20, 36, 7, '#9cc7e8')}
-    ${sparkle(100, 30, 6, '#f6c94c')}
-    <circle cx="104" cy="98" r="5" fill="#a8d672" stroke-width="1.8"/>
-    <circle cx="16" cy="96" r="4" fill="#f29f7f" stroke-width="1.8"/>`,
-  // 散步计时里那只小猫（走路）
-  'walk-cat': `
-    <path d="M30 96 Q28 72 56 70 Q84 70 86 92 Q86 100 78 100 H38 Q30 100 30 96Z" fill="#fffdf7"/>
-    <path d="M38 100 l-4 8 M52 100 l2 8 M68 100 l-2 8 M80 100 l4 8" stroke-width="3"/>
-    <path d="M86 88 Q100 80 98 64" fill="none" stroke-width="3"/>
-    ${catHead(44, 58, 20, 'dot')}`,
-  // 首页角落里坐着的小猫
-  'sit-cat': `
-    <path d="M36 104 Q30 74 60 72 Q90 74 84 104Z" fill="#fffdf7"/>
-    <path d="M84 98 Q104 96 100 78" fill="none" stroke-width="3"/>
-    <path d="M48 104 q0 -10 6 -10 M72 104 q0 -10 -6 -10" fill="none" stroke-width="2.4"/>
-    ${catHead(60, 50, 24, 'dot')}`,
-  // AI 心理咨询入口：对话气泡
-  talk: `
-    <path d="M14 28 Q14 16 26 16 H74 Q86 16 86 28 V54 Q86 66 74 66 H44 L28 80 L32 66 H26 Q14 66 14 54Z" fill="#fffdf7"/>
-    <path d="M28 34 H70 M28 46 H58" fill="none" stroke-width="2.6"/>
-    <path d="M56 64 Q56 54 66 54 H98 Q108 54 108 64 V86 Q108 96 98 96 H94 L98 108 L82 96 H66 Q56 96 56 86Z" fill="#f6c94c"/>
-    <circle cx="70" cy="75" r="3" fill="${INK}" stroke="none"/><circle cx="82" cy="75" r="3" fill="${INK}" stroke="none"/><circle cx="94" cy="75" r="3" fill="${INK}" stroke="none"/>`,
+    <path d="M12 98 C12 88 30 84 60 84 C90 84 108 88 108 98 C108 107 90 110 60 110 C30 110 12 107 12 98Z" fill="#f4c7a1"/>
+    ${merge([
+      ['M78 99 C94 103 104 95 100 85 C99 81 94 82 95 86 C97 92 90 95 80 94Z', CREAM],
+      ['M38 99 C34 76 44 49 60 49 C76 49 86 76 82 99 C82 102 79 103 76 103 H44 C41 103 38 102 38 99Z', CREAM],
+      [catHeadPath(60, 37, 21), CREAM],
+    ])}
+    ${catFace(60, 37, 21, 'happy')}
+    <path d="M70 73 C79 73 79 82 70 82" stroke-width="3"/>
+    <rect x="48" y="70" width="22" height="20" rx="4" fill="#9cc7e8"/>
+    <path d="M59 85 C55 82 53.5 79 55.5 77.5 C57 76.6 58.5 77.4 59 78.6 C59.5 77.4 61 76.6 62.5 77.5 C64.5 79 63 82 59 85Z" fill="${NOSE}" stroke="none"/>
+    ${paw(49, 90)}
+    ${paw(69, 90)}
+    ${sparkle(18, 30, 6, '#9cc7e8')}
+    ${sparkle(102, 26, 5.5, '#fbd767')}`,
+
+  // 散步计时里那只小猫（侧身走路）
+  'walk-cat': merge([
+    ['M30 68 C20 64 14 52 18 40 C19 36 24 36 24 40 C22 50 26 58 36 62Z', CREAM],
+    ['M34 80 V98 Q34 102 38.5 102 Q43 102 43 98 V80Z', CREAM],
+    ['M47 82 V100 Q47 104 51.5 104 Q56 104 56 100 V82Z', CREAM],
+    ['M66 82 V100 Q66 104 70.5 104 Q75 104 75 100 V82Z', CREAM],
+    ['M79 80 V98 Q79 102 83.5 102 Q88 102 88 98 V80Z', CREAM],
+    ['M28 72 C28 60 42 54 60 54 C78 54 90 60 90 72 C90 84 78 88 60 88 C42 88 28 84 28 72Z', CREAM],
+    [catHeadPath(86, 51, 19), CREAM],
+  ]) + catFace(86, 51, 19, 'dot'),
+
+  // 心理首页角落里坐着的小猫
+  'sit-cat':
+    merge([
+      ['M80 104 C98 106 106 94 100 80 C98 75 92 76 94 81 C98 92 92 98 80 97Z', CREAM],
+      ['M36 106 C32 84 42 55 60 55 C78 55 88 84 84 106Z', CREAM],
+      [catHeadPath(60, 42, 24), CREAM],
+    ]) +
+    catFace(60, 42, 24, 'dot') +
+    `<path d="M52 106 V95 M68 106 V95" stroke-width="2.6"/>`,
 };
 
 /** 心情：五张小猫脸，按心情变表情和底色 */
 export function moodFace(mood: string, color: string): string {
-  const head = (eyes: string, mouth: string, extra = '') => `
-    <circle cx="60" cy="60" r="54" fill="${color}" stroke="none"/>
-    <path d="M22 54 L26 20 L46 34 Q60 30 74 34 L94 20 L98 54 Q102 92 60 94 Q18 92 22 54Z" fill="#fffdf7"/>
-    <path d="M30 38 L30 26 L40 33Z M90 38 L90 26 L80 33Z" fill="#f6b3a8" stroke="none"/>
-    ${eyes}${mouth}${extra}
-    <path d="M57 66 H63 L60 70Z" fill="#f29f8f" stroke-width="1.6"/>`;
-  const dots = `<circle cx="44" cy="58" r="4" fill="${INK}" stroke="none"/><circle cx="76" cy="58" r="4" fill="${INK}" stroke="none"/>`;
-  const blush = `<ellipse cx="34" cy="70" rx="7" ry="4" fill="#f6b3a8" stroke="none"/><ellipse cx="86" cy="70" rx="7" ry="4" fill="#f6b3a8" stroke="none"/>`;
+  const cx = 60;
+  const cy = 66;
+  const r = 40;
+  const base = (eyes: string, mouth: string, extra = '', blush = true) =>
+    `<circle cx="60" cy="60" r="56" fill="${color}" stroke="none"/>` +
+    merge([[catHeadPath(cx, cy, r), CREAM]]) +
+    `<path d="M29.6 32.4 L28 49.2 L40.8 40.4Z M90.4 32.4 L92 49.2 L79.2 40.4Z" fill="${PINK}" stroke="none"/>` +
+    (blush ? `<ellipse cx="35.2" cy="77.2" rx="6.4" ry="3.6" fill="${PINK}" stroke="none"/><ellipse cx="84.8" cy="77.2" rx="6.4" ry="3.6" fill="${PINK}" stroke="none"/>` : '') +
+    eyes +
+    `<path d="M57 72.8 H63 L60 76.4Z" fill="${NOSE}" stroke-width="2"/>` +
+    mouth +
+    extra;
+  const dots = (y = 66.8) => `<circle cx="44" cy="${y}" r="4" fill="${INK}" stroke="none"/><circle cx="76" cy="${y}" r="4" fill="${INK}" stroke="none"/>`;
   switch (mood) {
     case 'great':
-      return head(
-        `<path d="M37 60 q7 -9 14 0 M69 60 q7 -9 14 0" fill="none"/>`,
-        `<path d="M50 74 Q60 86 70 74Z" fill="#f29f8f"/>`,
-        `${blush}${sparkle(100, 18, 7, '#fffdf7')}`,
-      );
+      return base(`<path d="M38 68 q6 -8 12 0 M70 68 q6 -8 12 0"/>`, `<path d="M52 79 Q60 90 68 79Z" fill="${NOSE}" stroke-width="2.6"/>`, sparkle(107, 15, 6, CREAM));
     case 'good':
-      return head(dots, `<path d="M52 74 Q60 81 68 74" fill="none"/>`, blush);
+      return base(dots(), `<path d="M53 79 Q60 85 67 79"/>`);
     case 'okay':
-      return head(dots, `<path d="M52 77 H68" fill="none"/>`);
+      return base(dots(), `<path d="M54 81 H66"/>`, '', false);
     case 'low':
-      return head(
-        `<path d="M38 56 L50 60 M82 56 L70 60" fill="none"/><circle cx="45" cy="62" r="3.4" fill="${INK}" stroke="none"/><circle cx="75" cy="62" r="3.4" fill="${INK}" stroke="none"/>`,
-        `<path d="M52 80 Q60 74 68 80" fill="none"/>`,
-      );
+      return base(`${dots(68.5)}<path d="M37 61 L49 57 M83 61 L71 57"/>`, `<path d="M53 85 Q60 80 67 85"/>`, '', false);
     default:
-      return head(
-        `<path d="M38 60 q6 -6 12 0 M70 60 q6 -6 12 0" fill="none"/>`,
-        `<path d="M50 80 q5 -5 10 0 q5 5 10 0" fill="none"/>`,
-        `<path d="M42 66 Q38 76 42 80 Q46 76 42 66Z M80 66 Q76 76 80 80 Q84 76 80 66Z" fill="#9cc7e8" stroke-width="1.6"/>`,
+      return base(
+        `<path d="M38 64 L49 68 L38 72 M82 64 L71 68 L82 72" stroke-width="2.8"/>`,
+        `<path d="M51 84 q4.5 -4 9 0 q4.5 4 9 0"/>`,
+        `<path d="M42 74 C39 80 39 84 42 85 C45 84 45 80 42 74Z M78 74 C75 80 75 84 78 85 C81 84 81 80 78 74Z" fill="#9cc7e8" stroke-width="1.8"/>`,
+        false,
       );
   }
 }
@@ -232,36 +330,60 @@ export function moodFace(mood: string, color: string): string {
 /** 抑郁日志的天色 */
 export function skyIcon(key: string): string {
   const sun = (x: number, y: number, r: number) =>
-    `<circle cx="${x}" cy="${y}" r="${r}" fill="#f6c94c"/><path d="M${x} ${y - r - 6} v-6 M${x} ${y + r + 6} v6 M${x - r - 6} ${y} h-6 M${x + r + 6} ${y} h6 M${x - r - 2} ${y - r - 2} l-5 -5 M${x + r + 2} ${y + r + 2} l5 5 M${x + r + 2} ${y - r - 2} l5 -5 M${x - r - 2} ${y + r + 2} l-5 5" stroke="#f0b93a"/>`;
+    `<path d="M${x} ${y - r - 5} v-6 M${x} ${y + r + 5} v6 M${x - r - 5} ${y} h-6 M${x + r + 5} ${y} h6 M${n(x - r * 0.78 - 3)} ${n(y - r * 0.78 - 3)} l-4 -4 M${n(x + r * 0.78 + 3)} ${n(y + r * 0.78 + 3)} l4 4 M${n(x + r * 0.78 + 3)} ${n(y - r * 0.78 - 3)} l4 -4 M${n(x - r * 0.78 - 3)} ${n(y + r * 0.78 + 3)} l-4 4" stroke="#f0b93a"/><circle cx="${x}" cy="${y}" r="${r}" fill="#f6c94c"/>`;
   const cloud = (fill: string, dy = 0) =>
-    `<path d="M26 ${84 + dy} Q12 ${84 + dy} 14 ${70 + dy} Q16 ${58 + dy} 30 ${60 + dy} Q34 ${44 + dy} 52 ${46 + dy} Q60 ${34 + dy} 76 ${42 + dy} Q92 ${40 + dy} 96 ${56 + dy} Q110 ${58 + dy} 108 ${72 + dy} Q106 ${84 + dy} 92 ${84 + dy}Z" fill="${fill}"/>`;
+    `<path d="M26 ${84 + dy} C14 ${84 + dy} 10 ${72 + dy} 18 ${66 + dy} C16 ${54 + dy} 30 ${48 + dy} 38 ${54 + dy} C42 ${40 + dy} 62 ${36 + dy} 70 ${48 + dy} C80 ${40 + dy} 96 ${46 + dy} 96 ${58 + dy} C108 ${58 + dy} 112 ${72 + dy} 104 ${80 + dy} C102 ${83 + dy} 98 ${84 + dy} 94 ${84 + dy}Z" fill="${fill}"/>`;
+  const drop = (x: number, y: number) => `<path d="M${x} ${y} C${x - 3} ${y + 5} ${x - 4} ${y + 8} ${x} ${y + 10} C${x + 4} ${y + 8} ${x + 3} ${y + 5} ${x} ${y}Z" fill="#7cb3dc" stroke-width="2"/>`;
   switch (key) {
     case 'sunny':
       return sun(60, 60, 22);
     case 'partly':
-      return `${sun(44, 44, 16)}${cloud('#fffdf7', 10)}`;
+      return `${sun(42, 42, 15)}${cloud(CREAM, 12)}`;
     case 'cloudy':
       return cloud('#dcdbd3', 0);
     case 'rain':
-      return `${cloud('#c9d3dd', -12)}<path d="M40 86 l-4 10 M60 86 l-4 10 M80 86 l-4 10" stroke="#7cb3dc" stroke-width="3.4"/>`;
+      return `${cloud('#c9d3dd', -14)}${drop(38, 82)}${drop(60, 90)}${drop(82, 82)}`;
     default:
-      return `${cloud('#8f8a9e', -14)}<path d="M34 84 l-5 12 M50 84 l-5 12 M84 84 l-5 12 M98 84 l-5 12" stroke="#7cb3dc" stroke-width="3.4"/><path d="M66 78 L56 96 H66 L60 112 L78 90 H68 L74 78Z" fill="#f6c94c" stroke-width="2.2"/>`;
+      return `<path d="M64 68 L54 88 H64 L58 106 L78 82 H68 L74 68Z" fill="#f6c94c" stroke-width="2.6"/>${cloud('#8f8a9e', -16)}${drop(30, 80)}${drop(94, 80)}`;
   }
 }
 
-/** 焦虑记录：心里的浪 */
+/** 焦虑记录：心里的浪（一块圆角方框里的海和天） */
 export function waveIcon(key: string): string {
-  const sea = (d: string, fill = '#9cc7e8') => `<path d="${d} V108 H8Z" fill="${fill}"/>`;
+  const frame = 'M30 10 H90 Q110 10 110 30 V90 Q110 110 90 110 H30 Q10 110 10 90 V30 Q10 10 30 10Z';
+  const sea = (edge: string, fill: string) => `<path d="${edge} V120 H0Z" fill="${fill}" stroke="none"/><path d="${edge}"/>`;
+  const tile = (sky: string, inner: string) =>
+    `<defs><clipPath id="__ID__w"><path d="${frame}"/></clipPath></defs>` +
+    `<path d="${frame}" fill="${sky}" stroke="none"/>` +
+    `<g clip-path="url(#__ID__w)">${inner}</g>` +
+    `<path d="${frame}"/>`;
   switch (key) {
     case 'calm':
-      return `${sea('M8 72 H112')}<path d="M24 86 H44 M64 94 H92" stroke="#fffdf7" stroke-width="3"/>`;
+      return tile(
+        '#eef6fb',
+        `<circle cx="40" cy="40" r="10" fill="#fbd767"/>${sea('M0 70 H120', '#9cc7e8')}<path d="M28 86 H46 M64 96 H90" stroke="${CREAM}" stroke-width="3.4"/>`,
+      );
     case 'ripple':
-      return `${sea('M8 72 Q20 64 32 72 Q44 80 56 72 Q68 64 80 72 Q92 80 104 72 L112 72')}`;
+      return tile(
+        '#eef6fb',
+        `<path d="M70 42 C64 42 63 35 68 33 C69 27 77 26 80 31 C84 27 92 30 91 36 C95 37 95 42 91 42Z" fill="${CREAM}" stroke-width="2.4"/>${sea('M0 70 Q10 63 20 70 T40 70 T60 70 T80 70 T100 70 T120 70', '#9cc7e8')}<path d="M30 90 Q36 86 42 90 M70 98 Q76 94 82 98" stroke="${CREAM}" stroke-width="3"/>`,
+      );
     case 'swell':
-      return `${sea('M8 76 Q26 52 44 72 Q62 90 80 64 Q98 44 112 64')}<path d="M80 64 Q92 58 96 66" fill="none" stroke="#fffdf7" stroke-width="3"/>`;
+      return tile(
+        '#eef6fb',
+        `${sea('M0 74 C18 56 34 56 50 70 C64 82 78 82 92 66 C100 57 112 56 120 60', '#8cbde4')}<path d="M84 76 Q90 71 97 71" stroke="${CREAM}" stroke-width="3"/><path d="M26 94 Q34 90 42 94" stroke="${CREAM}" stroke-width="3"/>`,
+      );
     case 'big':
-      return `${sea('M8 84 Q30 80 44 60 Q58 30 84 34 Q104 38 100 56 Q92 50 84 56 Q96 62 112 60', '#7cb3dc')}<path d="M70 40 Q84 34 94 44" fill="none" stroke="#fffdf7" stroke-width="3"/>`;
+      return tile(
+        '#e6eef6',
+        `${sea('M0 96 C18 92 28 78 36 60 C44 42 60 30 78 32 C92 34 98 44 94 52 C90 58 82 56 82 50 C76 54 78 64 90 66 C102 68 112 62 120 60', '#6fa6d6')}<path d="M52 44 Q64 34 78 36" stroke="${CREAM}" stroke-width="3.2"/>`,
+      );
     default:
-      return `<path d="M20 34 Q10 34 12 24 Q14 14 26 18 Q32 6 48 12 Q60 4 70 16 Q86 12 88 26 Q98 30 92 38Z" fill="#8f8a9e"/><path d="M58 40 L50 54 H58 L52 66 L68 50 H60 L66 40Z" fill="#f6c94c" stroke-width="2"/>${sea('M8 92 Q24 70 38 74 Q48 42 74 48 Q100 54 96 76 Q88 68 80 74 Q96 82 112 76', '#6e8fc4')}`;
+      return tile(
+        '#d9dbe4',
+        `<path d="M54 40 L46 58 H55 L49 76 L68 54 H59 L64 40Z" fill="#f6c94c" stroke-width="2.4"/>` +
+          `<path d="M26 44 C16 44 14 32 24 30 C25 20 38 17 45 24 C51 14 68 16 70 27 C82 25 88 38 80 44Z" fill="#8f8a9e"/>` +
+          sea('M0 82 C14 68 24 68 34 78 C44 62 60 58 70 72 C80 60 96 60 104 72 C110 68 116 68 120 70', '#5f7fb8'),
+      );
   }
 }

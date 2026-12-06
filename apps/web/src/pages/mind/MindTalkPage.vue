@@ -87,7 +87,7 @@ function shareRecent() {
     </MindTop>
 
     <div ref="list" class="mind-scroll talk-list">
-      <div v-if="!her" class="mind-empty">还没有角色。先去"我的 → 角色卡"导入一个，再回来找Ta说话。</div>
+      <div v-if="!her" class="mind-empty">角色卡还空着。去"我的 → 角色卡"导入一个，再回来找Ta说话。</div>
       <template v-else>
         <div class="talk-hero">
           <Avatar :character="her" :size="72" />

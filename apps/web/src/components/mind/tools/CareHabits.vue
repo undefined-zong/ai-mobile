@@ -42,7 +42,7 @@ function save() {
 async function remove() {
   const e = editing.value;
   if (!e?.id) return;
-  const ok = await showConfirmDialog({ title: '删掉这个习惯？', message: `「${e.name}」打过的勾也一起不算了。`, confirmButtonText: '删掉' }).then(
+  const ok = await showConfirmDialog({ title: '删掉这个习惯？', message: `「${e.name}」打过的勾也一起删掉。`, confirmButtonText: '删掉' }).then(
     () => true,
     () => false,
   );

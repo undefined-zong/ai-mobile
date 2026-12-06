@@ -1,3 +1,8 @@
+<script lang="ts">
+/** 整个 App 共用的计数：每张插画拿一个自己的 id */
+let seq = 0;
+</script>
+
 <script setup lang="ts">
 import { MOODS } from '@app/shared';
 import { computed } from 'vue';
@@ -9,11 +14,17 @@ import { ART, moodFace, skyIcon, waveIcon } from './art';
  */
 const props = withDefaults(defineProps<{ name?: string; mood?: string; sky?: string; wave?: string; size?: number | string }>(), { size: 96 });
 
+/** 插画里的裁切路径写 __ID__，每一张换成自己的 id：同一页上好几张也各裁各的 */
+const uid = `ma${++seq}`;
 const inner = computed(() => {
-  if (props.mood) return moodFace(props.mood, MOODS.find((m) => m.key === props.mood)?.color ?? '#ddd');
-  if (props.sky) return skyIcon(props.sky);
-  if (props.wave) return waveIcon(props.wave);
-  return ART[props.name ?? ''] ?? '';
+  const raw = props.mood
+    ? moodFace(props.mood, MOODS.find((m) => m.key === props.mood)?.color ?? '#ddd')
+    : props.sky
+      ? skyIcon(props.sky)
+      : props.wave
+        ? waveIcon(props.wave)
+        : (ART[props.name ?? ''] ?? '');
+  return raw.replaceAll('__ID__', uid);
 });
 const px = computed(() => (typeof props.size === 'number' ? `${props.size}px` : props.size));
 </script>

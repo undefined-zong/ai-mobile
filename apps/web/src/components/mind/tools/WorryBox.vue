@@ -109,7 +109,7 @@ const outLabel = (k?: WorryOutcome) => WORRY_OUTCOMES.find((o) => o.key === k)?.
       <section v-for="w in opened.slice(0, 30)" :key="w.id" class="mind-card op">
         <div class="font-700">{{ w.text }}</div>
         <div class="flex items-center gap-2 mt-2">
-          <span class="tag" :class="w.outcome">{{ outLabel(w.outcome) }}</span>
+          <span class="out-tag" :class="w.outcome">{{ outLabel(w.outcome) }}</span>
           <span class="mind-muted">{{ shortDay(w.date) }} → {{ w.openedAt ? shortDay(mind.dayOf(w.openedAt)) : '' }}</span>
         </div>
         <div v-if="w.after" class="text-[14px] mt-2 text-[var(--m-ink-2)]">{{ w.after }}</div>
@@ -165,18 +165,18 @@ const outLabel = (k?: WorryOutcome) => WORRY_OUTCOMES.find((o) => o.key === k)?.
 .op + .op {
   margin-top: 10px;
 }
-.tag {
+.out-tag {
   padding: 2px 10px;
   border-radius: 99px;
   font-size: 12.5px;
   font-weight: 800;
   background: var(--m-paper);
 }
-.tag.better,
-.tag.faded {
+.out-tag.better,
+.out-tag.faded {
   background: #e3f2e4;
 }
-.tag.happened {
+.out-tag.happened {
   background: #fbe4da;
 }
 .paper-note {

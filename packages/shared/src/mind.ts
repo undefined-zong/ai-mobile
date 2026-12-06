@@ -41,21 +41,21 @@ export interface MindToolDef {
 export const MIND_TOOLS: Record<MindToolId, MindToolDef> = {
   'depression-log': { id: 'depression-log', name: '抑郁日志', desc: '记下每天心里的天色和做过的事，找出是哪几件让你亮起来。', art: 'umbrella' },
   pleasant: { id: 'pleasant', name: '愉快活动', desc: '把让你开心的事排进日子里，做完记下当时的感觉。', art: 'hobby' },
-  treasure: { id: 'treasure', name: '宝盒', desc: '把开心的瞬间连照片一起收进来，想笑的时候打开翻。', art: 'chest' },
+  treasure: { id: 'treasure', name: '宝盒', desc: '把开心的瞬间连照片一起收进来，攒成满满一盒。', art: 'chest' },
   'care-habits': { id: 'care-habits', name: '关爱习惯', desc: '照料自己的每日习惯，连着做稳了就往上加一档。', art: 'can' },
   walk: { id: 'walk', name: '户外散步', desc: '出门走一圈，计时，记下路上看见的东西。', art: 'steps' },
   gratitude: { id: 'gratitude', name: '感恩罐', desc: '每天往罐子里投一张纸条，写下今天值得记住的好事。', art: 'jar' },
   detective: { id: 'detective', name: '思维侦探', desc: '侦探翻你自己的记录找线索：哪些事、哪些时候让你变好。', art: 'lens' },
   diary: { id: 'diary', name: '每日日记', desc: '写字、翻旧页、贴贴纸，用自己的方式留下今天。', art: 'quill' },
   breath: { id: 'breath', name: '1分钟呼吸', desc: '跟着小猫一起吸气、呼气，整整一分钟。', art: 'cloud-cat' },
-  taichi: { id: 'taichi', name: '西瓜太极拳', desc: '抱着西瓜打一套慢慢的太极，让身体动起来。', art: 'melon-cat' },
+  taichi: { id: 'taichi', name: '西瓜太极拳', desc: '抱着西瓜打一套八式太极，让全身动起来。', art: 'melon-cat' },
   'brain-dump': { id: 'brain-dump', name: '思绪清空', desc: '把脑子里的念头全倒出来，再分成现在做、之后做、放走。', art: 'bubbles' },
-  meditate: { id: 'meditate', name: '冥想', desc: '三分钟跟着引导安静下来，专注眼前这一刻。', art: 'flame' },
+  meditate: { id: 'meditate', name: '冥想', desc: '三分钟盯住一团火苗数呼吸，把注意力练稳。', art: 'flame' },
   'worry-box': { id: 'worry-box', name: '烦恼匣子', desc: '把烦恼写下来封进匣子，到日子再打开，看它后来怎样。', art: 'box' },
   'anxiety-journey': { id: 'anxiety-journey', name: '焦虑之旅', desc: '七站路，一站一站认识你的焦虑，走到公园尽头的海滩。', art: 'drop', course: true },
   ground54321: { id: 'ground54321', name: '54321', desc: '用五种感官把注意力拉回身边，心跳快、慌起来的时候用。', art: 'senses' },
   'anxiety-log': { id: 'anxiety-log', name: '焦虑记录', desc: '记下每天心里的浪有多大、从哪来，看出它的规律。', art: 'heart-pot' },
-  'safe-corner': { id: 'safe-corner', name: '安心角落', desc: '一步步写出一个让你安心的地方，随时回去待一会儿。', art: 'corner-cat' },
+  'safe-corner': { id: 'safe-corner', name: '安心角落', desc: '把一个让你安心的地方写成一张明信片，再回去待一会儿。', art: 'corner-cat' },
 };
 
 export interface MindCategory {
@@ -140,7 +140,7 @@ export const WAVES: { key: WaveKey; label: string; value: number }[] = [
   { key: 'storm', label: '风暴', value: 5 },
 ];
 export const waveOf = (key: string | undefined) => WAVES.find((w) => w.key === key);
-export const ANXIETY_SOURCES = ['学业', '考试', '人际', '家里', '身体', '钱', '将来', '说不清'];
+export const ANXIETY_SOURCES = ['学业', '考试', '人际', '家里', '身体', '钱', '将来', '别的'];
 export const ANXIETY_BODY = ['心跳快', '胸口闷', '胃紧', '手抖', '睡不着', '坐立难安', '脑子停不下来', '出汗'];
 
 // —— 记下的东西 ——
@@ -268,9 +268,9 @@ export const JOURNEY_STOPS: JourneyStop[] = [
   { id: 'gate', name: '公园门口', scene: '铁门开着，路往里弯进去。', kind: 'write', prompt: '给你的焦虑起个名字，再写写它长什么样：多大、什么颜色、摸起来什么手感。' },
   { id: 'bench', name: '长椅', scene: '坐下来，阳光晒在膝盖上。', kind: 'body', prompt: '它这会儿待在你身体的哪里？点出来。' },
   { id: 'pond', name: '池塘', scene: '水面一圈一圈荡开。', kind: 'breath', prompt: '和它一起，跟着水波呼吸一分钟。' },
-  { id: 'woods', name: '小树林', scene: '树影把路分成一格一格。', kind: 'write', prompt: '它每次冒出来，是想护住你的什么？写下它在替你守着的东西。' },
+  { id: 'woods', name: '小树林', scene: '树影把路分成一格一格。', kind: 'write', prompt: '它最常在什么事前面冒出来？把那几件事写下来。' },
   { id: 'garden', name: '花坛', scene: '一丛花开得正好。', kind: 'write', prompt: '写一件你带着它照样做成了的事，越具体越好。' },
-  { id: 'lighthouse', name: '灯塔', scene: '远远看见海了。', kind: 'write', prompt: '写给一周后的自己：那时候的你会怎么看今天这阵浪？' },
+  { id: 'lighthouse', name: '灯塔', scene: '远远看见海了。', kind: 'write', prompt: '写给一周后的自己：这周你要做成哪一件事，哪天做完？' },
   { id: 'beach', name: '平静的海滩', scene: '沙子是暖的，浪一下一下推上来。', kind: 'beach', prompt: '你走到了。坐下来，听一会儿海。' },
 ];
 
@@ -286,13 +286,13 @@ export interface SafeCorner {
 }
 
 export const SAFE_CORNER_STEPS: { key: string; label: string; hint: string }[] = [
-  { key: 'place', label: '这是哪儿', hint: '真实去过的、想象的都行：外婆家的阁楼、深夜的便利店、海边的小屋……' },
+  { key: 'place', label: '这是哪儿', hint: '真实去过的或者想象出来的：外婆家的阁楼、深夜的便利店、海边的小屋……' },
   { key: 'see', label: '你看见什么', hint: '光从哪边照进来，颜色、摆着的东西。' },
   { key: 'hear', label: '你听见什么', hint: '雨声、风扇、远处的车、某个人在厨房里。' },
   { key: 'smell', label: '闻到什么', hint: '洗过的被子、热牛奶、雨后的土。' },
   { key: 'body', label: '身体在哪儿、靠着什么', hint: '窝在沙发角里，裹着毯子，脚是暖的。' },
   { key: 'who', label: '谁在身边', hint: '一个人、一只猫，或者 Ta。' },
-  { key: 'words', label: '这里有一句话', hint: '在这里你会听到、对自己说的那句话。' },
+  { key: 'words', label: '你在这里做什么', hint: '看书、画画、拼乐高、趴在窗边看雨……' },
 ];
 
 export interface MindSession {
@@ -645,7 +645,7 @@ export function mindRecordsText(data: MindData, today: string, days = 14): strin
     const named = data.journey.find((l) => l.stop === 'gate');
     if (named?.text) lines.push(`你给焦虑起的名字和样子：${clip(named.text, 80)}`);
   }
-  if (data.safeCorner?.answers.place) lines.push(`安心角落：${clip(data.safeCorner.answers.place, 40)}${data.safeCorner.answers.words ? `；那句话："${clip(data.safeCorner.answers.words, 40)}"` : ''}`);
+  if (data.safeCorner?.answers.place) lines.push(`安心角落：${clip(data.safeCorner.answers.place, 40)}${data.safeCorner.answers.words ? `；在那里做：${clip(data.safeCorner.answers.words, 40)}` : ''}`);
   const page = data.diary.filter((p) => inRange(p.date) && p.text.trim()).at(-1);
   if (page) lines.push(`最近一页日记（${md(page.date)}）：${clip(page.text.trim(), 160)}`);
   const ses = data.sessions.filter((s) => inRange(s.date));
@@ -664,6 +664,6 @@ export function mindRecordsText(data: MindData, today: string, days = 14): strin
     const lastDay = [...data.moods, ...data.depression, ...data.anxiety].find((x) => x.at === lastAny)?.date;
     if (lastDay && daysBetween(lastDay, today) >= 3) lines.push(`上一次记心情是 ${daysBetween(lastDay, today)} 天前`);
   }
-  if (lines.length === 1) lines.push('（心理里还空着，什么都没记）');
+  if (lines.length === 1) lines.push('（心理里还空着）');
   return lines.join('\n');
 }

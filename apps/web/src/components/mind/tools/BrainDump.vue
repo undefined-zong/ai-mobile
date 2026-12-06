@@ -83,7 +83,7 @@ function spot(i: number) {
         <MindArt v-if="!drafts.length" name="bubbles" :size="110" class="m-auto opacity-60" />
       </div>
       <form class="flex gap-2 mt-3" @submit.prevent="pour">
-        <input ref="input" v-model="line" class="mind-field flex-1" maxlength="120" enterkeyhint="enter" placeholder="作业、消息没回、要买的东西、那句话……" />
+        <input ref="input" v-model="line" class="mind-field flex-1" maxlength="120" enterkeyhint="enter" placeholder="作业、待回的消息、要买的东西、那句话……" />
         <button class="mind-btn small" :disabled="!line.trim()">放进去</button>
       </form>
       <button class="mind-btn block mt-3" :disabled="!drafts.length && !line.trim()" @click="doneDumping">倒完了（{{ drafts.length }}）</button>
@@ -109,7 +109,7 @@ function spot(i: number) {
     <template v-else>
       <section class="mind-card paper text-center">
         <MindArt name="bubbles" :size="96" class="mx-auto" />
-        <div class="text-[18px] font-800 mt-1">脑子满了就来倒一倒</div>
+        <div class="text-[18px] font-800 mt-1">脑子里的念头全倒出来</div>
         <button class="mind-btn block mt-4" @click="startPour"><span class="i-lucide-plus" />开始清空</button>
       </section>
 
@@ -117,7 +117,7 @@ function spot(i: number) {
         <div class="mind-h">{{ dayLabel(current.date, mind.today) }}清出来的<span class="mind-h-side">放走了 {{ goneCount }} 个</span></div>
         <section class="mind-card">
           <div class="font-800 mb-1">现在做</div>
-          <div v-if="!nowItems.length" class="mind-muted">这次没有要马上做的</div>
+          <div v-if="!nowItems.length" class="mind-muted">这次全部排到之后</div>
           <button v-for="i in nowItems" :key="i.id" class="todo" :class="{ done: i.done }" @click="mind.toggleDumpDone(current.id, i.id)">
             <span class="box"><span v-if="i.done" class="i-lucide-check" /></span>
             <span class="flex-1 text-left">{{ i.text }}</span>
@@ -126,7 +126,7 @@ function spot(i: number) {
           <div v-if="!laterItems.length" class="mind-muted">无</div>
           <div v-for="i in laterItems" :key="i.id" class="later-row">· {{ i.text }}</div>
           <div v-if="unsorted.length" class="mt-4">
-            <button class="mind-btn soft small" @click="phase = 'sort'">还有 {{ unsorted.length }} 个没分</button>
+            <button class="mind-btn soft small" @click="phase = 'sort'">还剩 {{ unsorted.length }} 个待分</button>
           </div>
         </section>
         <div class="flex justify-end mt-3"><ShareToHer tool="brain-dump" :text="shareText" /></div>

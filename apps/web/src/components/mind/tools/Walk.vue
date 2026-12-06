@@ -50,7 +50,7 @@ function haversine(a: { lat: number; lon: number }, b: { lat: number; lon: numbe
 }
 function startGps() {
   if (!navigator.geolocation) {
-    gpsNote.value = '这台设备拿不到定位，只计时';
+    gpsNote.value = '这台设备缺定位功能，只计时';
     return;
   }
   watchId = navigator.geolocation.watchPosition(
@@ -68,7 +68,7 @@ function startGps() {
       last = here;
       gpsNote.value = '';
     },
-    () => (gpsNote.value = '定位没打开，只计时'),
+    () => (gpsNote.value = '定位关着，只计时'),
     { enableHighAccuracy: true, maximumAge: 5000 },
   );
 }
@@ -95,7 +95,7 @@ async function onFile(e: Event) {
     live.value.photoKey = await putAsset(bytes, mime);
     persist();
   } catch {
-    showToast('这张照片读不出来');
+    showToast('这张照片读取失败');
   }
 }
 

@@ -27,7 +27,7 @@ const comp = computed(() => (id.value ? MIND_TOOL_COMPONENTS[id.value] : null));
       </template>
     </MindTop>
     <component :is="comp" v-if="comp && ready" />
-    <div v-else-if="!comp" class="mind-empty">找不到这个工具</div>
+    <div v-else-if="!comp" class="mind-empty">地址里的工具有误，回心理首页挑一个</div>
   </div>
 </template>
 

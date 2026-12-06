@@ -69,7 +69,7 @@ const TIME_SCENE: Record<TimeOfDay, SceneId> = {
 
 /**
  * 和她一起做点什么（像素小镇的世界页、聚焦主题的"一起"面板共用）：
- * 她的世界里有哪些活动、各在哪做、默认去哪；加上一直在的打电话、共同的家、心跳、平行时空、共同存钱罐、出逃。
+ * 她的世界里有哪些活动、各在哪做、默认去哪；加上一直在的打电话、共同的家、心跳、平行时空、共同存钱罐、心理、出逃。
  * go 是"去这个地方做这件事"（页面决定怎么去：像素小镇先把镜头推过去）。
  */
 export function useTogether(
@@ -131,11 +131,13 @@ export function useTogether(
   const goParallel = () => who.value && withHer(`/parallel/${encodeURIComponent(who.value.id)}`);
   const goPiggy = () => who.value && withHer(`/piggy/${encodeURIComponent(who.value.id)}`);
   const goCall = () => who.value && withHer(`/call/${who.value.id}`);
+  /** 心理（§9.20）：从Ta的格子进去，找Ta聊聊的就是Ta */
+  const goMind = () => who.value && withHer('/mind', { with: who.value.id });
 
   const sceneDef = (id: SceneId) => SCENES.find((s) => s.id === id)!;
   const rank = (id: SceneId) => (COMMON.includes(id) ? COMMON.indexOf(id) : COMMON.length);
   /**
-   * 她世界里能做的活动（常用的排前面）+ 打电话、共同的家、心跳、戳戳乐、共同存钱罐、出逃。
+   * 她世界里能做的活动（常用的排前面）+ 打电话、共同的家、心跳、戳戳乐、共同存钱罐、心理、出逃。
    * 平行时空和戳戳乐换了位置：平行时空排在戳戳乐原来那格，戳戳乐挪到心跳后面。
    */
   const tiles = computed((): TogetherTile[] => {
@@ -165,9 +167,10 @@ export function useTogether(
       { key: 'heart', name: heart.name, icon: heart.icon, tint: heart.tint, where: `和${c.name}`, run: goHeart },
       ...(poke ? [sceneTile(poke)] : [parallelTile]),
       { key: 'piggy', name: '存钱罐', icon: 'i-lucide-piggy-bank', tint: '#f2b8c6', where: piggy.tileWhere(c.id, c.name), run: goPiggy },
+      { key: 'mind', name: '心理', icon: 'i-lucide-sprout', tint: '#a8d672', where: `和${c.name}`, run: goMind },
       { key: 'escape', name: escape.name, icon: escape.icon, tint: escape.tint, where: `带${c.name}去远方`, run: goEscape },
     ];
   });
 
-  return { world, here, placesFor, activityAt, defaultPlace, nowAction, tiles, goHome, goHeart, goParallel, goPiggy, goCall, goEscape };
+  return { world, here, placesFor, activityAt, defaultPlace, nowAction, tiles, goHome, goHeart, goParallel, goPiggy, goCall, goMind, goEscape };
 }

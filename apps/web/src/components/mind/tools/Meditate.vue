@@ -7,22 +7,22 @@ import { prepareChime, type Chime } from '@/services/chime';
 import { useMindStore } from '@/stores/mind';
 
 /**
- * 冥想：三分钟引导。一句一句到点换（能用系统的声音念出来），火苗跟着慢慢明暗；底下可以垫雨声或炉火（本机合成的白噪音）。
+ * 冥想：三分钟盯住一团火苗数呼吸，把注意力练稳。一句一句到点换（能用系统的声音念出来），火苗跟着呼吸明暗；底下可以垫雨声或炉火（本机合成的白噪音）。
  */
 const mind = useMindStore();
 const SCRIPT: { at: number; text: string }[] = [
-  { at: 0, text: '找个舒服的姿势坐好，两只手放在腿上。' },
-  { at: 12, text: '眼睛可以闭上，也可以看着这团小火苗。' },
-  { at: 24, text: '吸气……空气凉凉地进来。' },
-  { at: 34, text: '呼气……肩膀跟着往下落。' },
-  { at: 46, text: '身体碰着椅子、碰着地的地方，被稳稳地托着。' },
-  { at: 62, text: '冒出来的念头，看着它飘过去，再回到呼吸上。' },
-  { at: 80, text: '吸气数一，呼气数二，一直数到十。' },
-  { at: 104, text: '听一听四周最远的声音，再听最近的声音。' },
-  { at: 122, text: '留意心口那一块，它跟着呼吸一起一伏。' },
-  { at: 140, text: '再深深吸一口气……慢慢吐出来。' },
-  { at: 156, text: '动一动手指和脚趾。' },
-  { at: 168, text: '准备好了，就睁开眼睛。' },
+  { at: 0, text: '坐直，两脚踩实地面，两手放在腿上。' },
+  { at: 12, text: '目光落在火苗的尖上。' },
+  { at: 24, text: '吸气四拍：一、二、三、四。' },
+  { at: 34, text: '呼气六拍，把气全部送出去。' },
+  { at: 46, text: '背挺直，肩膀往下沉，下巴收一点。' },
+  { at: 62, text: '开始数呼吸：吸气数一，呼气数二，数到十。' },
+  { at: 80, text: '数岔了，从一重来。' },
+  { at: 104, text: '再数一轮，每一次呼气都比上一次长。' },
+  { at: 122, text: '听清四周最远的一个声音，再听清最近的一个。' },
+  { at: 140, text: '最后三次呼吸，一次比一次深。' },
+  { at: 156, text: '握一下拳，再张开。' },
+  { at: 168, text: '睁眼，站起来，去做接下来那件事。' },
 ];
 const TOTAL = 180;
 
@@ -106,8 +106,8 @@ onBeforeUnmount(() => {
     <section class="mind-card paper text-center med">
       <div class="glow" :class="{ on: running }" />
       <MindArt name="flame" :size="150" class="mx-auto flame" :class="{ on: running }" />
-      <div class="line">{{ done ? '三分钟，回来了。' : running ? line : '三分钟，跟着这团火苗安静下来' }}</div>
-      <div class="mind-muted mt-2">{{ running ? `还有 ${mmss(TOTAL - elapsed)}` : done ? '刚才的那份安静，随时能回来找。' : '可以戴上耳机' }}</div>
+      <div class="line">{{ done ? '三分钟，做完了。' : running ? line : '三分钟，盯住这团火苗数呼吸' }}</div>
+      <div class="mind-muted mt-2">{{ running ? `还有 ${mmss(TOTAL - elapsed)}` : done ? '专注了整整三分钟。' : '戴上耳机效果更好' }}</div>
       <div class="flex justify-center gap-2 mt-5">
         <button v-if="running" class="mind-btn soft" @click="stop">停下</button>
         <button v-else class="mind-btn" @click="start">{{ done ? '再来一次' : '开始' }}</button>

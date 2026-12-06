@@ -38,7 +38,7 @@ async function onFile(e: Event) {
     const { bytes, mime } = await compressPhoto(file, 1600);
     photoKey.value = await putAsset(bytes, mime);
   } catch {
-    showToast('这张照片读不出来，换一张');
+    showToast('这张照片读取失败，换一张');
   } finally {
     uploading.value = false;
   }
@@ -86,7 +86,7 @@ const TINTS = ['#fbe7c4', '#e3f2e4', '#e2eef8', '#fbe4da', '#ece5f6'];
     </section>
 
     <div class="mind-h">都在这里</div>
-    <div v-if="!list.length" class="mind-empty">今天有一点点开心的事，就收进来：一张照片、一句话都行。</div>
+    <div v-if="!list.length" class="mind-empty">开心的瞬间收进来：一张照片、一个标题、一句当时的话。</div>
     <div class="grid grid-cols-2 gap-3">
       <button v-for="(t, i) in list" :key="t.id" class="gem mind-tap" :style="{ background: TINTS[i % TINTS.length] }" @click="viewing = t">
         <div v-if="t.photoKey" class="gem-photo"><AssetImg :asset-key="t.photoKey" :alt="t.title" /></div>
@@ -100,7 +100,7 @@ const TINTS = ['#fbe7c4', '#e3f2e4', '#e2eef8', '#fbe4da', '#ece5f6'];
     <MindSheet v-model:open="adding" title="收进宝盒">
       <button class="photo-pick" :disabled="uploading" @click="fileInput?.click()">
         <AssetImg v-if="photoKey" :asset-key="photoKey" />
-        <span v-else class="flex flex-col items-center gap-1 text-[var(--m-ink-3)]"><span class="i-lucide-image-plus text-[30px]" />{{ uploading ? '正在放进来…' : '放一张照片（可以不放）' }}</span>
+        <span v-else class="flex flex-col items-center gap-1 text-[var(--m-ink-3)]"><span class="i-lucide-image-plus text-[30px]" />{{ uploading ? '正在放进来…' : '放一张照片（选填）' }}</span>
       </button>
       <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="onFile" />
       <input v-model="title" class="mind-field mt-3" maxlength="40" placeholder="这个瞬间叫什么（必填）" />
