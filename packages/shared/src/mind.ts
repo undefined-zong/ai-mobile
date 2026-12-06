@@ -57,7 +57,7 @@ export const MIND_TOOLS: Record<MindToolId, MindToolDef> = {
   'brain-dump': { id: 'brain-dump', name: '思绪清空', desc: '把脑子里的念头全倒出来，再分成现在做、之后做、放走。', art: 'bubbles' },
   meditate: { id: 'meditate', name: '冥想', desc: '三分钟盯住一团火苗数呼吸，把注意力练稳。', art: 'flame' },
   'worry-box': { id: 'worry-box', name: '烦恼匣子', desc: '把烦恼写下来封进匣子，到日子再打开，看它后来怎样。', art: 'box' },
-  'anxiety-journey': { id: 'anxiety-journey', name: '焦虑之旅', desc: '七站路，一站一站认识你的焦虑，走到公园尽头的海滩。', art: 'drop', course: true },
+  'anxiety-journey': { id: 'anxiety-journey', name: '焦虑之旅', desc: '二十一天，从公园小路走到海边：一天一站，认识它、对付它、带着它往前走。', art: 'drop', course: true },
   ground54321: { id: 'ground54321', name: '54321', desc: '用五种感官把注意力拉回身边，心跳快、慌起来的时候用。', art: 'senses' },
   'anxiety-log': { id: 'anxiety-log', name: '焦虑记录', desc: '记下每天心里的浪有多大、从哪来，看出它的规律。', art: 'heart-pot' },
   'safe-corner': { id: 'safe-corner', name: '安心角落', desc: '把一个让你安心的地方写成一张明信片，再回去待一会儿。', art: 'corner-cat' },
@@ -272,6 +272,279 @@ export interface AnxietyEntry extends Stamp {
   note: string;
 }
 
+// —— 焦虑之旅：二十一天，三章（公园小路 → 池塘边 → 海边），一天一站 ——
+
+export type JourneyStepKind = 'write' | 'list' | 'chips' | 'breath' | 'date' | 'routine' | 'recap';
+export interface JourneyStep {
+  id: string;
+  kind: JourneyStepKind;
+  prompt: string;
+  hint?: string;
+  /** write：一行就够的 */
+  short?: boolean;
+  /** chips 的选项；routine 是工具 id */
+  options?: string[];
+  /** chips 只能挑一个 */
+  single?: boolean;
+  /** list 写几行 */
+  count?: number;
+  /** 这一步上面先摆出前面几天写的 */
+  recall?: { day: string; step: string; label: string }[];
+  /** 打开时先填上前面哪天写的 */
+  prefill?: { day: string; step: string };
+  /** recap：把这一天前面几步拼成一句，{步 id} 换成写的 */
+  template?: string;
+  /** recap：额外摆出来的——这两周的焦虑记录、整条路 */
+  stat?: 'anxiety' | 'journey';
+  /** 可以空着往下走 */
+  optional?: boolean;
+  /** 走完这一天顺手做的：封进烦恼匣子、排进每日例行 */
+  effect?: 'seal-worries' | 'routine';
+}
+export interface JourneyDay {
+  id: string;
+  n: number;
+  /** 第几章（0 起） */
+  chapter: number;
+  title: string;
+  intro: string;
+  /** 这一天收下的东西：插画（art.ts）和名字 */
+  item: string;
+  itemName: string;
+  steps: JourneyStep[];
+}
+export const JOURNEY_CHAPTERS: { id: string; name: string; theme: string; desc: string; color: string }[] = [
+  { id: 'path', name: '公园小路', theme: '认识它', desc: '把它看清楚：叫什么、什么时候来、在身上哪儿、说些什么。', color: '#4f9e95' },
+  { id: 'pond', name: '池塘边', theme: '对付它', desc: '一天一招，招招落成你手里的动作。', color: '#4f8fcf' },
+  { id: 'beach', name: '海边', theme: '带着它往前走', desc: '回头对一对前两周写下的，再往前定下一步。', color: '#6f78c4' },
+];
+/** 它来的时候身上的反应 */
+export const JOURNEY_BODY = ['心跳快', '胸口闷', '喉咙发紧', '胃紧', '肩膀硬', '手抖', '手心出汗', '头胀', '腿软', '脑子一直转', '整夜翻来覆去', '坐立难安'];
+/** 第 14 天能排进每日例行的工具 */
+export const JOURNEY_ROUTINE: MindToolId[] = ['breath', 'ground54321', 'anxiety-log', 'worry-box', 'walk', 'meditate', 'taichi'];
+
+export const JOURNEY_DAYS: JourneyDay[] = [
+  {
+    id: 'd1', n: 1, chapter: 0, title: '认识我的焦虑', item: 'j-hat', itemName: '格子帽',
+    intro: '出发第一天。先把它的样子写下来，往后二十天都要跟它打交道。',
+    steps: [
+      { id: 'name', kind: 'write', short: true, prompt: '给你的焦虑起个名字', hint: '小乌云、闹钟、那只狗……叫什么都行。' },
+      { id: 'look', kind: 'write', prompt: '它长什么样', hint: '多大、什么颜色、摸起来什么手感、待在哪儿。' },
+      { id: 'last', kind: 'write', prompt: '它最近一次出现', hint: '几点、在哪、你正在做什么，它待了多久。' },
+    ],
+  },
+  {
+    id: 'd2', n: 2, chapter: 0, title: '我的焦虑诱因', item: 'j-pillow', itemName: '颈枕',
+    intro: '它总在某几种时候冒头。今天把这些时候列出来。',
+    steps: [
+      { id: 'when', kind: 'chips', prompt: '它常在什么时候冒出来', hint: '有几样点几样，也能自己加。', options: ['考试前', '交作业前', '上课被点名', '人多的地方', '等人回消息', '睡前', '早上刚醒', '和家里人说话', '想到将来', '刷手机的时候', '一个人待着', '生病的时候'] },
+      { id: 'three', kind: 'list', count: 3, prompt: '最近让它冒头的三件事', hint: '写清楚哪天、什么事：周三下午的数学小测……' },
+    ],
+  },
+  {
+    id: 'd3', n: 3, chapter: 0, title: '我的身体与焦虑', item: 'j-slippers', itemName: '毛绒拖鞋',
+    intro: '它来的时候，身体会先报信。今天把这些信号认全。',
+    steps: [
+      { id: 'body', kind: 'chips', prompt: '它来的时候，身上有哪些反应', hint: '有几样点几样。', options: JOURNEY_BODY },
+      { id: 'first', kind: 'write', prompt: '最先来的是哪一下', hint: '心跳先快、手先凉，还是胃先紧？认准最先那一下，往后它一冒头你就知道。' },
+    ],
+  },
+  {
+    id: 'd4', n: 4, chapter: 0, title: '我焦虑的想法', item: 'j-scarf', itemName: '条纹围巾',
+    intro: '它在你脑子里会说话。今天把它的原话抄下来。',
+    steps: [
+      { id: 'words', kind: 'write', prompt: '它在你脑子里说的原话', hint: '一字一句写下来，像抄录音：「这次肯定考砸」「他们都在看我」……' },
+      { id: 'when', kind: 'write', short: true, prompt: '它最常在什么时候说这句', hint: '几点、在做什么。' },
+      { id: 'did', kind: 'write', prompt: '带着这句话，你照样做成过的一件事', hint: '哪天、做成了什么，越具体越好。' },
+    ],
+  },
+  {
+    id: 'd5', n: 5, chapter: 0, title: '我的反应与应对', item: 'j-sunglasses', itemName: '墨镜',
+    intro: '它一来，你总会做点什么。今天把你的做法摆出来，挑出最管用的那一招。',
+    steps: [
+      { id: 'usual', kind: 'chips', prompt: '它来了以后，你通常会做什么', hint: '照实点。', options: ['刷手机', '躲进被子', '拖着', '吃东西', '找人说', '出门走走', '硬着头皮先做', '睡一觉', '听歌', '做呼吸', '写下来', '收拾东西'] },
+      { id: 'best', kind: 'write', prompt: '哪一次你的做法最管用', hint: '那一次做了什么，过了多久缓过来。' },
+    ],
+  },
+  {
+    id: 'd6', n: 6, chapter: 0, title: '隐藏的焦虑放大器', item: 'j-bear', itemName: '小熊',
+    intro: '有些事会悄悄把它放大：熬夜、空着肚子、刷到半夜。今天把你的放大器找出来。',
+    steps: [
+      { id: 'amps', kind: 'chips', prompt: '这些里面，最近常有哪几样', hint: '有几样点几样。', options: ['熬夜', '咖啡奶茶喝多', '空着肚子', '刷手机到很晚', '一整天坐着', '屋里乱', '消息堆着', '事情堆到最后', '一整天待在屋里', '甜的吃太多'] },
+      { id: 'fix', kind: 'write', prompt: '挑一样，这周就改', hint: '写清楚改成什么、从哪天起：「周一起十二点前放下手机」。' },
+    ],
+  },
+  {
+    id: 'd7', n: 7, chapter: 0, title: '我焦虑的根源', item: 'j-parasol', itemName: '遮阳伞',
+    intro: '第一章最后一天。看看它是从哪段日子开始跟着你的，再把这一周画出来的它摆在一起。',
+    steps: [
+      { id: 'since', kind: 'write', prompt: '它最早是从什么时候开始跟着你的', hint: '那段日子发生了什么、你在哪、身边有谁。' },
+      {
+        id: 'week', kind: 'recap', prompt: '这一周你画出来的它',
+        recall: [
+          { day: 'd1', step: 'name', label: '名字' },
+          { day: 'd1', step: 'look', label: '样子' },
+          { day: 'd2', step: 'three', label: '冒头的事' },
+          { day: 'd3', step: 'first', label: '最先的信号' },
+          { day: 'd4', step: 'words', label: '它的原话' },
+          { day: 'd5', step: 'best', label: '最管用的一招' },
+          { day: 'd6', step: 'fix', label: '这周要改的' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'd8', n: 8, chapter: 1, title: '先让身体平静下来', item: 'j-wreath', itemName: '花环',
+    intro: '第二章从身体开始。心跳快的时候，先把气息放长。',
+    steps: [
+      { id: 'breath', kind: 'breath', prompt: '跟着小猫呼吸一分钟', hint: '吸 4 秒、停 2 秒、呼 6 秒。' },
+      { id: 'where', kind: 'write', short: true, prompt: '下一次它来，你在哪儿做这一分钟', hint: '教室后排、楼梯间、被窝里……先把地方想好。' },
+    ],
+  },
+  {
+    id: 'd9', n: 9, chapter: 1, title: '那句话响起来的时候', item: 'j-lavender', itemName: '薰衣草挂坠',
+    intro: '第 4 天你抄下了它的原话。今天给这句话配一个动作：它一响，你就去做。',
+    steps: [
+      { id: 'words', kind: 'write', prompt: '它的原话', hint: '第 4 天写的带过来了，可以改。', prefill: { day: 'd4', step: 'words' } },
+      { id: 'act', kind: 'write', prompt: '它一响，你立刻去做的事', hint: '写成一个动作：打开卷子做第一题、站起来喝口水、把消息发出去。' },
+      { id: 'card', kind: 'recap', prompt: '你的这一招', template: '它说「{words}」，我就{act}。' },
+    ],
+  },
+  {
+    id: 'd10', n: 10, chapter: 1, title: '为担忧腾出空间', item: 'j-bottle', itemName: '水壶',
+    intro: '担心的事一整天跟着你转。今天把它们全写下来，封进烦恼匣子，一周后打开看。',
+    steps: [
+      { id: 'worries', kind: 'list', count: 5, prompt: '这会儿在转的担心，一条一件', hint: '写几条算几条。走完今天，它们会封进烦恼匣子，一周后打开。', effect: 'seal-worries' },
+      { id: 'today', kind: 'write', prompt: '这里头今天就能动手的一件', hint: '写下来，今天把它做掉。' },
+    ],
+  },
+  {
+    id: 'd11', n: 11, chapter: 1, title: '去做你一直躲着的事', item: 'j-sneakers', itemName: '运动鞋',
+    intro: '它最大的本事是让你躲。今天挑一件躲了很久的事，定下哪天去做。',
+    steps: [
+      { id: 'what', kind: 'write', prompt: '你一直躲着的那件事', hint: '回一条消息、去问老师一道题、打一个电话……' },
+      { id: 'first', kind: 'write', short: true, prompt: '做这件事的第一个动作', hint: '写到手能动：打开对话框、走到办公室门口。' },
+      { id: 'when', kind: 'date', prompt: '哪天去做', hint: '一周以内。' },
+    ],
+  },
+  {
+    id: 'd12', n: 12, chapter: 1, title: '给身体加满电', item: 'j-necklace', itemName: '爱心项链',
+    intro: '睡够、吃饱、动起来，它就小一圈。今天挑两样，今天之内做完。',
+    steps: [
+      { id: 'pick', kind: 'chips', prompt: '今天要做的两样', hint: '挑两样，也能多挑。', options: ['出门走 20 分钟', '跳绳或开合跳 3 分钟', '冷水洗把脸', '吃一顿正经饭', '晒 15 分钟太阳', '十二点前躺下', '喝够 6 杯水', '打一套西瓜太极拳'] },
+      { id: 'when', kind: 'write', short: true, prompt: '什么时候做', hint: '写到几点：放学后 5 点、晚饭后。' },
+    ],
+  },
+  {
+    id: 'd13', n: 13, chapter: 1, title: '为下一次做准备', item: 'j-cushion', itemName: '爱心靠垫',
+    intro: '把这两周攒下的招数排成一张卡。下一次它来，照着卡一步步做。',
+    steps: [
+      {
+        id: 'plan', kind: 'list', count: 3, prompt: '下一次它来，你按顺序做的三件事', hint: '第一件、第二件、第三件，从上面挑。',
+        recall: [
+          { day: 'd3', step: 'first', label: '它来的信号' },
+          { day: 'd5', step: 'best', label: '最管用的一招' },
+          { day: 'd8', step: 'where', label: '呼吸一分钟的地方' },
+          { day: 'd9', step: 'act', label: '那句话一响就去做的' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'd14', n: 14, chapter: 1, title: '准备好独自练习', item: 'j-hammock', itemName: '吊床',
+    intro: '第二章最后一天。把最顺手的几样排进每日例行，往后每天自己练。',
+    steps: [
+      { id: 'routine', kind: 'routine', prompt: '挑几样排进每日例行', hint: '走完今天，它们会出现在心理首页的每日例行里。', options: JOURNEY_ROUTINE, effect: 'routine' },
+      { id: 'card', kind: 'recap', prompt: '你的应对卡', recall: [{ day: 'd13', step: 'plan', label: '它来了照着做' }, { day: 'd9', step: 'act', label: '那句话一响' }] },
+    ],
+  },
+  {
+    id: 'd15', n: 15, chapter: 2, title: '再看看它', item: 'j-card1', itemName: '码头明信片',
+    intro: '第三章到海边了。两周过去，再看一眼它现在的样子。',
+    steps: [
+      { id: 'now', kind: 'write', prompt: '它现在长什么样', hint: '大了、小了、换了颜色？写现在的样子。', recall: [{ day: 'd1', step: 'name', label: '它的名字' }, { day: 'd1', step: 'look', label: '第 1 天的样子' }] },
+      { id: 'most', kind: 'write', prompt: '这两周它出现最凶的一次', hint: '哪天、什么事，你当时做了什么。' },
+    ],
+  },
+  {
+    id: 'd16', n: 16, chapter: 2, title: '身体的信号', item: 'j-card2', itemName: '小岛明信片',
+    intro: '两周前你认过一遍身体的信号。今天再认一遍，对一对。',
+    steps: [
+      { id: 'body', kind: 'chips', prompt: '这几天它来的时候，身上有哪些反应', hint: '上面是第 3 天点的。', options: JOURNEY_BODY, recall: [{ day: 'd3', step: 'body', label: '第 3 天' }] },
+      { id: 'first', kind: 'write', prompt: '信号一来，你现在先做什么', hint: '写这两周你真做过的。' },
+    ],
+  },
+  {
+    id: 'd17', n: 17, chapter: 2, title: '那句话后来怎样', item: 'j-card3', itemName: '沙路明信片',
+    intro: '第 4 天它说的那句话，第 9 天你给它配了动作。今天看看它后来怎样。',
+    steps: [
+      { id: 'status', kind: 'chips', single: true, prompt: '这句话现在', options: ['还常响', '少多了', '换了一句'], recall: [{ day: 'd9', step: 'words', label: '它的原话' }, { day: 'd9', step: 'act', label: '你配的动作' }] },
+      { id: 'now', kind: 'write', optional: true, prompt: '它最近一次说的原话', hint: '换了一句就写新的，还是那句就写它最近一次响起是什么时候。' },
+    ],
+  },
+  {
+    id: 'd18', n: 18, chapter: 2, title: '担忧与日常习惯', item: 'j-card4', itemName: '椰林明信片',
+    intro: '看看这两周的记录，再看看第 6 天、第 12 天定下的习惯改得怎样。',
+    steps: [
+      { id: 'stat', kind: 'recap', prompt: '这两周的记录', stat: 'anxiety', recall: [{ day: 'd6', step: 'fix', label: '第 6 天要改的' }, { day: 'd12', step: 'pick', label: '第 12 天加满电的' }] },
+      { id: 'kept', kind: 'write', prompt: '这两周改成了的习惯', hint: '改成了哪样、现在每天什么样。' },
+    ],
+  },
+  {
+    id: 'd19', n: 19, chapter: 2, title: '说好的那件事', item: 'j-card5', itemName: '海湾明信片',
+    intro: '第 11 天你定下要去做那件躲着的事。今天对账。',
+    steps: [
+      { id: 'result', kind: 'chips', single: true, prompt: '那件事', options: ['做完了', '做了一半', '换了日子'], recall: [{ day: 'd11', step: 'what', label: '那件事' }, { day: 'd11', step: 'when', label: '说好的日子' }] },
+      { id: 'after', kind: 'write', prompt: '做的时候发生了什么', hint: '真实发生的，和你之前想的对一对。' },
+      { id: 'next', kind: 'write', prompt: '下一件要去做的事，哪天', hint: '再挑一件，写上日子。' },
+    ],
+  },
+  {
+    id: 'd20', n: 20, chapter: 2, title: '往前看', item: 'j-card6', itemName: '山谷明信片',
+    intro: '它小下去以后，多出来的力气用在哪？',
+    steps: [
+      { id: 'three', kind: 'list', count: 3, prompt: '接下来要去做的三件事', hint: '想了很久的那些：报名、出发、学会……' },
+      { id: 'start', kind: 'date', prompt: '第一件哪天开始', hint: '挑一个日子，钉死。' },
+    ],
+  },
+  {
+    id: 'd21', n: 21, chapter: 2, title: '致敬你的旅程', item: 'j-card7', itemName: '海浪明信片',
+    intro: '二十一天，从公园小路走到了海边。坐下来，听一会儿海。',
+    steps: [
+      { id: 'all', kind: 'recap', prompt: '这一路你写下的', stat: 'journey' },
+      { id: 'letter', kind: 'write', prompt: '写给三周前刚出发的自己', hint: '告诉Ta这一路你做成了什么。' },
+    ],
+  },
+];
+export const journeyDayOf = (id: string | undefined) => JOURNEY_DAYS.find((d) => d.id === id);
+
+export interface JourneyEntry {
+  day: string;
+  /** 第一次走完的时刻和那天（节律日）：下一天从这天的第二天起开 */
+  at: number;
+  date: string;
+  /** 后来改过 */
+  editedAt?: number;
+  answers: Record<string, string | string[]>;
+}
+
+/** 焦虑之旅走到哪：走完几天、下一天是哪天、今天开了吗（上一天走完的第二天开） */
+export function journeyProgress(data: MindData, today: string): { done: number; next: JourneyDay | null; open: boolean } {
+  let done = 0;
+  while (done < JOURNEY_DAYS.length && data.journeyDays.some((e) => e.day === JOURNEY_DAYS[done]!.id)) done += 1;
+  const next = JOURNEY_DAYS[done] ?? null;
+  const prev = done > 0 ? data.journeyDays.find((e) => e.day === JOURNEY_DAYS[done - 1]!.id) : undefined;
+  return { done, next, open: !!next && (!prev || prev.date < today) };
+}
+
+/** 某天某一步写下的（列表、多选用"、"连起来） */
+export function journeyAnswer(data: MindData, day: string, step: string): string {
+  const v = data.journeyDays.find((e) => e.day === day)?.answers[step];
+  if (Array.isArray(v)) return v.map((x) => x.trim()).filter(Boolean).join('、');
+  return (v ?? '').trim();
+}
+
+/** 旧版焦虑之旅（公园里七站路）：写过的还留在 MindData.journey 里，新版页面最底下照样能翻 */
 export interface JourneyStop {
   id: string;
   name: string;
@@ -560,7 +833,10 @@ export interface MindData {
   dumps: BrainDump[];
   worries: Worry[];
   anxiety: AnxietyEntry[];
+  /** 旧版七站路写下的（只留着翻） */
   journey: JourneyLog[];
+  /** 焦虑之旅：走完的每一天 */
+  journeyDays: JourneyEntry[];
   safeCorner: SafeCorner | null;
   sessions: MindSession[];
   /** 关于我：题目 id → 写下的 */
@@ -660,6 +936,7 @@ export function emptyMind(): MindData {
     worries: [],
     anxiety: [],
     journey: [],
+    journeyDays: [],
     safeCorner: null,
     sessions: [],
     aboutMe: {},
@@ -699,6 +976,7 @@ export function normalizeMind(v: unknown): MindData | null {
     worries: arr(m.worries),
     anxiety: arr(m.anxiety),
     journey: arr(m.journey),
+    journeyDays: arr<JourneyEntry>(m.journeyDays).map((e) => ({ ...e, answers: rec<string | string[]>(e.answers) })),
     safeCorner: m.safeCorner && typeof m.safeCorner === 'object' ? m.safeCorner : null,
     sessions: arr(m.sessions),
     aboutMe: rec<AboutAnswer>(m.aboutMe),
@@ -736,13 +1014,6 @@ export function habitStreak(data: MindData, habitId: string, today: string): num
     day = shiftDate(day, -1);
   }
   return n;
-}
-
-/** 焦虑之旅走到第几站（下一站的下标；走完了等于站数） */
-export function journeyAt(data: MindData): number {
-  let i = 0;
-  while (i < JOURNEY_STOPS.length && data.journey.some((l) => l.stop === JOURNEY_STOPS[i]!.id)) i += 1;
-  return i;
 }
 
 // —— 思维侦探：翻你自己的记录找线索 ——
@@ -932,9 +1203,24 @@ export function mindRecordsText(data: MindData, today: string, days = 14): strin
     const doneToday = data.habitLog[today] ?? [];
     lines.push(`关爱习惯：${data.habits.map((h) => `${h.name}（${h.levels[h.level] ?? ''}，连着 ${habitStreak(data, h.id, today)} 天${doneToday.includes(h.id) ? '，今天做了' : ''}）`).join('；')}`);
   }
-  const at = journeyAt(data);
-  if (data.journey.length) {
-    lines.push(`焦虑之旅：走到第 ${Math.min(at + 1, JOURNEY_STOPS.length)} 站（共 ${JOURNEY_STOPS.length} 站）`);
+  if (data.journeyDays.length) {
+    const jp = journeyProgress(data, today);
+    const ja = (day: string, step: string, n = 60) => clip(journeyAnswer(data, day, step), n);
+    lines.push(
+      `焦虑之旅：走完 ${jp.done}/${JOURNEY_DAYS.length} 天${jp.next ? `；下一天是第 ${jp.next.n} 天「${jp.next.title}」，${jp.open ? '今天就能走' : '明天开'}` : '，全部走完了'}`,
+    );
+    const parts = [
+      ja('d1', 'name', 20) && `焦虑的名字：${ja('d1', 'name', 20)}${ja('d1', 'look') ? `（${ja('d1', 'look')}）` : ''}`,
+      ja('d2', 'three') && `让它冒头的事：${ja('d2', 'three')}`,
+      ja('d3', 'first') && `它来时最先的信号：${ja('d3', 'first')}`,
+      (ja('d9', 'words') || ja('d4', 'words')) && `它说的原话：「${ja('d9', 'words') || ja('d4', 'words')}」${ja('d9', 'act') ? `，说好它一响就${ja('d9', 'act')}` : ''}`,
+      ja('d11', 'what') && `说好要去做的躲着的事：${ja('d11', 'what')}${ja('d11', 'when') ? `（${md(ja('d11', 'when'))}）` : ''}${ja('d19', 'result') ? `→ ${ja('d19', 'result')}` : ''}`,
+      ja('d13', 'plan') && `它来了照着做：${ja('d13', 'plan')}`,
+      ja('d19', 'next') && `下一件要去做的：${ja('d19', 'next')}`,
+      ja('d20', 'three') && `往前要做的三件事：${ja('d20', 'three')}${ja('d20', 'start') ? `（${md(ja('d20', 'start'))}开始）` : ''}`,
+    ].filter(Boolean);
+    for (const x of parts) lines.push(`- ${x}`);
+  } else {
     const named = data.journey.find((l) => l.stop === 'gate');
     if (named?.text) lines.push(`你给焦虑起的名字和样子：${clip(named.text, 80)}`);
   }

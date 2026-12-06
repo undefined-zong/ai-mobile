@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ABOUT_QUESTIONS, aboutCount, journeyAt, JOURNEY_STOPS, MIND_TOOLS, type MindToolId } from '@app/shared';
+import { ABOUT_QUESTIONS, aboutCount, JOURNEY_DAYS, journeyProgress, MIND_TOOLS, type MindToolId } from '@app/shared';
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import MindArt from './MindArt.vue';
@@ -18,8 +18,8 @@ const courseLabel = computed(() => {
     const n = aboutCount(data);
     return n === 0 ? '开始' : n >= ABOUT_QUESTIONS.length ? '写完了' : `${n}/${ABOUT_QUESTIONS.length}`;
   }
-  const at = journeyAt(data);
-  return at === 0 ? '开始' : at >= JOURNEY_STOPS.length ? '走完了' : `第 ${at + 1} 站`;
+  const { done } = journeyProgress(data, mind.today);
+  return done === 0 ? '开始' : done >= JOURNEY_DAYS.length ? '走完了' : `第 ${done + 1} 天`;
 });
 function open() {
   void router.push(`/mind/t/${props.tool}`);

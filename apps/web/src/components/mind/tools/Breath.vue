@@ -8,7 +8,7 @@ import { useMindStore } from '@/stores/mind';
  * 1 分钟呼吸：吸 4 秒、停 2 秒、呼 6 秒，一轮 12 秒，五轮正好一分钟。换气时轻轻震一下，到点响铃。
  * 整张图大小不变，是小猫自己在呼吸：吸气背拱起来、头跟着抬，呼气慢慢落回去，鼻子前飘出两缕气（mind.css 的 bc- 规则）。
  * 没开始的时候小猫睡着，自己慢慢喘气（一口 4 秒、幅度小一半）。每一帧把 --b / --pf / --px 直接写在小猫外面那层上，不走 Vue 重绘。
- * embedded：焦虑之旅"池塘"那一站嵌在里面用，做完 emit done，不另外记一次练习。
+ * embedded：焦虑之旅第 8 天嵌在里面用，做完 emit done，不另外记一次练习。
  */
 const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 const emit = defineEmits<{ done: [] }>();

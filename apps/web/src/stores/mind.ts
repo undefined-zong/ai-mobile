@@ -2,12 +2,14 @@ import {
   DEFAULT_HABITS,
   DANDELION_SEEDS,
   emptyMind,
+  isMindTool,
   FOCUS_GOAL_MAX,
   FOCUS_GOAL_STEP,
   focusGoalFor,
   GRATITUDE_COLORS,
   HABIT_LEVEL_UP_DAYS,
   habitStreak,
+  journeyDayOf,
   normalizeMind,
   PLEASANT_GOAL_MAX,
   pleasantGoalFor,
@@ -295,15 +297,30 @@ export const useMindStore = defineStore('mind', () => {
     markUsed('anxiety-log');
   }
 
-  // —— 焦虑之旅 ——
-  function finishStop(stop: string, text: string) {
-    const data = d();
-    data.journey = data.journey.filter((l) => l.stop !== stop);
-    data.journey.push({ stop, at: Date.now(), text: text.trim() });
+  // —— 焦虑之旅：一天一站 ——
+  /** 走完（或改好）这一天。第一次走完时顺手做这一天说好的：担心封进烦恼匣子、工具排进每日例行 */
+  function finishJourneyDay(dayId: string, answers: Record<string, string | string[]>) {
+    const day = journeyDayOf(dayId);
+    if (!day) return;
+    const clean: Record<string, string | string[]> = {};
+    for (const [k, v] of Object.entries(answers)) clean[k] = Array.isArray(v) ? v.map((x) => x.trim().slice(0, 300)).filter(Boolean) : v.trim().slice(0, 1000);
+    const old = d().journeyDays.find((e) => e.day === dayId);
+    if (old) {
+      old.answers = clean;
+      old.editedAt = Date.now();
+      return;
+    }
+    d().journeyDays.push({ day: dayId, at: Date.now(), date: today.value, answers: clean });
     markUsed('anxiety-journey');
+    for (const step of day.steps) {
+      const v = clean[step.id];
+      if (step.effect === 'seal-worries' && Array.isArray(v)) for (const w of v) addWorry(w, shiftDate(today.value, 7));
+      if (step.effect === 'routine' && Array.isArray(v)) for (const t of v) if (isMindTool(t) && !inRoutine(t)) toggleRoutine(t);
+    }
   }
+  /** 重新走：二十一天写过的清空，从第 1 天出发（旧版七站路写下的留着） */
   function restartJourney() {
-    d().journey = [];
+    d().journeyDays = [];
   }
 
   // —— 安心角落 ——
@@ -511,7 +528,7 @@ export const useMindStore = defineStore('mind', () => {
     openWorry,
     dropWorry,
     addAnxiety,
-    finishStop,
+    finishJourneyDay,
     restartJourney,
     saveSafeCorner,
     addSession,

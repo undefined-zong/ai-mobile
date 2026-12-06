@@ -1,221 +1,489 @@
 <script setup lang="ts">
-import { JOURNEY_STOPS, journeyAt, type JourneyStop } from '@app/shared';
-import { showConfirmDialog } from 'vant';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import {
+  isMindTool,
+  JOURNEY_CHAPTERS,
+  JOURNEY_DAYS,
+  JOURNEY_STOPS,
+  journeyAnswer,
+  journeyDayOf,
+  journeyProgress,
+  MIND_TOOLS,
+  shiftDate,
+  waveOf,
+  WORRY_OUTCOMES,
+  type JourneyDay,
+  type JourneyStep,
+} from '@app/shared';
+import { showConfirmDialog, showToast } from 'vant';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ART } from '../art';
+import { GROUND, MAP_H, MAP_PATH, MAP_STOPS, MAP_W, SCENERY, SEA_LINES, SIGNS, signBoard } from '../journeyMap';
+import MindArt from '../MindArt.vue';
 import ShareToHer from '../ShareToHer.vue';
+import { dayLabel } from '../util';
 import Breath from './Breath.vue';
+import { goBack } from '@/router';
 import { ambience } from '@/services/ambience';
 import { useMindStore } from '@/stores/mind';
 
 /**
- * 焦虑之旅：公园里七站路，一站一站认识你的焦虑——起名字、找它在身上哪儿、和它一起呼吸、看它想护住什么、
- * 带着它做成的事、写给一周后的自己，最后走到公园尽头的海滩（海浪声是本机合成的）。走完一站，下一站就亮起来。
+ * 焦虑之旅：二十一天，三章，一天一站。还是原来那张公园地图，路接长了：
+ * 公园小路（认识它）→ 池塘边（对付它）→ 海边（带着它往前走）。
+ * 点亮着的那一站进去走这一天：一步一步写、点、跟着呼吸、定日子，走完收下一样东西，摆在地图上那一站旁边。
+ * 下一站在走完上一站的第二天亮起来。走过的站随时点进去改。
+ * 第 10 天写的担心封进烦恼匣子、第 14 天挑的工具排进每日例行；第 21 天在海边，放本机合成的海浪声。
+ * 地图和一天之间用地址里的 ?day= 切换，手机返回键从一天回到地图。
  */
 const mind = useMindStore();
+const route = useRoute();
+const router = useRouter();
 const data = computed(() => mind.state.data!);
-const at = computed(() => journeyAt(data.value));
-/**
- * 地图（300×620）：七站沿一条 S 形小路排开，路只从站点的正上方、正下方经过，
- * 所以站名写在站点外侧；每站的景物（长椅、池塘、树林、花坛、灯塔）放在路弯出来的空地里，
- * 和路边、站名之间都留着空隙，谁也不压谁。
- */
-const POS = [
-  { x: 150, y: 54 },
-  { x: 214, y: 140 },
-  { x: 86, y: 226 },
-  { x: 214, y: 312 },
-  { x: 86, y: 398 },
-  { x: 214, y: 478 },
-  { x: 150, y: 556 },
-];
-/** 站名的位置：左边的站写在左边（右对齐），右边的站写在右边 */
-const LABEL: { x: number; anchor: 'start' | 'end' }[] = [
-  { x: 102, anchor: 'end' },
-  { x: 242, anchor: 'start' },
-  { x: 58, anchor: 'end' },
-  { x: 242, anchor: 'start' },
-  { x: 58, anchor: 'end' },
-  { x: 242, anchor: 'start' },
-  { x: 178, anchor: 'start' },
-];
-/** 景物：公园门口的拱门、长椅、池塘、小树林、花坛、灯塔、几棵点缀的树。被挡住的线（树干顶、花茎底、拱门两头）都先画，挡它的后画 */
-const SCENERY = [
-  '<path d="M117 34 Q150 2 183 34" fill="none" stroke-width="5"/>',
-  '<path d="M117 34 Q150 2 183 34" fill="none" stroke="#e0b07a" stroke-width="2"/>',
-  '<rect x="111" y="30" width="12" height="50" rx="3" fill="#e0b07a"/>',
-  '<rect x="177" y="30" width="12" height="50" rx="3" fill="#e0b07a"/>',
-  '<path d="M109 30 H125 M175 30 H191" stroke-width="3"/>',
-  '<path d="M126 127 V133 M152 127 V133 M126 139 V148 M152 139 V148" stroke-width="3"/>',
-  '<rect x="118" y="119" width="42" height="8" rx="2.5" fill="#e0b07a"/>',
-  '<rect x="116" y="132" width="46" height="8" rx="2.5" fill="#e0b07a"/>',
-  '<ellipse cx="186" cy="232" rx="34" ry="14" fill="#bfe0f2"/>',
-  '<path d="M162 233 Q172 228 182 233" fill="none" stroke="#fffdf7" stroke-width="2.4"/>',
-  '<path d="M203 230 a7 4 0 1 0 6 3 L203 232Z" fill="#8fcf6b" stroke-width="2"/>',
-  '<path d="M113 302 V315 Q113 317 115 317 H117 Q119 317 119 315 V302Z" fill="#b98a5a" stroke-width="2.4"/>',
-  '<circle cx="116" cy="296" r="13" fill="#8fcf6b"/>',
-  '<path d="M108.85 293.4 Q110.15 288.2 115.35 287.42" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
-  '<path d="M145 320 V333 Q145 335 147 335 H149 Q151 335 151 333 V320Z" fill="#b98a5a" stroke-width="2.4"/>',
-  '<circle cx="148" cy="314" r="11" fill="#8fcf6b"/>',
-  '<path d="M141.95 311.8 Q143.05 307.4 147.45 306.74" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
-  '<path d="M95 340 V353 Q95 355 97 355 H99 Q101 355 101 353 V340Z" fill="#b98a5a" stroke-width="2.4"/>',
-  '<circle cx="98" cy="334" r="10" fill="#8fcf6b"/>',
-  '<path d="M92.5 332 Q93.5 328 97.5 327.4" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
-  '<path d="M170 398 V416" stroke-width="2.4"/>',
-  '<path d="M190 394 V416" stroke-width="2.4"/>',
-  '<path d="M208 400 V416" stroke-width="2.4"/>',
-  '<path d="M162 420 Q190 400 218 420Z" fill="#b98a5a" stroke-width="2.4"/>',
-  '<circle cx="170" cy="392" r="6.5" fill="#f29f8f" stroke-width="2.4"/>',
-  '<circle cx="170" cy="392" r="2" fill="#fffdf7" stroke="none"/>',
-  '<circle cx="190" cy="388" r="6.5" fill="#f6c94c" stroke-width="2.4"/>',
-  '<circle cx="190" cy="388" r="2" fill="#fffdf7" stroke="none"/>',
-  '<circle cx="208" cy="394" r="6.5" fill="#f29f8f" stroke-width="2.4"/>',
-  '<circle cx="208" cy="394" r="2" fill="#fffdf7" stroke="none"/>',
-  '<path d="M71 452 H83 L87 502 H67Z" fill="#fffdf7"/>',
-  '<path d="M70.2 462 H83.8 L84.6 472 H69.4Z" fill="#f08a52" stroke="none"/>',
-  '<path d="M68.6 482 H85.4 L86.2 492 H67.8Z" fill="#f08a52" stroke="none"/>',
-  '<path d="M71 452 H83 L87 502 H67Z" fill="none"/>',
-  '<rect x="70" y="442" width="14" height="10" rx="1.5" fill="#f6c94c"/>',
-  '<path d="M67 442 L77 432 L87 442Z" fill="#f08a52"/>',
-  '<path d="M33 126 V139 Q33 141 35 141 H37 Q39 141 39 139 V126Z" fill="#b98a5a" stroke-width="2.4"/>',
-  '<circle cx="36" cy="120" r="13" fill="#8fcf6b"/>',
-  '<path d="M28.85 117.4 Q30.15 112.2 35.35 111.42" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
-  '<path d="M259 46 V59 Q259 61 261 61 H263 Q265 61 265 59 V46Z" fill="#b98a5a" stroke-width="2.4"/>',
-  '<circle cx="262" cy="40" r="12" fill="#8fcf6b"/>',
-  '<path d="M255.4 37.6 Q256.6 32.8 261.4 32.08" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
-  '<path d="M37 306 V319 Q37 321 39 321 H41 Q43 321 43 319 V306Z" fill="#b98a5a" stroke-width="2.4"/>',
-  '<circle cx="40" cy="300" r="12" fill="#8fcf6b"/>',
-  '<path d="M33.4 297.6 Q34.6 292.8 39.4 292.08" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
-  '<path d="M259 242 V255 Q259 257 261 257 H263 Q265 257 265 255 V242Z" fill="#b98a5a" stroke-width="2.4"/>',
-  '<circle cx="262" cy="236" r="12" fill="#8fcf6b"/>',
-  '<path d="M255.4 233.6 Q256.6 228.8 261.4 228.08" fill="none" stroke="#c4ecb4" stroke-width="2.6"/>',
-].join('');
-const path = (() => {
-  let d = `M${POS[0]!.x} ${POS[0]!.y}`;
-  for (let i = 1; i < POS.length; i++) {
-    const a = POS[i - 1]!;
-    const b = POS[i]!;
-    d += ` C${a.x} ${(a.y + b.y) / 2} ${b.x} ${(a.y + b.y) / 2} ${b.x} ${b.y}`;
-  }
-  return d;
-})();
+const prog = computed(() => journeyProgress(data.value, mind.today));
+const entryOf = (id: string) => data.value.journeyDays.find((e) => e.day === id);
+const root = ref<HTMLElement | null>(null);
 
-/** 正在看第几站（-1 是地图）；存下标，响应式代理和原数组里的对象对不上 */
-const viewIdx = ref(-1);
-const viewing = computed<JourneyStop | null>(() => JOURNEY_STOPS[viewIdx.value] ?? null);
-const text = ref('');
-const parts = ref<string[]>([]);
-const logOf = (id: string) => data.value.journey.find((l) => l.stop === id);
-function openStop(i: number) {
-  if (i > at.value) return;
-  const s = JOURNEY_STOPS[i]!;
-  viewIdx.value = i;
-  const old = logOf(s.id)?.text ?? '';
-  text.value = s.kind === 'body' ? (old.split('\n')[1] ?? '') : old;
-  parts.value = s.kind === 'body' && old ? (old.split('\n')[0] ?? '').replace(/^在：/, '').split('、').filter(Boolean) : [];
-  if (s.kind === 'beach') void ambience.start({ rain: 0, fire: 0, waves: 60, fan: 0 });
+// —— 地图 ——
+type StopState = 'done' | 'now' | 'soon' | 'lock';
+function stateOf(d: JourneyDay): StopState {
+  if (entryOf(d.id)) return 'done';
+  if (prog.value.next?.id === d.id) return prog.value.open ? 'now' : 'soon';
+  return 'lock';
 }
-function back() {
-  if (viewing.value?.kind === 'beach' && ambience.state.playing) ambience.stop();
-  viewIdx.value = -1;
+const states = computed(() => JOURNEY_DAYS.map(stateOf));
+const ITEMS = JOURNEY_DAYS.map((d, i) => (ART[d.item] ?? '').replaceAll('__ID__', `jm${i}`));
+const STOP_FILL: Record<StopState, string> = { done: '#6fbf5a', now: '#f08a52', soon: '#fbd9c2', lock: '#e8e3d3' };
+const nextDay = computed(() => prog.value.next);
+const nextChapter = computed(() => JOURNEY_CHAPTERS[nextDay.value?.chapter ?? 2]!);
+
+function tap(i: number) {
+  const d = JOURNEY_DAYS[i]!;
+  const st = states.value[i];
+  if (st === 'soon') return void showToast(`第 ${d.n} 天明天亮起来`);
+  if (st === 'lock') return void showToast(`一天亮一站，现在走到第 ${prog.value.next?.n ?? 1} 天`);
+  if (d.n === 21 && !ambience.state.playing) void ambience.start({ rain: 0, fire: 0, waves: 60, fan: 0 });
+  void router.push({ query: { day: d.id } });
 }
-function finish(content = text.value) {
-  const s = viewing.value;
-  if (!s) return;
-  mind.finishStop(s.id, content);
-  back();
+function goNext() {
+  const i = JOURNEY_DAYS.findIndex((d) => d.id === nextDay.value?.id);
+  if (i >= 0) tap(i);
 }
-const BODY = ['头', '喉咙', '肩膀', '胸口', '胃', '手', '腿', '全身'];
-function toggle(p: string) {
-  parts.value = parts.value.includes(p) ? parts.value.filter((x) => x !== p) : [...parts.value, p];
+/** 回到地图时，把亮着的那一站挪到屏幕中间 */
+function focusStop() {
+  if (prog.value.done < 2) return;
+  void nextTick(() => root.value?.querySelector('.stop.now, .stop.soon')?.scrollIntoView({ block: 'center' }));
 }
-const bodyText = computed(() => `在：${parts.value.join('、')}${text.value.trim() ? `\n${text.value.trim()}` : ''}`);
+
 async function restart() {
-  const ok = await showConfirmDialog({ title: '重新走一遍？', message: '七站写过的会清空，从公园门口重新出发。', confirmButtonText: '重新走' }).then(
+  const ok = await showConfirmDialog({ title: '重新走一遍？', message: '二十一天写下的会清空，从公园门口重新出发。', confirmButtonText: '重新走' }).then(
     () => true,
     () => false,
   );
   if (ok) mind.restartJourney();
 }
-onBeforeUnmount(() => {
-  if (viewing.value?.kind === 'beach' && ambience.state.playing) ambience.stop();
-});
-const recap = computed(() =>
-  ['gate', 'woods', 'garden', 'lighthouse']
-    .map((id) => ({ stop: JOURNEY_STOPS.find((s) => s.id === id)!, text: logOf(id)?.text ?? '' }))
-    .filter((r) => r.text),
+
+// —— 某天某一步写下的，摆出来给人看 ——
+function shown(dayId: string, stepId: string): string {
+  const step = journeyDayOf(dayId)?.steps.find((s) => s.id === stepId);
+  const raw = journeyAnswer(data.value, dayId, stepId);
+  if (!raw || !step) return raw;
+  if (step.kind === 'date') return dayLabel(raw, mind.today);
+  if (step.kind === 'routine') return raw.split('、').map((t) => (isMindTool(t) ? MIND_TOOLS[t].name : t)).join('、');
+  if (step.kind === 'breath') return '跟着小猫呼吸了一分钟';
+  return raw;
+}
+/** 整条路的要点：第 21 天回头看、给Ta看 */
+const SUMMARY: { label: string; day: string; step: string }[] = [
+  { label: '它的名字', day: 'd1', step: 'name' },
+  { label: '它冒头的事', day: 'd2', step: 'three' },
+  { label: '最先的信号', day: 'd3', step: 'first' },
+  { label: '它的原话', day: 'd4', step: 'words' },
+  { label: '那句话一响，我就', day: 'd9', step: 'act' },
+  { label: '那句话现在', day: 'd17', step: 'status' },
+  { label: '躲着的那件事', day: 'd11', step: 'what' },
+  { label: '后来', day: 'd19', step: 'result' },
+  { label: '它来了照着做', day: 'd13', step: 'plan' },
+  { label: '每天自己练', day: 'd14', step: 'routine' },
+  { label: '接下来要做的', day: 'd20', step: 'three' },
+  { label: '第一件开始的日子', day: 'd20', step: 'start' },
+];
+const summary = computed(() => SUMMARY.map((r) => ({ label: r.label, text: shown(r.day, r.step) })).filter((r) => r.text));
+const shareText = computed(() => [`焦虑之旅走到第 ${prog.value.done} 天`, ...summary.value.map((r) => `${r.label}：${r.text}`)].join('\n'));
+
+// —— 走一天 ——
+const dayId = computed(() => (typeof route.query.day === 'string' ? route.query.day : ''));
+const day = computed(() => journeyDayOf(dayId.value) ?? null);
+const chapter = computed(() => JOURNEY_CHAPTERS[day.value?.chapter ?? 0]!);
+/** 一行字、单选、日子、呼吸：text；多选、几行、例行工具：picks */
+const text = reactive<Record<string, string>>({});
+const picks = reactive<Record<string, string[]>>({});
+const stepIdx = ref(0);
+const step = computed<JourneyStep | null>(() => day.value?.steps[stepIdx.value] ?? null);
+const isLast = computed(() => !!day.value && stepIdx.value >= day.value.steps.length - 1);
+const editing = ref(false);
+const finished = ref(false);
+const custom = ref('');
+
+function load(d: JourneyDay) {
+  const old = entryOf(d.id)?.answers ?? {};
+  editing.value = !!entryOf(d.id);
+  for (const k of Object.keys(text)) delete text[k];
+  for (const k of Object.keys(picks)) delete picks[k];
+  for (const s of d.steps) {
+    const v = old[s.id];
+    if (s.kind === 'list') {
+      const lines = Array.isArray(v) ? [...v] : [];
+      while (lines.length < (s.count ?? 3)) lines.push('');
+      picks[s.id] = lines;
+    } else if ((s.kind === 'chips' && !s.single) || s.kind === 'routine') {
+      picks[s.id] = Array.isArray(v) ? [...v] : s.kind === 'routine' ? (s.options ?? []).filter((t) => isMindTool(t) && mind.inRoutine(t)) : [];
+    } else if (s.kind !== 'recap') {
+      text[s.id] = typeof v === 'string' ? v : s.prefill ? journeyAnswer(data.value, s.prefill.day, s.prefill.step) : '';
+    }
+  }
+  stepIdx.value = 0;
+  finished.value = false;
+  custom.value = '';
+}
+watch(
+  dayId,
+  (id) => {
+    const d = journeyDayOf(id);
+    if (!id) {
+      if (ambience.state.playing) ambience.stop();
+      focusStop();
+      return;
+    }
+    if (!d) return void router.replace({ query: {} });
+    const st = stateOf(d);
+    if (st === 'lock' || st === 'soon') {
+      showToast(st === 'soon' ? `第 ${d.n} 天明天亮起来` : `一天亮一站，现在走到第 ${prog.value.next?.n ?? 1} 天`);
+      return void router.replace({ query: {} });
+    }
+    load(d);
+    root.value?.scrollTo({ top: 0 });
+  },
+  { immediate: true },
 );
-const shareText = computed(() => recap.value.map((r) => `${r.stop.name}：${r.text}`).join('\n'));
+onMounted(() => {
+  if (!dayId.value) focusStop();
+});
+onBeforeUnmount(() => {
+  if (dayId.value === 'd21' && ambience.state.playing) ambience.stop();
+});
+
+function filled(s: JourneyStep): boolean {
+  if (s.optional || s.kind === 'recap') return true;
+  if (s.kind === 'list') return (picks[s.id] ?? []).some((x) => x.trim());
+  if ((s.kind === 'chips' && !s.single) || s.kind === 'routine') return (picks[s.id] ?? []).length > 0;
+  return !!text[s.id]?.trim();
+}
+function toggle(id: string, v: string) {
+  const list = picks[id] ?? [];
+  picks[id] = list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+}
+function addCustom(id: string) {
+  const v = custom.value.trim().slice(0, 20);
+  if (!v) return;
+  if (!(picks[id] ?? []).includes(v)) picks[id] = [...(picks[id] ?? []), v];
+  custom.value = '';
+}
+/** 自己加的选项也摆成一颗 */
+const chipOptions = (s: JourneyStep) => [...(s.options ?? []), ...(picks[s.id] ?? []).filter((x) => !(s.options ?? []).includes(x))];
+const DATE_QUICK = [
+  { label: '今天', d: 0 },
+  { label: '明天', d: 1 },
+  { label: '后天', d: 2 },
+  { label: '一周后', d: 7 },
+];
+const recall = computed(() =>
+  (step.value?.recall ?? []).map((r) => ({ label: r.label, text: shown(r.day, r.step) })).filter((r) => r.text),
+);
+/** 第 9 天：把这一天前两步拼成一句 */
+const sentence = computed(() => {
+  const t = step.value?.template;
+  if (!t) return '';
+  return t.replace(/\{(\w+)\}/g, (_, k: string) => (text[k] ?? '').trim().replace(/[。.!！]+$/, ''));
+});
+
+// 第 18 天：这两周的焦虑记录和烦恼匣子
+const anxStat = computed(() => {
+  const from = shiftDate(mind.today, -13);
+  const before = shiftDate(mind.today, -27);
+  const recent = data.value.anxiety.filter((a) => a.date >= from);
+  const prev = data.value.anxiety.filter((a) => a.date >= before && a.date < from);
+  const big = (list: typeof recent) => list.filter((a) => (waveOf(a.wave)?.value ?? 0) >= 4).length;
+  const src = new Map<string, number>();
+  for (const a of recent) for (const s of a.sources) src.set(s, (src.get(s) ?? 0) + 1);
+  const top = [...src.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+  const opened = data.value.worries.filter((w) => w.openedAt && mind.dayOf(w.openedAt) >= from && w.outcome);
+  const outcomes = WORRY_OUTCOMES.map((o) => ({ label: o.label, n: opened.filter((w) => w.outcome === o.key).length })).filter((o) => o.n);
+  return { recent: recent.length, recentBig: big(recent), prev: prev.length, prevBig: big(prev), top, outcomes };
+});
+
+function next() {
+  const d = day.value;
+  const s = step.value;
+  if (!d || !s || !filled(s)) return;
+  if (!isLast.value) {
+    stepIdx.value += 1;
+    custom.value = '';
+    root.value?.scrollTo({ top: 0, behavior: 'smooth' });
+    return;
+  }
+  const answers: Record<string, string | string[]> = {};
+  for (const x of d.steps) {
+    if (x.kind === 'recap') continue;
+    if (x.id in picks) answers[x.id] = (picks[x.id] ?? []).map((v) => v.trim()).filter(Boolean);
+    else answers[x.id] = (text[x.id] ?? '').trim();
+  }
+  const wasEdit = editing.value;
+  mind.finishJourneyDay(d.id, answers);
+  if (wasEdit) {
+    showToast('改好了');
+    goBack('/mind/t/anxiety-journey');
+    return;
+  }
+  finished.value = true;
+  navigator.vibrate?.(30);
+  root.value?.scrollTo({ top: 0 });
+}
+/** 走完以后的一句：顺手做了什么、明天是哪一站 */
+const afterLines = computed(() => {
+  const d = day.value;
+  if (!d) return [];
+  const lines: string[] = [];
+  for (const s of d.steps) {
+    const n = (picks[s.id] ?? []).filter((v) => v.trim()).length;
+    if (s.effect === 'seal-worries' && n) lines.push(`${n} 条担心封进了烦恼匣子，一周后（${dayLabel(shiftDate(mind.today, 7), mind.today)}）打开。`);
+    if (s.effect === 'routine' && n) lines.push('挑的几样排进了每日例行，心理首页天天见。');
+  }
+  const nd = JOURNEY_DAYS[d.n];
+  if (!nd) lines.push('二十一天走完了。一路收下的东西，都摆在地图上。');
+  else if (nd.chapter !== d.chapter) lines.push(`第${'一二三'[d.chapter]}章走完了。明天起是${JOURNEY_CHAPTERS[nd.chapter]!.name}：${JOURNEY_CHAPTERS[nd.chapter]!.theme}。`);
+  else lines.push(`第 ${nd.n} 天「${nd.title}」明天亮起来。`);
+  return lines;
+});
+/** 第 21 天：一路收下的东西摆一排 */
+const shelf = computed(() => JOURNEY_DAYS.map((d) => ({ id: d.id, item: d.item, name: d.itemName, got: !!entryOf(d.id) })));
+function toMap() {
+  goBack('/mind/t/anxiety-journey');
+}
+function toggleSea() {
+  if (ambience.state.playing) ambience.stop();
+  else void ambience.start({ rain: 0, fire: 0, waves: 60, fan: 0 });
+}
+
+// —— 旧版七站路写下的 ——
+const legacy = computed(() =>
+  data.value.journey
+    .map((l) => ({ name: JOURNEY_STOPS.find((s) => s.id === l.stop)?.name ?? l.stop, text: l.text }))
+    .filter((l) => l.text.trim()),
+);
 </script>
 
 <template>
-  <div class="mind-scroll">
-    <!-- 地图 -->
-    <template v-if="!viewing">
-      <div class="text-center mb-3">
-        <div class="text-[20px] font-800">{{ at >= JOURNEY_STOPS.length ? '你走到了海滩' : `第 ${at + 1} 站：${JOURNEY_STOPS[at]!.name}` }}</div>
-        <div class="mind-muted">{{ at >= JOURNEY_STOPS.length ? '七站全部走完。' : '点亮着的那一站，走下去' }}</div>
-      </div>
-      <svg viewBox="0 0 300 620" class="map" stroke="#2b2a26" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M0 28 Q0 0 28 0 H272 Q300 0 300 28 V530 H0Z" fill="#dff0d3" stroke="none" />
-        <path d="M0 488 Q80 510 150 500 Q220 490 300 508 V592 Q300 620 272 620 H28 Q0 620 0 592Z" fill="#f6e3b8" stroke="none" />
-        <path d="M0 588 Q40 578 80 588 Q120 598 160 588 Q200 578 240 588 Q270 594 300 586 V592 Q300 620 272 620 H28 Q0 620 0 592Z" fill="#9cc7e8" stroke="none" />
-        <path class="sea" d="M36 604 q10 -5 20 0 M212 608 q10 -5 20 0 M120 612 q8 -4 16 0" fill="none" stroke="#fffdf7" stroke-width="2.4" />
-        <!-- eslint-disable-next-line vue/no-v-html -->
-        <g v-html="SCENERY" />
-        <path :d="path" fill="none" stroke="#c9b48a" stroke-width="14" />
-        <path :d="path" fill="none" stroke="#fffdf7" stroke-width="3" stroke-dasharray="2 12" />
-        <g v-for="(s, i) in JOURNEY_STOPS" :key="s.id" class="stop" :class="{ done: i < at, now: i === at, lock: i > at }" @click="openStop(i)">
-          <circle :cx="POS[i]!.x" :cy="POS[i]!.y" r="22" :fill="i < at ? '#6fbf5a' : i === at ? '#f08a52' : '#e8e3d3'" />
-          <text :x="POS[i]!.x" :y="POS[i]!.y + 6" text-anchor="middle" stroke="none" :fill="i <= at ? '#fff' : '#a8a499'" font-size="17" font-weight="800">{{ i < at ? '✓' : i + 1 }}</text>
-          <text :x="LABEL[i]!.x" :y="POS[i]!.y + 5" :text-anchor="LABEL[i]!.anchor" stroke="#f8f6ee" stroke-width="4" paint-order="stroke" fill="#2b2a26" font-size="13" font-weight="800">{{ s.name }}</text>
-        </g>
-      </svg>
-      <div v-if="at > 0" class="flex justify-center gap-2 mt-4 flex-wrap">
-        <ShareToHer v-if="recap.length" tool="anxiety-journey" :text="shareText" />
-        <button class="mind-btn soft" @click="restart">重新走一遍</button>
-      </div>
-    </template>
+  <div ref="root" class="mind-scroll">
+    <!-- 一天 -->
+    <template v-if="day && step">
+      <button v-if="!finished" class="mind-btn soft small mb-3" @click="toMap"><span class="i-lucide-map" />回地图</button>
 
-    <!-- 一站 -->
-    <template v-else>
-      <button class="mind-btn soft small mb-3" @click="back"><span class="i-lucide-map" />回地图</button>
-      <section class="mind-card paper" :class="{ beach: viewing.kind === 'beach' }">
-        <div class="text-[13px] font-800 text-[var(--m-ink-3)]">第 {{ viewIdx + 1 }} 站</div>
-        <div class="text-[24px] font-800 mt-0.5">{{ viewing.name }}</div>
-        <div class="scene">{{ viewing.scene }}</div>
-        <div class="text-[17px] font-800 leading-relaxed mt-3">{{ viewing.prompt }}</div>
+      <section v-if="finished" class="mind-card paper text-center got">
+        <div class="glow"><MindArt :name="day.item" :size="132" class="mx-auto pop" /></div>
+        <div class="text-[13px] font-800 mt-3" :style="{ color: chapter.color }">第 {{ day.n }} 天 · 走完了</div>
+        <div class="text-[22px] font-800 mt-1">收下了：{{ day.itemName }}</div>
+        <div v-for="l in afterLines" :key="l" class="mind-muted mt-2">{{ l }}</div>
+        <button class="mind-btn mt-5" @click="toMap"><span class="i-lucide-map" />回地图</button>
       </section>
 
-      <template v-if="viewing.kind === 'write'">
-        <textarea v-model="text" class="mind-field mt-4" rows="6" maxlength="1000" placeholder="写在这里" />
-        <button class="mind-btn block mt-4" :disabled="!text.trim()" @click="finish()">{{ logOf(viewing.id) ? '改好了' : '走到下一站' }}</button>
-      </template>
-
-      <template v-else-if="viewing.kind === 'body'">
-        <div class="body-grid mt-4">
-          <button v-for="p in BODY" :key="p" class="mind-chip justify-center" :class="{ on: parts.includes(p) }" @click="toggle(p)">{{ p }}</button>
-        </div>
-        <textarea v-model="text" class="mind-field mt-3" rows="3" maxlength="400" placeholder="它在那里是什么感觉：紧、烫、往下坠……" />
-        <button class="mind-btn block mt-4" :disabled="!parts.length" @click="finish(bodyText)">{{ logOf(viewing.id) ? '改好了' : '走到下一站' }}</button>
-      </template>
-
-      <template v-else-if="viewing.kind === 'breath'">
-        <Breath embedded @done="finish('和它一起呼吸了一分钟')" />
-      </template>
-
       <template v-else>
-        <div class="waves mt-4">
-          <span v-for="i in 3" :key="i" class="wave-line" :style="{ animationDelay: `${i * 1.2}s` }" />
-        </div>
-        <section v-if="recap.length" class="mind-card mt-4">
-          <div class="font-800 mb-2">这一路你写下的</div>
-          <div v-for="r in recap" :key="r.stop.id" class="mt-2">
-            <div class="text-[13px] font-800 text-[var(--m-ink-3)]">{{ r.stop.name }}</div>
-            <div class="text-[15px] leading-relaxed whitespace-pre-wrap">{{ r.text }}</div>
+        <section class="mind-card paper" :class="{ beach: day.n === 21 }">
+          <div class="flex items-center gap-3">
+            <MindArt :name="day.item" :size="64" />
+            <div class="min-w-0 flex-1">
+              <div class="text-[13px] font-800" :style="{ color: chapter.color }">第 {{ day.n }} 天 · {{ chapter.name }}</div>
+              <div class="text-[22px] font-800 leading-snug">{{ day.title }}</div>
+            </div>
+          </div>
+          <div class="scene">{{ day.intro }}</div>
+          <div v-if="day.n === 21" class="waves mt-3">
+            <span v-for="i in 3" :key="i" class="wave-line" :style="{ animationDelay: `${i * 1.2}s` }" />
+            <button class="sea-btn" @click="toggleSea"><span :class="ambience.state.playing ? 'i-lucide-volume-2' : 'i-lucide-volume-x'" />海浪声</button>
           </div>
         </section>
-        <button class="mind-btn block mt-4" @click="finish('走到了海滩')">{{ logOf(viewing.id) ? '再听一阵浪' : '坐下来，到了' }}</button>
+
+        <div v-if="day.steps.length > 1" class="dots">
+          <i v-for="(s, k) in day.steps" :key="s.id" :class="{ on: k === stepIdx, past: k < stepIdx }" />
+        </div>
+
+        <section :key="`${day.id}-${step.id}`" class="step">
+          <div class="text-[18px] font-800 leading-snug">{{ step.prompt }}</div>
+          <div v-if="step.hint" class="mind-muted mt-1 leading-relaxed">{{ step.hint }}</div>
+
+          <div v-if="recall.length" class="recall mt-3">
+            <div v-for="r in recall" :key="r.label" class="recall-row">
+              <div class="recall-label">{{ r.label }}</div>
+              <div class="recall-text">{{ r.text }}</div>
+            </div>
+          </div>
+
+          <!-- 写 -->
+          <template v-if="step.kind === 'write'">
+            <input v-if="step.short" v-model="text[step.id]" class="mind-field mt-3" maxlength="60" placeholder="写在这里" />
+            <textarea v-else v-model="text[step.id]" class="mind-field mt-3" rows="5" maxlength="1000" placeholder="写在这里" />
+          </template>
+
+          <!-- 几行 -->
+          <div v-else-if="step.kind === 'list'" class="mt-3 flex flex-col gap-2">
+            <div v-for="(_, k) in picks[step.id]" :key="k" class="line">
+              <span class="line-n">{{ k + 1 }}</span>
+              <input v-model="picks[step.id]![k]" class="mind-field" maxlength="120" placeholder="写一条" />
+            </div>
+          </div>
+
+          <!-- 点选 -->
+          <template v-else-if="step.kind === 'chips'">
+            <div v-if="step.single" class="mind-chips mt-3">
+              <button v-for="o in step.options" :key="o" class="mind-chip" :class="{ on: text[step.id] === o }" @click="text[step.id] = o">{{ o }}</button>
+            </div>
+            <template v-else>
+              <div class="mind-chips mt-3">
+                <button v-for="o in chipOptions(step)" :key="o" class="mind-chip" :class="{ on: picks[step.id]?.includes(o) }" @click="toggle(step.id, o)">{{ o }}</button>
+              </div>
+              <div class="flex gap-2 mt-3">
+                <input v-model="custom" class="mind-field flex-1" maxlength="20" placeholder="自己加一样" @keyup.enter="addCustom(step.id)" />
+                <button class="mind-btn soft small shrink-0" :disabled="!custom.trim()" @click="addCustom(step.id)">加上</button>
+              </div>
+            </template>
+          </template>
+
+          <!-- 呼吸 -->
+          <template v-else-if="step.kind === 'breath'">
+            <div v-if="text[step.id]" class="breath-done mt-3">
+              <span class="i-lucide-circle-check text-[22px] text-[var(--m-green)]" />
+              <span class="flex-1 font-800">一分钟呼吸，做完了</span>
+              <button class="mind-btn soft small" @click="text[step.id] = ''">再做一次</button>
+            </div>
+            <Breath v-else embedded @done="text[step.id] = 'done'" />
+          </template>
+
+          <!-- 日子 -->
+          <template v-else-if="step.kind === 'date'">
+            <div class="mind-chips mt-3">
+              <button v-for="q in DATE_QUICK" :key="q.label" class="mind-chip" :class="{ on: text[step.id] === shiftDate(mind.today, q.d) }" @click="text[step.id] = shiftDate(mind.today, q.d)">
+                {{ q.label }}
+              </button>
+            </div>
+            <input v-model="text[step.id]" type="date" class="mind-field mt-3" :min="mind.today" />
+            <div v-if="text[step.id]" class="mind-muted mt-2">定在{{ dayLabel(text[step.id]!, mind.today) }}</div>
+          </template>
+
+          <!-- 排进每日例行 -->
+          <div v-else-if="step.kind === 'routine'" class="mind-chips mt-3">
+            <template v-for="t in step.options" :key="t">
+              <button v-if="isMindTool(t)" class="mind-chip" :class="{ on: picks[step.id]?.includes(t) }" @click="toggle(step.id, t)">{{ MIND_TOOLS[t].name }}</button>
+            </template>
+          </div>
+
+          <!-- 摆出来看 -->
+          <template v-else-if="step.kind === 'recap'">
+            <div v-if="sentence" class="card-line mt-3">{{ sentence }}</div>
+            <div v-if="step.stat === 'anxiety'" class="stat mt-3">
+              <template v-if="anxStat.recent || anxStat.prev">
+                <div>
+                  这两周记了 <b>{{ anxStat.recent }}</b> 次焦虑，大浪以上 <b>{{ anxStat.recentBig }}</b> 次<template v-if="anxStat.prev">；再往前两周是 {{ anxStat.prev }} 次，大浪以上 {{ anxStat.prevBig }} 次</template>。
+                </div>
+                <div v-if="anxStat.top" class="mt-1">最常来自：{{ anxStat.top }}</div>
+              </template>
+              <div v-else>这两周的焦虑记录是空白一片。往后浪一起来，去「焦虑记录」记一笔，下次回头就有数。</div>
+              <div v-if="anxStat.outcomes.length" class="mt-1">
+                烦恼匣子这两周打开的：<span v-for="(o, k) in anxStat.outcomes" :key="o.label">{{ k ? '，' : '' }}{{ o.label }} {{ o.n }} 条</span>
+              </div>
+            </div>
+            <template v-if="step.stat === 'journey'">
+              <div v-if="summary.length" class="recall mt-3">
+                <div v-for="r in summary" :key="r.label" class="recall-row">
+                  <div class="recall-label">{{ r.label }}</div>
+                  <div class="recall-text">{{ r.text }}</div>
+                </div>
+              </div>
+              <div class="mind-h">一路收下的</div>
+              <div class="shelf">
+                <div v-for="s in shelf" :key="s.id" class="shelf-item" :class="{ got: s.got }">
+                  <MindArt :name="s.item" :size="44" />
+                  <span>{{ s.name }}</span>
+                </div>
+              </div>
+            </template>
+          </template>
+        </section>
+
+        <div class="flex gap-2 mt-5">
+          <button v-if="stepIdx > 0" class="mind-btn soft flex-1" @click="stepIdx -= 1">上一步</button>
+          <button class="mind-btn flex-[2]" :disabled="!filled(step)" @click="next">
+            {{ !isLast ? '下一步' : editing ? '改好了' : `走完第 ${day.n} 天` }}
+          </button>
+        </div>
       </template>
+    </template>
+
+    <!-- 地图 -->
+    <template v-else>
+      <section class="mind-card paper text-center mb-4">
+        <template v-if="nextDay">
+          <div class="text-[13px] font-800" :style="{ color: nextChapter.color }">第{{ '一二三'[nextDay.chapter] }}章 · {{ nextChapter.name }} · {{ nextChapter.theme }}</div>
+          <div class="text-[20px] font-800 mt-1">{{ prog.open ? `第 ${nextDay.n} 天：${nextDay.title}` : `第 ${nextDay.n} 天明天亮起来` }}</div>
+          <div class="mind-muted mt-1">{{ prog.open ? nextChapter.desc : `明天来走「${nextDay.title}」。` }}</div>
+        </template>
+        <template v-else>
+          <div class="text-[20px] font-800">二十一天，走到海边了</div>
+          <div class="mind-muted mt-1">一路收下的东西都摆在地图上，点哪一站都能回去翻、回去改。</div>
+        </template>
+        <div class="bar mt-3"><i :style="{ width: `${(prog.done / JOURNEY_DAYS.length) * 100}%` }" /></div>
+        <div class="mind-muted mt-1.5">走完 {{ prog.done }} / {{ JOURNEY_DAYS.length }} 天</div>
+        <button v-if="nextDay && prog.open" class="mind-btn mt-3" @click="goNext"><span class="i-lucide-footprints" />{{ prog.done ? '接着走' : '出发' }}</button>
+      </section>
+
+      <svg :viewBox="`0 0 ${MAP_W} ${MAP_H}`" class="map" stroke="#2b2a26" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <!-- eslint-disable-next-line vue/no-v-html -->
+        <g v-html="GROUND" />
+        <path class="sea" :d="SEA_LINES" fill="none" stroke="#fffdf7" stroke-width="2.4" />
+        <!-- eslint-disable-next-line vue/no-v-html -->
+        <g v-html="SCENERY" />
+        <path :d="MAP_PATH" fill="none" stroke="#c9b48a" stroke-width="14" />
+        <path :d="MAP_PATH" fill="none" stroke="#fffdf7" stroke-width="3" stroke-dasharray="2 12" />
+        <g v-for="c in SIGNS" :key="c.id">
+          <!-- eslint-disable-next-line vue/no-v-html -->
+          <g v-html="signBoard(c.y)" />
+          <text :x="c.x" :y="c.y + 22" text-anchor="middle" stroke="none" fill="#2b2a26" font-size="13" font-weight="800">{{ c.label }}</text>
+          <text :x="c.x" :y="c.y + 40" text-anchor="middle" stroke="none" fill="#6b4a2a" font-size="11.5" font-weight="700">{{ c.theme }}</text>
+        </g>
+        <g v-for="(s, i) in MAP_STOPS" :key="s.day" class="stop" :class="states[i]" @click="tap(i)">
+          <rect x="0" :y="s.y - 26" :width="MAP_W" height="52" fill="transparent" stroke="none" />
+          <!-- eslint-disable-next-line vue/no-v-html -->
+          <g class="item" :transform="`translate(${s.item.x} ${s.item.y}) scale(${40 / 120})`" fill="none" v-html="ITEMS[i]" />
+          <circle :cx="s.x" :cy="s.y" r="22" :fill="STOP_FILL[states[i]!]" />
+          <text :x="s.x" :y="s.y + 6" text-anchor="middle" stroke="none" :fill="states[i] === 'lock' ? '#a8a499' : states[i] === 'soon' ? '#d9773f' : '#fff'" font-size="17" font-weight="800">
+            {{ states[i] === 'done' ? '✓' : JOURNEY_DAYS[i]!.n }}
+          </text>
+          <text :x="s.label.x" :y="s.y + 5" :text-anchor="s.label.anchor" stroke="#f8f6ee" stroke-width="4" paint-order="stroke" fill="#2b2a26" font-size="14" font-weight="800">
+            {{ JOURNEY_DAYS[i]!.title }}
+          </text>
+        </g>
+      </svg>
+
+      <div v-if="prog.done" class="flex justify-center gap-2 mt-4 flex-wrap">
+        <ShareToHer v-if="summary.length" tool="anxiety-journey" :text="shareText" />
+        <button class="mind-btn soft" @click="restart">重新走一遍</button>
+      </div>
+
+      <details v-if="legacy.length" class="mind-card legacy mt-4">
+        <summary class="font-800">上一版七站路写下的</summary>
+        <div v-for="(l, k) in legacy" :key="k" class="mt-3">
+          <div class="text-[13px] font-800 text-[var(--m-ink-3)]">{{ l.name }}</div>
+          <div class="text-[15px] leading-relaxed whitespace-pre-wrap">{{ l.text }}</div>
+        </div>
+      </details>
     </template>
   </div>
 </template>
@@ -224,14 +492,17 @@ const shareText = computed(() => recap.value.map((r) => `${r.stop.name}：${r.te
 .map {
   display: block;
   width: 100%;
-  max-width: 360px;
+  max-width: 380px;
   margin: 0 auto;
 }
 .stop {
   cursor: pointer;
 }
-.stop.lock {
-  cursor: default;
+.stop.lock .item,
+.stop.soon .item,
+.stop.now .item {
+  opacity: 0.32;
+  filter: grayscale(1);
 }
 .stop.now circle {
   animation: stop-pulse 1.6s ease-in-out infinite;
@@ -251,19 +522,161 @@ const shareText = computed(() => recap.value.map((r) => `${r.stop.name}：${r.te
     transform: translateX(6px);
   }
 }
+.bar {
+  height: 10px;
+  border-radius: 99px;
+  background: var(--m-card-2);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--m-green);
+  transition: width 0.4s var(--ease);
+}
 .scene {
-  margin-top: 8px;
+  margin-top: 10px;
   font-family: var(--font-serif);
   font-size: 15px;
+  line-height: 1.7;
   color: var(--m-ink-2);
 }
 .beach {
   background: linear-gradient(180deg, #fbe7c4, #f6e3b8 60%, #cfe6f5);
 }
-.body-grid {
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 16px 0 4px;
+}
+.dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--m-line);
+  transition: all 0.3s var(--ease);
+}
+.dots i.past {
+  background: var(--m-green);
+}
+.dots i.on {
+  width: 22px;
+  background: var(--m-orange);
+}
+.step {
+  margin-top: 14px;
+  animation: step-in 0.28s var(--ease) both;
+}
+@keyframes step-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+.recall {
+  border-radius: 18px;
+  background: var(--m-card);
+  padding: 4px 14px;
+}
+.recall-row {
+  padding: 10px 0;
+}
+.recall-row + .recall-row {
+  border-top: 2px dashed var(--m-line);
+}
+.recall-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--m-ink-3);
+}
+.recall-text {
+  margin-top: 2px;
+  font-size: 15px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.line-n {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--m-card-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--m-ink-2);
+}
+.breath-done {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--m-card);
+}
+.card-line {
+  padding: 18px 18px;
+  border-radius: 20px;
+  background: #fbf3d6;
+  border: 2.5px solid var(--m-ink);
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.stat {
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--m-card);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.shelf {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+  gap: 10px 6px;
+}
+.shelf-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--m-ink-2);
+  opacity: 0.32;
+  filter: grayscale(1);
+}
+.shelf-item.got {
+  opacity: 1;
+  filter: none;
+}
+.got .glow {
+  padding-top: 6px;
+  background: radial-gradient(circle at 50% 55%, #fbe7a8 0, transparent 62%);
+}
+.pop {
+  animation: pop 0.7s var(--ease) both;
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.3) rotate(-12deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08) rotate(4deg);
+    opacity: 1;
+  }
 }
 .waves {
   position: relative;
@@ -294,5 +707,22 @@ const shareText = computed(() => recap.value.map((r) => `${r.stop.name}：${r.te
     transform: translateY(-6px) scaleX(1);
     opacity: 0;
   }
+}
+.sea-btn {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(255, 253, 247, 0.9);
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--m-ink-2);
+}
+.legacy summary {
+  cursor: pointer;
 }
 </style>
