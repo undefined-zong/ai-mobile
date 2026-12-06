@@ -36,8 +36,8 @@ export interface TogetherTile {
   run: () => void;
 }
 
-/** 格子里常用的排前面 */
-const COMMON: SceneId[] = ['study', 'meal', 'exercise', 'sleep', 'rest', 'music', 'date', 'watch', 'game', 'read', 'poke'];
+/** 格子里常用的排前面（健身在第一格、陪伴学习在第三格，和聊天＋面板里健身在陪伴学习前面一致） */
+const COMMON: SceneId[] = ['exercise', 'meal', 'study', 'sleep', 'rest', 'music', 'date', 'watch', 'game', 'read', 'poke'];
 /** "一起做点什么"里的活动：除了另有入口的那几个，一个都不能少（和她的世界里有没有地方无关） */
 export const TOGETHER_SCENES = WORLD_ACTIVITY_SCENES;
 
