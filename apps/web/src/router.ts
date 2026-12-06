@@ -36,6 +36,10 @@ import PersonaMoneyPage from '@/pages/me/PersonaMoneyPage.vue';
 import PiggyPage from '@/pages/PiggyPage.vue';
 import HealthPlanPage from '@/pages/me/HealthPlanPage.vue';
 import AcademicsPage from '@/pages/me/AcademicsPage.vue';
+import MindPage from '@/pages/mind/MindPage.vue';
+import MindCategoryPage from '@/pages/mind/MindCategoryPage.vue';
+import MindToolPage from '@/pages/mind/MindToolPage.vue';
+import MindTalkPage from '@/pages/mind/MindTalkPage.vue';
 import PersonaPlannerPage from '@/pages/me/PersonaPlannerPage.vue';
 import PersonaImagePage from '@/pages/me/PersonaImagePage.vue';
 import PlannerPage from '@/pages/me/PlannerPage.vue';
@@ -95,6 +99,11 @@ export const routes: RouteRecordRaw[] = [
   { path: '/parallel/:charId', component: ParallelPage, meta: { title: '平行时空' } },
   // 共同存钱罐：你和她一起攒钱（地图上她的世界"一起做点什么"里、"我的 → 我的人设 → 经济系统"里）
   { path: '/piggy/:charId?', component: PiggyPage, meta: { title: '共同存钱罐' } },
+  // 心理（设计文档 §9.20）：一个模块，从"一起做点什么"的格子和聊天的＋面板进来（?with=角色 id：找Ta聊聊的就是Ta）
+  { path: '/mind', component: MindPage, meta: { title: '心理' } },
+  { path: '/mind/c/:cat', component: MindCategoryPage, meta: { title: '心理' } },
+  { path: '/mind/t/:tool', component: MindToolPage, meta: { title: '心理' } },
+  { path: '/mind/talk', component: MindTalkPage, meta: { title: '找Ta聊聊' } },
   { path: '/me/characters', component: CharactersPage, meta: { title: '角色卡' } },
   { path: '/me/characters/:id', component: CharacterEditPage, meta: { title: '编辑角色' } },
   { path: '/me/personas', component: PersonasPage, meta: { title: '我的人设' } },

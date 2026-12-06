@@ -310,6 +310,10 @@ function onAction(id: string) {
       // 共同存钱罐：和她一起攒钱（不用先定目标，点开就能存）
       void router.push(`/piggy/${encodeURIComponent(c.id)}`);
       break;
+    case 'mind':
+      // 心理（§9.20）：心情、小工具、找Ta聊聊；从这里进去，聊的就是Ta
+      void router.push({ path: '/mind', query: { with: c.id } });
+      break;
     case 'note':
       // 记一笔（学业第 6 条）：挑记在哪一项上，写一句，她回一句拉你趁热去写
       noteOpen.value = true;

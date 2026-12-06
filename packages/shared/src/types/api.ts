@@ -149,6 +149,7 @@ export type AgentRole =
   | 'economy'
   | 'planner'
   | 'academics'
+  | 'mind'
   | 'parallel'
   | 'device'
   | 'proactive'
@@ -341,6 +342,13 @@ export const AGENT_META: Record<
     capability: 'chat',
     runsOn: 'client',
     icon: 'i-lucide-school',
+  },
+  mind: {
+    label: '心理咨询',
+    desc: '心理模块的"找Ta聊聊"：Ta用自己的身份和口吻跟你说话，看得到你在心理里记下的心情、日志、烦恼和练习；思维侦探里"交给Ta破案"也是它。要像真人说话、懂你，默认跟随主对话',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-sprout',
   },
   parallel: {
     label: '平行时空',
