@@ -88,6 +88,73 @@ function walkCat(): string {
   );
 }
 
+/** 一圈花瓣：圆周上 count 段往外鼓的弧（蒲公英的花头） */
+export function scallop(cx: number, cy: number, r: number, bump: number, count: number, rot = 0): string {
+  let d = '';
+  for (let i = 0; i <= count; i++) {
+    const a = rot + (i / count) * Math.PI * 2;
+    const x = n(cx + r * Math.cos(a));
+    const y = n(cy + r * Math.sin(a));
+    if (i === 0) d += `M${x} ${y}`;
+    else {
+      const m = rot + ((i - 0.5) / count) * Math.PI * 2;
+      d += ` Q${n(cx + (r + bump) * Math.cos(m))} ${n(cy + (r + bump) * Math.sin(m))} ${x} ${y}`;
+    }
+  }
+  return `${d}Z`;
+}
+
+/** 黄色的蒲公英花头（两层花瓣，里面几道花瓣纹） */
+export function dandelionHead(cx: number, cy: number, r: number): string {
+  const lines = Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    return `M${n(cx + r * 0.32 * Math.cos(a))} ${n(cy + r * 0.32 * Math.sin(a))} L${n(cx + r * 0.5 * Math.cos(a))} ${n(cy + r * 0.5 * Math.sin(a))}`;
+  }).join(' ');
+  return (
+    `<path d="${scallop(cx, cy, r, r * 0.42, 14)}" fill="#f6c94c"/>` +
+    `<path d="${scallop(cx, cy, r * 0.6, r * 0.32, 10, 0.3)}" fill="#fbd767" stroke-width="2.2"/>` +
+    `<path d="${lines}" stroke="#e0a72a" stroke-width="2"/>`
+  );
+}
+
+/** 专注计时器的表盘：红色的一块是剩下的时间（frac 0~1，从 12 点往逆时针铺） */
+export function timerWedge(cx: number, cy: number, r: number, frac: number): string {
+  const f = Math.max(0, Math.min(1, frac));
+  if (f <= 0) return '';
+  if (f >= 0.9999) return `<circle cx="${cx}" cy="${cy}" r="${r}"/>`;
+  const a = f * Math.PI * 2;
+  const x = n(cx - r * Math.sin(a));
+  const y = n(cy - r * Math.cos(a));
+  return `<path d="M${cx} ${cy} L${cx} ${cy - r} A${r} ${r} 0 ${f > 0.5 ? 1 : 0} 0 ${x} ${y}Z"/>`;
+}
+
+/** 一张明信片：白边、微微歪着，里面一小幅风景（scene 按明信片里面那块的坐标画，裁在里面） */
+function postcard(scene: string, portrait = false, rot = 0): string {
+  const [w, h] = portrait ? [66, 86] : [88, 66];
+  const x = 60 - w / 2;
+  const y = 60 - h / 2;
+  const b = 5;
+  return (
+    `<g transform="rotate(${rot} 60 60)">` +
+    `<defs><clipPath id="__ID__pc"><rect x="${x + b}" y="${y + b}" width="${w - 2 * b}" height="${h - 2 * b}"/></clipPath></defs>` +
+    `<rect x="${x + 2}" y="${y + 3}" width="${w}" height="${h}" rx="3" fill="#e2ddcd" stroke="none"/>` +
+    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${CREAM}" stroke-width="2.6"/>` +
+    `<g clip-path="url(#__ID__pc)" stroke-width="1.8">${scene}</g>` +
+    `<rect x="${x + b}" y="${y + b}" width="${w - 2 * b}" height="${h - 2 * b}" fill="none" stroke-width="1.8"/>` +
+    `</g>`
+  );
+}
+/** 一棵小椰树（x, y 是树根） */
+export const palm = (x: number, y: number, k = 1) =>
+  `<path d="M${x} ${y} Q${n(x + 2 * k)} ${n(y - 9 * k)} ${n(x + 1 * k)} ${n(y - 16 * k)}" stroke="#8a5a2e" stroke-width="${n(2 * k)}" fill="none"/>` +
+  `<path d="M${n(x + k)} ${n(y - 16 * k)} q-7 -1 -10 4 M${n(x + k)} ${n(y - 16 * k)} q7 -1 10 4 M${n(x + k)} ${n(y - 16 * k)} q-3 -6 -9 -6 M${n(x + k)} ${n(y - 16 * k)} q3 -6 9 -6" stroke="#4f9e4a" stroke-width="${n(2.4 * k)}" fill="none"/>`;
+/** 一朵五瓣小花 */
+export const blossom = (x: number, y: number, r: number, fill: string) =>
+  Array.from({ length: 5 }, (_, i) => {
+    const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+    return `<circle cx="${n(x + r * Math.cos(a))}" cy="${n(y + r * Math.sin(a))}" r="${n(r * 0.75)}" fill="${fill}" stroke-width="1.4"/>`;
+  }).join('') + `<circle cx="${x}" cy="${y}" r="${n(r * 0.55)}" fill="#f6c94c" stroke-width="1.2"/>`;
+
 export const ART: Record<string, string> = {
   // 抑郁日志：一把撑开的伞，旁边一个小太阳
   umbrella: `
@@ -300,6 +367,293 @@ export const ART: Record<string, string> = {
     ${paw(69, 90)}
     ${sparkle(18, 30, 6, '#9cc7e8')}
     ${sparkle(102, 26, 5.5, '#fbd767')}`,
+
+  // 关于我：墙上挂着一面椭圆的金框，框里是小猫的半身像
+  'mirror-cat': `
+    <defs><clipPath id="__ID__m"><ellipse cx="60" cy="68" rx="27" ry="35"/></clipPath></defs>
+    <path d="M44 32 L60 13 L76 32" stroke-width="2.6"/>
+    <ellipse cx="60" cy="68" rx="39" ry="47" fill="#f0c27a"/>
+    <ellipse cx="60" cy="68" rx="33" ry="41" fill="#c98a4e" stroke-width="2.4"/>
+    <ellipse cx="60" cy="68" rx="27" ry="35" fill="#e3f2e4"/>
+    <g clip-path="url(#__ID__m)">
+      ${merge([
+        ['M30 112 C30 94 42 84 60 84 C78 84 90 94 90 112Z', CREAM],
+        [catHeadPath(60, 66, 17), CREAM],
+      ])}
+      ${catFace(60, 66, 17, 'dot')}
+    </g>
+    <ellipse cx="60" cy="68" rx="27" ry="35"/>
+    <path d="M40 48 Q42 40 48 36" stroke="${CREAM}" stroke-width="3.4"/>
+    <circle cx="60" cy="12" r="4" fill="#f08a52" stroke-width="2.4"/>
+    ${sparkle(103, 30, 6, '#fbd767')}`,
+
+  // 专注计时器：一只红色的计时器，红的那块是还剩的时间
+  timer: `
+    <rect x="55" y="15" width="10" height="11" fill="#f6c94c"/>
+    <rect x="47" y="8" width="26" height="10" rx="4" fill="#f6c94c"/>
+    <path d="M88 36 L97 27" stroke-width="8"/>
+    <path d="M88 36 L97 27" stroke="#f6c94c" stroke-width="3"/>
+    <circle cx="60" cy="68" r="44" fill="#e0626a"/>
+    <circle cx="60" cy="68" r="34" fill="${CREAM}"/>
+    <g fill="#f28b8b" stroke-width="2.6">${timerWedge(60, 68, 34, 0.4)}</g>
+    <circle cx="60" cy="68" r="34"/>
+    <path d="M60 38 V42 M90 68 H86 M60 98 V94 M30 68 H34" stroke-width="2.6"/>
+    <circle cx="60" cy="68" r="6" fill="${CREAM}" stroke-width="2.6"/>`,
+
+  // 自豪的蒲公英：一朵开着的黄蒲公英，底下两片锯齿叶子
+  dandelion: `
+    <path d="M61 64 Q56 88 61 112" stroke-width="7.4"/>
+    <path d="M61 64 Q56 88 61 112" stroke="#6fbf5a" stroke-width="3"/>
+    <path d="M60 110 Q50 106 44 98 L49 97 Q42 92 39 85 L45 86 Q39 79 38 71 Q50 78 54 88 Q58 98 60 110Z" fill="#6fbf5a" stroke-width="2.6"/>
+    <path d="M62 110 Q72 106 78 98 L73 97 Q80 92 83 85 L77 86 Q83 79 84 71 Q72 78 68 88 Q64 98 62 110Z" fill="#6fbf5a" stroke-width="2.6"/>
+    ${dandelionHead(60, 40, 24)}
+    ${sparkle(101, 18, 5.5, CREAM)}`,
+
+  // 亲爱的自己：一只拱顶的信插，里面插着几封信，前面一块口袋
+  letters: `
+    <defs><clipPath id="__ID__l"><path d="M26 106 V46 Q26 18 60 18 Q94 18 94 46 V106Z"/></clipPath></defs>
+    <path d="M26 106 V46 Q26 18 60 18 Q94 18 94 46 V106Z" fill="#f4f0e6"/>
+    <g clip-path="url(#__ID__l)">
+      <path d="M20 40 L50 10 M20 62 L72 10 M28 76 L94 10 M50 76 L100 26" stroke="#e2ddcd" stroke-width="3"/>
+      <rect x="31" y="44" width="24" height="40" rx="3" transform="rotate(-10 43 64)" fill="#7cb3dc" stroke-width="2.6"/>
+      <rect x="66" y="42" width="20" height="40" rx="3" transform="rotate(9 76 62)" fill="#a8d672" stroke-width="2.6"/>
+      <g transform="rotate(6 60 58)">
+        <rect x="42" y="36" width="34" height="44" rx="3" fill="#f6c94c" stroke-width="2.6"/>
+        <path d="M42 39 L59 56 L76 39" stroke-width="2.4"/>
+      </g>
+    </g>
+    <path d="M26 106 V46 Q26 18 60 18 Q94 18 94 46 V106Z"/>
+    <path d="M24 72 H96 V100 Q96 107 89 107 H31 Q24 107 24 100Z" fill="${CREAM}"/>
+    <circle cx="60" cy="89" r="4" fill="#f08a52" stroke-width="2.4"/>`,
+
+  // SMART 目标：一块靶子，正中一个勾，一支铅笔斜插过来
+  target: `
+    <circle cx="56" cy="66" r="44" fill="#fbf3d6"/>
+    <circle cx="56" cy="66" r="35" fill="#3f6b48"/>
+    <circle cx="56" cy="66" r="26" fill="#fbf3d6"/>
+    <circle cx="56" cy="66" r="18" fill="#f08a52"/>
+    <circle cx="56" cy="66" r="10.5" fill="${CREAM}" stroke-width="2.6"/>
+    <path d="M51 66 L55 70 L62 61" stroke="#f08a52" stroke-width="3.4"/>
+    <g transform="translate(86 36) rotate(45)">
+      <path d="M-6 6 L0 18 L6 6Z" fill="#f3d9a4"/>
+      <path d="M-2 14 L0 18 L2 14Z" fill="${INK}" stroke-width="1.6"/>
+      <rect x="-6" y="-30" width="12" height="36" fill="#f6c94c"/>
+      <path d="M-1.6 -28 V4" stroke="#e0a72a" stroke-width="2.2"/>
+      <rect x="-6" y="-40" width="12" height="10" rx="3.5" fill="#f29f8f"/>
+    </g>`,
+
+  // —— 焦虑之旅一路收下的东西（第 1–14 天是行李，第 15–21 天是明信片） ——
+  'j-hat': `
+    <g transform="rotate(-6 60 64)">
+      <defs><clipPath id="__ID__h"><path d="M24 78 C24 46 42 30 62 30 C84 30 98 46 98 78Z"/></clipPath></defs>
+      <path d="M24 78 C24 46 42 30 62 30 C84 30 98 46 98 78Z" fill="#c98a5e"/>
+      <g clip-path="url(#__ID__h)" stroke="#8a5a3a" stroke-width="2.2">
+        <path d="M36 20 V90 M50 20 V90 M64 20 V90 M78 20 V90 M92 20 V90"/>
+        <path d="M14 42 H110 M14 56 H110 M14 70 H110" stroke="#e8c49c"/>
+      </g>
+      <path d="M24 78 C24 46 42 30 62 30 C84 30 98 46 98 78Z"/>
+      <circle cx="62" cy="28" r="5" fill="#8a5a3a" stroke-width="2.4"/>
+      <path d="M18 76 H104 Q110 76 110 82 V90 Q110 96 104 96 H18 Q12 96 12 90 V82 Q12 76 18 76Z" fill="#f3e6cc"/>
+      <path d="M24 80 V92 M36 80 V92 M48 80 V92 M60 80 V92 M72 80 V92 M84 80 V92 M96 80 V92" stroke="#d9c7a0" stroke-width="2"/>
+    </g>`,
+  'j-pillow': `
+    <defs><clipPath id="__ID__p"><path d="M32 88 C12 62 24 24 60 22 C96 20 110 58 90 88 C84 96 72 94 74 84 C80 66 74 46 60 46 C46 46 40 66 46 84 C48 94 38 96 32 88Z"/></clipPath></defs>
+    <path d="M32 88 C12 62 24 24 60 22 C96 20 110 58 90 88 C84 96 72 94 74 84 C80 66 74 46 60 46 C46 46 40 66 46 84 C48 94 38 96 32 88Z" fill="#d6b48c"/>
+    <g clip-path="url(#__ID__p)" stroke="#9a6a44" stroke-width="2">
+      <path d="M10 30 L100 120 M10 50 L90 130 M10 10 L110 110 M30 10 L120 100 M50 10 L120 80"/>
+      <path d="M110 30 L20 120 M110 50 L30 130 M110 10 L10 110 M90 10 L0 100 M70 10 L0 80" stroke="#f3e6cc"/>
+    </g>
+    <path d="M32 88 C12 62 24 24 60 22 C96 20 110 58 90 88 C84 96 72 94 74 84 C80 66 74 46 60 46 C46 46 40 66 46 84 C48 94 38 96 32 88Z"/>`,
+  'j-slippers': `
+    ${[0, 1]
+      .map((i) => {
+        const dx = i * 42;
+        const r = i ? 8 : -8;
+        return `<g transform="rotate(${r} ${40 + dx} 60)">
+      <defs><clipPath id="__ID__s${i}"><path d="M${23 + dx} 50 C${24 + dx} 32 ${30 + dx} 24 ${40 + dx} 24 C${50 + dx} 24 ${56 + dx} 32 ${57 + dx} 50 C${50 + dx} 56 ${30 + dx} 56 ${23 + dx} 50Z"/></clipPath></defs>
+      <path d="M${40 + dx} 22 C${55 + dx} 22 ${59 + dx} 36 ${59 + dx} 58 C${59 + dx} 86 ${53 + dx} 102 ${40 + dx} 102 C${27 + dx} 102 ${21 + dx} 86 ${21 + dx} 58 C${21 + dx} 36 ${25 + dx} 22 ${40 + dx} 22Z" fill="#f3e6cc"/>
+      <path d="M${23 + dx} 50 C${24 + dx} 32 ${30 + dx} 24 ${40 + dx} 24 C${50 + dx} 24 ${56 + dx} 32 ${57 + dx} 50 C${50 + dx} 56 ${30 + dx} 56 ${23 + dx} 50Z" fill="#c98a5e"/>
+      <g clip-path="url(#__ID__s${i})" stroke="#8a5a3a" stroke-width="1.8"><path d="M${30 + dx} 20 V60 M${40 + dx} 20 V60 M${50 + dx} 20 V60 M${18 + dx} 34 H${62 + dx} M${18 + dx} 44 H${62 + dx}"/></g>
+      <path d="M${23 + dx} 50 C${24 + dx} 32 ${30 + dx} 24 ${40 + dx} 24 C${50 + dx} 24 ${56 + dx} 32 ${57 + dx} 50 C${50 + dx} 56 ${30 + dx} 56 ${23 + dx} 50Z"/>
+    </g>`;
+      })
+      .join('')}`,
+  'j-scarf': `
+    <defs><clipPath id="__ID__f"><path d="M24 44 C24 24 96 24 96 44 C96 58 80 66 70 66 L84 102 L70 108 L60 70 L50 106 L36 102 L50 66 C40 66 24 58 24 44Z M40 44 C40 52 80 52 80 44 C80 36 40 36 40 44Z" fill-rule="evenodd"/></clipPath></defs>
+    <path d="M24 44 C24 24 96 24 96 44 C96 58 80 66 70 66 L84 102 L70 108 L60 70 L50 106 L36 102 L50 66 C40 66 24 58 24 44Z M40 44 C40 52 80 52 80 44 C80 36 40 36 40 44Z" fill-rule="evenodd" fill="#e7f1fb"/>
+    <g clip-path="url(#__ID__f)" stroke="#7cb3dc" stroke-width="5">
+      <path d="M0 30 L120 90 M0 46 L120 106 M0 14 L120 74 M0 62 L120 122 M0 -2 L120 58"/>
+    </g>
+    <path d="M24 44 C24 24 96 24 96 44 C96 58 80 66 70 66 L84 102 L70 108 L60 70 L50 106 L36 102 L50 66 C40 66 24 58 24 44Z M40 44 C40 52 80 52 80 44 C80 36 40 36 40 44Z" fill="none"/>
+    <circle cx="60" cy="66" r="7" fill="#9cc7e8" stroke-width="2.4"/>
+    <path d="M36 106 l-2 6 M42 108 l-1 6 M74 110 l1 6 M80 108 l2 6" stroke-width="2"/>`,
+  'j-sunglasses': `
+    <g transform="rotate(8 60 60)">
+      <path d="M54 52 Q60 46 66 52" stroke-width="6"/>
+      <path d="M54 52 Q60 46 66 52" stroke="#f6c94c" stroke-width="2.6"/>
+      <path d="M12 48 Q12 38 24 38 H48 Q58 38 58 48 V58 Q58 76 40 76 H30 Q12 76 12 58Z" fill="#f6c94c"/>
+      <path d="M62 48 Q62 38 72 38 H96 Q108 38 108 48 V58 Q108 76 90 76 H80 Q62 76 62 58Z" fill="#f6c94c"/>
+      <path d="M19 50 Q19 45 25 45 H46 Q51 45 51 50 V58 Q51 69 39 69 H31 Q19 69 19 58Z" fill="#4a463d" stroke-width="2"/>
+      <path d="M69 50 Q69 45 74 45 H95 Q101 45 101 50 V58 Q101 69 89 69 H81 Q69 69 69 58Z" fill="#4a463d" stroke-width="2"/>
+      <path d="M25 52 L31 50 M75 52 L81 50" stroke="${CREAM}" stroke-width="2.6"/>
+    </g>`,
+  'j-bear': `
+    ${merge([
+      [
+        'M38 104 C28 104 28 90 38 88 C36 76 42 66 50 64 C44 60 40 54 40 46 C40 34 50 26 60 26 C70 26 80 34 80 46 C80 54 76 60 70 64 C78 66 84 76 82 88 C92 90 92 104 82 104Z',
+        '#c98a4e',
+      ],
+      ['M44 34 A8 8 0 1 1 42 22 A8 8 0 0 1 52 28Z', '#c98a4e'],
+      ['M76 34 A8 8 0 1 0 78 22 A8 8 0 0 0 68 28Z', '#c98a4e'],
+    ])}
+    <circle cx="44" cy="28" r="3.6" fill="#e9b98a" stroke="none"/><circle cx="76" cy="28" r="3.6" fill="#e9b98a" stroke="none"/>
+    <ellipse cx="60" cy="52" rx="10" ry="7.5" fill="#f1d2ad" stroke-width="2.2"/>
+    <path d="M57 49 H63 L60 52.5Z" fill="${INK}" stroke-width="1.6"/>
+    <path d="M60 53 V56 M56 57 Q60 59 64 57" stroke-width="1.8"/>
+    <circle cx="51" cy="43" r="2.6" fill="${INK}" stroke="none"/><circle cx="69" cy="43" r="2.6" fill="${INK}" stroke="none"/>
+    <ellipse cx="60" cy="86" rx="12" ry="11" fill="#e9b98a" stroke="none"/>
+    <path d="M44 72 Q40 82 46 88 M76 72 Q80 82 74 88" stroke-width="2.4"/>
+    <ellipse cx="38" cy="96" rx="6" ry="5" fill="#e9b98a" stroke-width="2"/><ellipse cx="82" cy="96" rx="6" ry="5" fill="#e9b98a" stroke-width="2"/>`,
+  'j-parasol': `
+    <path d="M30 98 L66 86 L102 100 L66 114Z" fill="#f6b3c0"/>
+    <path d="M39 95 L75 109 M48 92 L84 106 M57 89 L93 103 M48 106 L84 92 M39 101 L75 87 M57 110 L93 96" stroke="${CREAM}" stroke-width="2.4"/>
+    <path d="M30 98 L66 86 L102 100 L66 114Z" fill="none"/>
+    <path d="M58 30 L70 98" stroke-width="3.4"/>
+    <path d="M18 42 C26 20 70 8 98 24 Q88 28 84 40 Q72 32 62 38 Q52 30 40 38 Q30 34 18 42Z" fill="${CREAM}"/>
+    <path d="M40 38 Q48 18 58 12 Q70 20 62 38 Q52 30 40 38Z M84 40 Q84 22 72 14 Q90 16 98 24 Q88 28 84 40Z M18 42 Q24 24 44 15 Q34 26 40 38 Q30 34 18 42Z" fill="#7cb3dc" stroke-width="2.4"/>
+    <path d="M58 12 L57 6" stroke-width="3"/>`,
+  'j-wreath': `
+    <circle cx="60" cy="60" r="34" stroke-width="7"/>
+    <circle cx="60" cy="60" r="34" stroke="#7da35a" stroke-width="3"/>
+    ${Array.from({ length: 14 }, (_, i) => {
+      const a = (i / 14) * Math.PI * 2;
+      const x = n(60 + 34 * Math.cos(a));
+      const y = n(60 + 34 * Math.sin(a));
+      const r = n((a * 180) / Math.PI + (i % 2 ? 50 : -50));
+      return `<ellipse cx="${x}" cy="${y}" rx="8" ry="4" transform="rotate(${r} ${x} ${y})" fill="${i % 2 ? '#8fcf6b' : '#a8d98a'}" stroke-width="2"/>`;
+    }).join('')}
+    ${[0, 1, 2, 3, 4, 5]
+      .map((i) => {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        return blossom(n(60 + 34 * Math.cos(a)), n(60 + 34 * Math.sin(a)), i % 2 ? 4 : 4.8, i % 2 ? '#d7a8e0' : '#b9a6ec');
+      })
+      .join('')}
+    <path d="M52 98 L60 92 L68 98 L66 106 M60 92 L54 106" stroke="#f29f8f" stroke-width="3"/>`,
+  'j-lavender': `
+    <ellipse cx="60" cy="42" rx="30" ry="22" stroke-width="7" fill="none"/>
+    <ellipse cx="60" cy="42" rx="30" ry="22" stroke="#7da35a" stroke-width="3" fill="none"/>
+    <path d="M60 64 V100" stroke-width="5"/><path d="M60 64 V100" stroke="#7da35a" stroke-width="2"/>
+    ${[72, 78, 84, 90, 96]
+      .map((y, i) => `<ellipse cx="${i % 2 ? 56 : 64}" cy="${y}" rx="4" ry="5.4" fill="#b9a6ec" stroke-width="1.8"/>`)
+      .join('')}
+    <ellipse cx="60" cy="68" rx="5" ry="4" fill="#8fcf6b" stroke-width="1.8"/>`,
+  'j-bottle': `
+    <path d="M52 36 C70 6 104 14 98 48 C94 72 80 66 82 52" stroke-width="7" fill="none"/>
+    <path d="M52 36 C70 6 104 14 98 48 C94 72 80 66 82 52" stroke="#c9b48a" stroke-width="3" fill="none"/>
+    <defs><clipPath id="__ID__b"><rect x="34" y="48" width="40" height="60" rx="12"/></clipPath></defs>
+    <rect x="34" y="48" width="40" height="60" rx="12" fill="#e7f3fb"/>
+    <g clip-path="url(#__ID__b)"><path d="M30 76 Q44 70 54 76 T80 76 V112 H30Z" fill="#7cb3dc" stroke-width="2.2"/></g>
+    <rect x="34" y="48" width="40" height="60" rx="12" fill="none"/>
+    <rect x="42" y="34" width="24" height="16" rx="4" fill="#f6c94c"/>
+    <path d="M40 62 V70" stroke="${CREAM}" stroke-width="3.4"/>`,
+  'j-sneakers': `
+    ${[
+      [0, -4, '#9cc7e8', '#e7f1fb'],
+      [20, 18, '#f08a52', '#fffdf7'],
+    ]
+      .map(
+        ([dx, dy, accent, upper]) => `<g transform="translate(${dx} ${dy}) scale(0.9)">
+      <path d="M14 82 C12 66 16 54 24 50 L36 48 C40 56 46 60 56 62 C70 64 80 70 86 78 C88 82 86 86 82 86 H18 C15 86 14 84 14 82Z" fill="${upper}"/>
+      <path d="M70 65 C78 68 84 73 86 78 C88 82 86 86 82 86 H74 C75 78 73 71 70 65Z" fill="${accent}" stroke-width="2.4"/>
+      <path d="M16 64 C15 56 18 52 24 50 L28 49 C24 54 22 60 22 66Z" fill="${accent}" stroke-width="2.4"/>
+      <path d="M40 57 L46 51 M47 60 L53 54 M54 62 L60 57" stroke-width="2.4"/>
+      <path d="M28 76 Q44 66 62 74" stroke="${accent}" stroke-width="3.4"/>
+      <path d="M11 84 H89 C91 91 87 95 81 95 H18 C12 95 10 91 11 84Z" fill="${accent}"/>
+    </g>`,
+      )
+      .join('')}`,
+  'j-necklace': `
+    <ellipse cx="60" cy="46" rx="34" ry="24" stroke-width="7" fill="none"/>
+    <ellipse cx="60" cy="46" rx="34" ry="24" stroke="#f6b3a8" stroke-width="3" fill="none"/>
+    <circle cx="60" cy="72" r="4" fill="#f6c94c" stroke-width="2"/>
+    <path d="M60 104 C46 94 40 86 44 80 C47 76 54 76 60 82 C66 76 73 76 76 80 C80 86 74 94 60 104Z" fill="#f29f8f" stroke-width="2.6"/>
+    <path d="M50 84 Q52 81 55 82" stroke="${CREAM}" stroke-width="2.2"/>`,
+  'j-cushion': `
+    <path d="M62 106 C30 90 14 72 18 52 C22 36 40 30 62 46 C84 30 102 36 106 52 C110 72 94 90 62 106Z" fill="#efe3cf" transform="translate(2 6)"/>
+    <path d="M60 100 C28 84 12 66 16 46 C20 30 38 24 60 40 C82 24 100 30 104 46 C108 66 92 84 60 100Z" fill="#f29f9f"/>
+    <path d="M60 88 C38 76 28 64 30 50 C32 40 44 36 60 48 C76 36 88 40 90 50 C92 64 82 76 60 88Z" stroke="#e07a7a" stroke-width="2" stroke-dasharray="3 4" fill="none"/>
+    <path d="M30 46 Q32 38 40 36" stroke="${CREAM}" stroke-width="3.4"/>`,
+  'j-hammock': `
+    <path d="M22 26 L30 104" stroke-width="7"/><path d="M22 26 L30 104" stroke="#b98a5a" stroke-width="3.4"/>
+    <path d="M98 26 L90 104" stroke-width="7"/><path d="M98 26 L90 104" stroke="#b98a5a" stroke-width="3.4"/>
+    <path d="M24 40 L34 54 M96 40 L86 54" stroke-width="2"/>
+    <defs><clipPath id="__ID__m"><path d="M32 52 Q60 84 88 52 L88 58 Q60 96 32 58Z"/></clipPath></defs>
+    <path d="M32 52 Q60 84 88 52 L88 58 Q60 96 32 58Z" fill="#f3e6cc"/>
+    <g clip-path="url(#__ID__m)" stroke="#c9b48a" stroke-width="1.6"><path d="M30 50 L70 100 M42 48 L82 98 M54 46 L94 96 M90 50 L50 100 M78 48 L38 98 M66 46 L26 96"/></g>
+    <path d="M32 52 Q60 84 88 52 L88 58 Q60 96 32 58Z" fill="none"/>
+    <path d="M16 106 H36 M84 106 H104" stroke-width="3"/>`,
+  'j-card1': postcard(
+    `<rect x="0" y="0" width="120" height="120" fill="#8fc6dc" stroke="none"/>` +
+      `<path d="M20 64 Q36 58 48 66 Q56 76 50 92 H18Z" fill="#8fcf6b"/>` +
+      `<path d="M20 70 Q34 64 44 70" stroke="#f3e2b8" stroke-width="3" fill="none"/>` +
+      `<path d="M46 72 L80 60 L82 65 L48 77Z" fill="#c98a5e"/>` +
+      `<path d="M58 70 V78 M68 66 V74 M78 63 V71" stroke-width="1.8"/>` +
+      `<ellipse cx="86" cy="80" rx="6" ry="3.4" fill="#cfcabb"/>` +
+      `<path d="M60 44 Q66 41 72 44 M80 52 Q86 49 92 52" stroke="${CREAM}" stroke-width="1.8" fill="none"/>`,
+    false,
+    -4,
+  ),
+  'j-card2': postcard(
+    `<rect x="0" y="0" width="120" height="120" fill="#dcefff" stroke="none"/>` +
+      `<path d="M40 40 C36 40 34 34 40 32 C40 26 48 24 52 28 C56 24 64 26 64 32 C68 32 68 40 62 40Z" fill="${CREAM}" stroke-width="1.6"/>` +
+      `<rect x="0" y="62" width="120" height="60" fill="#7fb9d6" stroke="none"/><path d="M0 62 H120" stroke-width="1.6"/>` +
+      `<path d="M40 76 Q54 60 74 74Z" fill="#8fcf6b"/>` +
+      palm(60, 70, 0.9) +
+      `<path d="M38 86 Q44 83 50 86 M62 92 Q68 89 74 92" stroke="${CREAM}" stroke-width="1.8" fill="none"/>`,
+    true,
+    3,
+  ),
+  'j-card3': postcard(
+    `<rect x="0" y="0" width="120" height="120" fill="#f3e2b8" stroke="none"/>` +
+      `<path d="M58 30 H102 V64 Q86 58 76 48 Q66 40 58 30Z" fill="#a8d672"/>` +
+      `<path d="M30 92 C40 78 70 82 66 66 C62 52 84 50 96 36" stroke="#fbf3d6" stroke-width="7" fill="none"/>` +
+      `<path d="M30 92 C40 78 70 82 66 66 C62 52 84 50 96 36" stroke="#d9c49a" stroke-width="1.4" fill="none"/>`,
+    false,
+    2,
+  ),
+  'j-card4': postcard(
+    `<rect x="0" y="0" width="120" height="120" fill="#e3f2fb" stroke="none"/>` +
+      `<path d="M14 80 C30 50 56 36 76 44 C90 50 98 62 106 70 V96 H14Z" fill="#6fbf5a"/>` +
+      `<path d="M50 52 Q58 46 66 50" stroke="#9fd88a" stroke-width="2.4" fill="none"/>` +
+      `<rect x="0" y="84" width="120" height="30" fill="#8fc6dc" stroke="none"/><path d="M0 84 H120" stroke-width="1.6"/>` +
+      palm(30, 84, 0.8) + palm(44, 84, 1) + palm(74, 84, 0.85) + palm(88, 84, 0.7),
+    false,
+    -3,
+  ),
+  'j-card5': postcard(
+    `<rect x="0" y="0" width="120" height="120" fill="#86c3d8" stroke="none"/>` +
+      `<path d="M30 36 C50 44 70 52 76 70 C80 82 92 88 104 88 V96 H18 V36Z" fill="#f3e2b8"/>` +
+      `<path d="M18 30 H50 C42 38 34 40 18 40Z" fill="#6fbf5a"/>` +
+      `<path d="M30 36 C50 44 70 52 76 70 C80 82 92 88 104 88" stroke="${CREAM}" stroke-width="2.6" fill="none"/>` +
+      palm(30, 46, 0.7),
+    false,
+    5,
+  ),
+  'j-card6': postcard(
+    `<rect x="0" y="0" width="120" height="120" fill="#e3f2fb" stroke="none"/>` +
+      `<path d="M20 60 L44 34 L60 52 L78 30 L104 62 V100 H20Z" fill="#9fd08a"/>` +
+      `<path d="M20 80 C40 62 60 66 72 76 C84 66 96 68 104 74 V100 H20Z" fill="#5fa65a"/>` +
+      palm(40, 96, 0.8) + palm(52, 98, 0.95) + palm(80, 96, 0.8),
+    true,
+    -2,
+  ),
+  'j-card7': postcard(
+    `<rect x="0" y="0" width="120" height="120" fill="#7fc4d6" stroke="none"/>` +
+      `<path d="M14 46 Q24 40 34 46 T54 46 T74 46 T94 46 T114 46 M14 62 Q24 56 34 62 T54 62 T74 62 T94 62 T114 62 M14 78 Q24 72 34 78 T54 78 T74 78 T94 78 T114 78" stroke="${CREAM}" stroke-width="2.4" fill="none"/>` +
+      `<path d="M70 92 C80 84 96 86 108 90 V100 H64Z" fill="#f3e2b8"/>`,
+    false,
+    -5,
+  ),
 
   // 散步计时里那只小猫（侧身，朝右）。外面带 .walking 时迈腿走起来（mind.css 里的 wc- 动画）
   'walk-cat': walkCat(),

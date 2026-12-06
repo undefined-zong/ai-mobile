@@ -7,7 +7,7 @@ import ToolCard from '@/components/mind/ToolCard.vue';
 import '@/components/mind/mind.css';
 import { useMindStore } from '@/stores/mind';
 
-/** 心理 → 应对抑郁 / 缓解压力 / 缓解焦虑：一张张工具卡，右上角"添加"进每日例行 */
+/** 心理 → 应对抑郁 / 缓解压力 / 缓解焦虑 / 自我成长感：一张张工具卡，右上角"添加"进每日例行 */
 const route = useRoute();
 const mind = useMindStore();
 onMounted(() => void mind.hydrate());

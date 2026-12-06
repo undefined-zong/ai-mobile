@@ -1,20 +1,25 @@
 <script setup lang="ts">
-import { journeyAt, JOURNEY_STOPS, MIND_TOOLS, type MindToolId } from '@app/shared';
+import { ABOUT_QUESTIONS, aboutCount, JOURNEY_DAYS, journeyProgress, MIND_TOOLS, type MindToolId } from '@app/shared';
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import MindArt from './MindArt.vue';
 import { useMindStore } from '@/stores/mind';
 
-/** 分类页里的一张卡：名字、一句话、右边一张插画，右上角"添加"进每日例行（焦虑之旅是"开始 / 继续"） */
+/** 分类页里的一张卡：名字、一句话、右边一张插画，右上角"添加"进每日例行；一段一段做的（焦虑之旅、关于我）旁边多一块橙色小牌子 */
 const props = defineProps<{ tool: MindToolId }>();
 const router = useRouter();
 const mind = useMindStore();
 const def = computed(() => MIND_TOOLS[props.tool]);
 const added = computed(() => mind.inRoutine(props.tool));
 const courseLabel = computed(() => {
-  if (!def.value.course || !mind.state.data) return '';
-  const at = journeyAt(mind.state.data);
-  return at === 0 ? '开始' : at >= JOURNEY_STOPS.length ? '走完了' : `第 ${at + 1} 站`;
+  const data = mind.state.data;
+  if (!def.value.course || !data) return '';
+  if (props.tool === 'about-me') {
+    const n = aboutCount(data);
+    return n === 0 ? '开始' : n >= ABOUT_QUESTIONS.length ? '写完了' : `${n}/${ABOUT_QUESTIONS.length}`;
+  }
+  const { done } = journeyProgress(data, mind.today);
+  return done === 0 ? '开始' : done >= JOURNEY_DAYS.length ? '走完了' : `第 ${done + 1} 天`;
 });
 function open() {
   void router.push(`/mind/t/${props.tool}`);

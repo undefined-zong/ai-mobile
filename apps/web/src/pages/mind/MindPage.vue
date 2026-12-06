@@ -12,7 +12,7 @@ import { useMindStore } from '@/stores/mind';
 import { usePersonaStore } from '@/stores/personas';
 
 /**
- * 心理模块的首页（设计文档 §9.20）：今天的心情、找Ta聊（AI 心理咨询）、每日例行、三个分类、全部工具、心情月历。
+ * 心理模块的首页（设计文档 §9.20）：今天的心情、找Ta聊（AI 心理咨询）、每日例行、四个分类、全部工具、心情月历。
  * 从"一起做点什么"的格子、聊天的＋面板进来，地址带 ?with=角色 id：找Ta聊聊的换成这个角色。
  */
 const route = useRoute();
@@ -133,7 +133,7 @@ const monthCount = computed(() => month.value.filter((c) => c?.color).length);
         <div class="mind-card-desc mt-0">在下面的分类里点卡片右上角的「添加」，每天要做的就排在这里，做完自己打勾。</div>
       </section>
 
-      <!-- 三个分类 -->
+      <!-- 四个分类 -->
       <div class="mind-h">按情况挑</div>
       <button v-for="c in MIND_CATEGORIES" :key="c.id" class="mind-card cat-card mind-tap" @click="router.push(`/mind/c/${c.id}`)">
         <div class="flex-1 min-w-0 text-left">
