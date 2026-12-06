@@ -16,9 +16,12 @@ const NOSE = '#f29f8f';
 
 const n = (v: number) => +v.toFixed(2);
 
-/** 几块拼成一个剪影：先画两倍粗的描边，再把所有填充盖上去，只剩最外面一圈线 */
-function merge(parts: [d: string, fill: string][], w = 3): string {
-  const shapes = parts.map(([d, fill]) => `<path d="${d}" fill="${fill}"/>`).join('');
+/**
+ * 几块拼成一个剪影：先画两倍粗的描边，再把所有填充盖上去，只剩最外面一圈线。
+ * 第三项是 class：要动的那块（腿、尾巴）描边和填充两份都带上，跟着同一条动画一起动，剪影照样只有外面一圈。
+ */
+function merge(parts: [d: string, fill: string, cls?: string][], w = 3): string {
+  const shapes = parts.map(([d, fill, cls]) => `<path d="${d}" fill="${fill}"${cls ? ` class="${cls}"` : ''}/>`).join('');
   return `<g stroke-width="${w * 2}">${shapes}</g><g stroke="none">${shapes}</g>`;
 }
 
@@ -61,6 +64,29 @@ const sparkle = (x: number, y: number, s: number, fill: string) =>
 
 /** 一只猫爪（小椭圆） */
 const paw = (x: number, y: number, rx = 5, ry = 4.2) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${CREAM}" stroke-width="2.6"/>`;
+
+/** 一条腿：从髋（y=78，藏在身子里）垂到脚底（y=102），绕髋转着迈步 */
+const leg = (x: number) => `M${x} 78 V98 Q${x} 102 ${x + 4.5} 102 Q${x + 9} 102 ${x + 9} 98 V78Z`;
+
+/**
+ * 侧身走路的小猫：远侧两条腿颜色深一点、单独描边，压在身子后面；近侧两条腿、身子、尾巴、头拼成一个剪影。
+ * 对角的两条腿一组（近后 + 远前、远后 + 近前），一组着地往后蹬，另一组抬起往前迈。
+ */
+function walkCat(): string {
+  const far = (x: number, cls: string) => `<path d="${leg(x)}" fill="#ece4d0" class="wc-leg ${cls}"/>`;
+  return (
+    far(45, 'wc-b') +
+    far(77, 'wc-a') +
+    merge([
+      ['M30 68 C20 64 14 52 18 40 C19 36 24 36 24 40 C22 50 26 58 36 62Z', CREAM, 'wc-tail'],
+      [leg(34), CREAM, 'wc-leg wc-a'],
+      [leg(66), CREAM, 'wc-leg wc-b'],
+      ['M28 72 C28 60 42 54 60 54 C78 54 90 60 90 72 C90 84 78 88 60 88 C42 88 28 84 28 72Z', CREAM],
+      [catHeadPath(86, 51, 19), CREAM, 'wc-head'],
+    ]) +
+    `<g class="wc-head">${catFace(86, 51, 19, 'dot')}</g>`
+  );
+}
 
 export const ART: Record<string, string> = {
   // 抑郁日志：一把撑开的伞，旁边一个小太阳
@@ -271,16 +297,8 @@ export const ART: Record<string, string> = {
     ${sparkle(18, 30, 6, '#9cc7e8')}
     ${sparkle(102, 26, 5.5, '#fbd767')}`,
 
-  // 散步计时里那只小猫（侧身走路）
-  'walk-cat': merge([
-    ['M30 68 C20 64 14 52 18 40 C19 36 24 36 24 40 C22 50 26 58 36 62Z', CREAM],
-    ['M34 80 V98 Q34 102 38.5 102 Q43 102 43 98 V80Z', CREAM],
-    ['M47 82 V100 Q47 104 51.5 104 Q56 104 56 100 V82Z', CREAM],
-    ['M66 82 V100 Q66 104 70.5 104 Q75 104 75 100 V82Z', CREAM],
-    ['M79 80 V98 Q79 102 83.5 102 Q88 102 88 98 V80Z', CREAM],
-    ['M28 72 C28 60 42 54 60 54 C78 54 90 60 90 72 C90 84 78 88 60 88 C42 88 28 84 28 72Z', CREAM],
-    [catHeadPath(86, 51, 19), CREAM],
-  ]) + catFace(86, 51, 19, 'dot'),
+  // 散步计时里那只小猫（侧身，朝右）。外面带 .walking 时迈腿走起来（mind.css 里的 wc- 动画）
+  'walk-cat': walkCat(),
 
   // 心理首页角落里坐着的小猫
   'sit-cat':
