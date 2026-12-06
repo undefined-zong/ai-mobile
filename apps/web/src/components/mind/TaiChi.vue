@@ -10,7 +10,7 @@ const emit = defineEmits<{ done: [MindDone] }>();
 const MOVES = [
   { name: '起势', pose: 'down', how: '两脚分开与肩同宽，膝盖微弯；两手慢慢抬到胸前，再慢慢按下去。', sway: 'rise' },
   { name: '云手', pose: 'open', how: '两手在身前一上一下画圆，像在推开云；腰跟着手慢慢左右转。', sway: 'side' },
-  { name: '白鹤亮翅', pose: 'wave', how: '右手往上托过头顶，左手往下按在胯边；重心落在右脚。', sway: 'rise' },
+  { name: '白鹤亮翅', pose: 'crane', how: '右手往上托过头顶，左手往下按在胯边；重心落在右脚。', sway: 'rise' },
   { name: '揽雀尾', pose: 'push', how: '两手在胸前一前一后，慢慢往前推出去，再收回来。', sway: 'front' },
   { name: '单鞭', pose: 'open', how: '左手往左推开，右手留在右边；眼睛跟着左手走。', sway: 'side' },
   { name: '收势', pose: 'hold', how: '两手从两边慢慢合到身前，往下落；吸一口气，吐干净。', sway: 'rise' },
@@ -23,7 +23,7 @@ const now = ref(Date.now());
 let timer = 0;
 let chime: Chime | null = null;
 const running = computed(() => startedAt.value > 0);
-const elapsed = computed(() => (running.value ? Math.min(total, (now.value - startedAt.value) / 1000) : 0));
+const elapsed = computed(() => (running.value ? Math.min(total, Math.max(0, (now.value - startedAt.value) / 1000)) : 0));
 const idx = computed(() => Math.min(MOVES.length - 1, Math.floor(elapsed.value / PER)));
 const move = computed(() => MOVES[idx.value]!);
 
@@ -31,6 +31,7 @@ function start() {
   chime?.dispose();
   chime = prepareChime();
   startedAt.value = Date.now();
+  now.value = startedAt.value;
   clearInterval(timer);
   timer = window.setInterval(() => {
     now.value = Date.now();
@@ -57,7 +58,7 @@ onBeforeUnmount(() => {
     <div class="floor">
       <svg width="200" height="200" viewBox="0 0 120 120" aria-hidden="true">
         <circle cx="60" cy="60" r="52" fill="#fbefe0" />
-        <path d="M60 8 a26 26 0 0 1 0 52 a26 26 0 0 0 0 52" fill="none" stroke="#efdcc0" stroke-width="3" />
+        <ellipse cx="60" cy="104" rx="32" ry="4.5" fill="#efdcc0" />
         <g :class="['moving', running ? move.sway : '']">
           <MindKitty :pose="running ? move.pose : 'sit'" :calm="running" :x="6" :y="4" :scale="0.9" />
         </g>

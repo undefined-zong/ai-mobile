@@ -17,10 +17,11 @@ const startAt = ref<number>(Number(localStorage.getItem(KEY)) || 0);
 const now = ref(Date.now());
 const timer = window.setInterval(() => (now.value = Date.now()), 1000);
 onBeforeUnmount(() => clearInterval(timer));
-const elapsed = computed(() => (startAt.value ? (now.value - startAt.value) / 1000 : 0));
+const elapsed = computed(() => (startAt.value ? Math.max(0, (now.value - startAt.value) / 1000) : 0));
 
 function start() {
   startAt.value = Date.now();
+  now.value = startAt.value;
   localStorage.setItem(KEY, String(startAt.value));
 }
 const ending = ref(false);

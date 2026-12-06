@@ -4,7 +4,7 @@ import { useWellnessStore } from '@/stores/wellness';
 import { uid } from '@/utils/id';
 import { dayLabel, type MindDone } from './util';
 
-/** 感恩罐：每天投一件值得谢的事；罐子里的叶子和小心心跟着攒（最多画 48 个），也能随手抽一张 */
+/** 感恩罐：每天投一件值得谢的事；罐子里的叶子和小心心跟着攒（最多画 22 个），也能随手抽一张 */
 const emit = defineEmits<{ done: [MindDone] }>();
 const store = useWellnessStore();
 
@@ -17,15 +17,25 @@ function drop() {
   text.value = '';
 }
 
-const COLORS = ['#9cc98c', '#f08a5d', '#f2e2b8', '#f7c35c', '#f59b8b', '#b9a3e6'];
-/** 罐子里一个个的位置：从底往上一层层摆，按序号算，固定不乱跳 */
+const COLORS = ['#9cc98c', '#f08a5d', '#f7c35c', '#f59b8b', '#b9a3e6', '#8ec5e8'];
+/**
+ * 罐子里的位置：从底往上一层层摆，错开的五个、四个一排，彼此留缝、都在罐壁里面（最多 22 个）。
+ * 先投的在下面，按序号算，固定不乱跳。
+ */
+const ROWS: { y: number; xs: number[] }[] = [
+  { y: 103, xs: [40.5, 53.5, 66.5, 79.5] },
+  { y: 92, xs: [34, 47, 60, 73, 86] },
+  { y: 81, xs: [40.5, 53.5, 66.5, 79.5] },
+  { y: 70, xs: [34, 47, 60, 73, 86] },
+  { y: 59, xs: [40.5, 53.5, 66.5, 79.5] },
+];
+const SLOTS = ROWS.flatMap((r) => r.xs.map((x) => ({ x, y: r.y })));
 const pieces = computed(() =>
-  store.data.gratitude.slice(0, 48).map((g, i) => {
-    const row = Math.floor(i / 6);
-    const col = i % 6;
-    const jitter = ((i * 37) % 9) - 4;
-    return { id: g.id, x: 34 + col * 10.5 + (row % 2 ? 5 : 0) + jitter * 0.4, y: 100 - row * 8 - ((i * 13) % 5), r: ((i * 53) % 70) - 35, c: COLORS[i % COLORS.length]!, heart: i % 3 === 1 };
-  }),
+  store.data.gratitude
+    .slice()
+    .reverse()
+    .slice(0, SLOTS.length)
+    .map((g, i) => ({ id: g.id, ...SLOTS[i]!, r: ((i * 53) % 29) - 14, c: COLORS[i % COLORS.length]!, heart: i % 2 === 1 })),
 );
 
 const shown = ref<string | null>(null);
@@ -47,10 +57,10 @@ function remove(id: string) {
         <rect x="40" y="10" width="40" height="12" rx="4" fill="#eae3d3" stroke="#3a2f28" stroke-width="3" />
         <path d="M38 22 H82 Q86 28 92 36 Q96 42 96 52 V104 Q96 112 86 112 H34 Q24 112 24 104 V52 Q24 42 28 36 Q34 28 38 22 Z" fill="#eef7fb" stroke="#3a2f28" stroke-width="3" />
         <g v-for="p in pieces" :key="p.id" :transform="`translate(${p.x} ${p.y}) rotate(${p.r})`">
-          <path v-if="p.heart" d="M0 3 c-6 -5 -2 -11 0 -6 c2 -5 6 1 0 6 Z" :fill="p.c" stroke="#3a2f28" stroke-width="1.4" />
-          <path v-else d="M-6 0 q6 -6 12 0 q-6 6 -12 0 Z" :fill="p.c" stroke="#3a2f28" stroke-width="1.4" />
+          <path v-if="p.heart" d="M0 4.2 C-6.3 0 -4.9 -5.6 0 -2.5 C4.9 -5.6 6.3 0 0 4.2 Z" :fill="p.c" stroke="#3a2f28" stroke-width="1.6" />
+          <path v-else d="M-5.5 0 Q0 -5 5.5 0 Q0 5 -5.5 0 Z" :fill="p.c" stroke="#3a2f28" stroke-width="1.6" />
         </g>
-        <path d="M33 46 q2 14 0 30" stroke="#fff" stroke-width="4" fill="none" />
+        <path d="M31 42 Q29 48 29.5 56" stroke="#fff" stroke-width="3.6" fill="none" />
       </svg>
       <div class="text-[14px]">罐子里有 {{ store.data.gratitude.length }} 张</div>
     </div>

@@ -14,17 +14,23 @@ const store = useWellnessStore();
 
 const at = computed(() => store.data.journeyAt);
 const finished = computed(() => at.value >= JOURNEY_STOPS.length);
-/** 路上每站的位置（百分比），左右来回拐 */
-const POS = [
-  [18, 92],
-  [62, 82],
-  [30, 68],
-  [74, 55],
-  [26, 41],
-  [68, 27],
-  [44, 9],
+/** 路上每站的位置（百分比），左右来回拐；海滩在岸线上 */
+const POS: [number, number][] = [
+  [34, 91],
+  [66, 78],
+  [34, 65],
+  [66, 52],
+  [34, 39],
+  [66, 26],
+  [50, 13],
 ];
 const path = computed(() => POS.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join(' '));
+/** 站名写在背着路的那一侧：前后两站在右边就写左边，反之写右边，路和字彼此让开 */
+const labelSide = POS.map(([x], i) => {
+  const near = [POS[i - 1], POS[i + 1]].filter((p): p is [number, number] => !!p);
+  const avg = near.reduce((sum, p) => sum + p[0], 0) / near.length;
+  return avg > x ? 'left' : 'right';
+});
 </script>
 
 <template>
@@ -47,7 +53,7 @@ const path = computed(() => POS.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).
           <span v-if="i < at" class="i-lucide-check" />
           <template v-else>{{ i + 1 }}</template>
         </span>
-        <span class="label">{{ s.name }}</span>
+        <span class="label" :class="labelSide[i]">{{ s.name }}</span>
       </div>
     </div>
 
@@ -83,15 +89,13 @@ const path = computed(() => POS.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).
   background: #a9d3ec;
   border-bottom: 3px solid #f2e2b8;
 }
+/* 站点按圆点的中心对在路上；站名挂在圆点旁边 */
 .stop {
   position: absolute;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   transform: translate(-50%, -50%);
 }
 .pin {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
   width: 30px;
@@ -113,13 +117,21 @@ const path = computed(() => POS.map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).
   animation: beat 1.4s ease-in-out infinite;
 }
 .label {
-  margin-top: 3px;
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
   padding: 1px 7px;
   border-radius: 99px;
   background: rgba(255, 253, 248, 0.9);
   font-size: 11.5px;
   white-space: nowrap;
   color: var(--m-ink-2);
+}
+.label.left {
+  right: calc(100% + 5px);
+}
+.label.right {
+  left: calc(100% + 5px);
 }
 .stop.now .label {
   color: var(--m-ink);

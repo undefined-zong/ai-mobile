@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, ref } from 'vue';
 import { prepareChime, type Chime } from '@/services/chime';
 import { useWellnessStore } from '@/stores/wellness';
 import MindArt from './MindArt.vue';
-import MindKitty from './MindKitty.vue';
 import { clockText, type MindDone } from './util';
 
 /**
@@ -41,7 +40,7 @@ const now = ref(Date.now());
 let timer = 0;
 let chime: Chime | null = null;
 const running = computed(() => startedAt.value > 0);
-const elapsed = computed(() => (running.value ? Math.min(total.value, (now.value - startedAt.value) / 1000) : 0));
+const elapsed = computed(() => (running.value ? Math.min(total.value, Math.max(0, (now.value - startedAt.value) / 1000)) : 0));
 const cycle = computed(() => PHASES.value.reduce((s, p) => s + p.sec, 0));
 const phase = computed(() => {
   let t = elapsed.value % cycle.value;
@@ -87,10 +86,7 @@ const count = computed(() => store.data.activity.filter((a) => a.tool === props.
     <div class="stage">
       <template v-if="mode === 'breath'">
         <span class="ring" :style="{ transform: `scale(${running ? phase.scale : 0.8})`, transitionDuration: `${running ? phase.sec : 0.6}s` }" />
-        <svg class="kit" width="170" height="170" viewBox="0 0 120 120" aria-hidden="true">
-          <path d="M14 104 a12 12 0 0 1 4 -22 a16 16 0 0 1 28 -8 a20 20 0 0 1 36 2 a14 14 0 0 1 22 14 a10 10 0 0 1 -4 16 Z" fill="#dceef7" stroke="#b7d7e8" stroke-width="3" />
-          <MindKitty pose="open" :calm="running" :x="16" :y="8" :scale="0.74" />
-        </svg>
+        <MindArt name="breath" class="kit" :size="170" :calm="running" />
       </template>
       <template v-else>
         <span class="glow" :style="{ transform: `scale(${running ? phase.scale + 0.2 : 0.9})`, transitionDuration: `${running ? phase.sec : 0.6}s` }" />
