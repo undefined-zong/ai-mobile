@@ -1,18 +1,23 @@
 import type { MindToolId } from '@app/shared';
 import type { Component } from 'vue';
+import AboutMe from './AboutMe.vue';
 import AnxietyJourney from './AnxietyJourney.vue';
 import AnxietyLog from './AnxietyLog.vue';
 import BrainDump from './BrainDump.vue';
 import Breath from './Breath.vue';
 import CareHabits from './CareHabits.vue';
+import Dandelion from './Dandelion.vue';
+import DearMe from './DearMe.vue';
 import DepressionLog from './DepressionLog.vue';
 import Detective from './Detective.vue';
 import Diary from './Diary.vue';
+import Focus from './Focus.vue';
 import Gratitude from './Gratitude.vue';
 import Ground54321 from './Ground54321.vue';
 import Meditate from './Meditate.vue';
 import Pleasant from './Pleasant.vue';
 import SafeCorner from './SafeCorner.vue';
+import SmartGoal from './SmartGoal.vue';
 import Taichi from './Taichi.vue';
 import Treasure from './Treasure.vue';
 import Walk from './Walk.vue';
@@ -37,4 +42,9 @@ export const MIND_TOOL_COMPONENTS: Record<MindToolId, Component> = {
   ground54321: Ground54321,
   'anxiety-log': AnxietyLog,
   'safe-corner': SafeCorner,
+  'about-me': AboutMe,
+  focus: Focus,
+  dandelion: Dandelion,
+  'dear-me': DearMe,
+  'smart-goal': SmartGoal,
 };

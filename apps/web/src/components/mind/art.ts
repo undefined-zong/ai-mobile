@@ -88,6 +88,46 @@ function walkCat(): string {
   );
 }
 
+/** 一圈花瓣：圆周上 count 段往外鼓的弧（蒲公英的花头） */
+export function scallop(cx: number, cy: number, r: number, bump: number, count: number, rot = 0): string {
+  let d = '';
+  for (let i = 0; i <= count; i++) {
+    const a = rot + (i / count) * Math.PI * 2;
+    const x = n(cx + r * Math.cos(a));
+    const y = n(cy + r * Math.sin(a));
+    if (i === 0) d += `M${x} ${y}`;
+    else {
+      const m = rot + ((i - 0.5) / count) * Math.PI * 2;
+      d += ` Q${n(cx + (r + bump) * Math.cos(m))} ${n(cy + (r + bump) * Math.sin(m))} ${x} ${y}`;
+    }
+  }
+  return `${d}Z`;
+}
+
+/** 黄色的蒲公英花头（两层花瓣，里面几道花瓣纹） */
+export function dandelionHead(cx: number, cy: number, r: number): string {
+  const lines = Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * Math.PI * 2 + 0.2;
+    return `M${n(cx + r * 0.32 * Math.cos(a))} ${n(cy + r * 0.32 * Math.sin(a))} L${n(cx + r * 0.5 * Math.cos(a))} ${n(cy + r * 0.5 * Math.sin(a))}`;
+  }).join(' ');
+  return (
+    `<path d="${scallop(cx, cy, r, r * 0.42, 14)}" fill="#f6c94c"/>` +
+    `<path d="${scallop(cx, cy, r * 0.6, r * 0.32, 10, 0.3)}" fill="#fbd767" stroke-width="2.2"/>` +
+    `<path d="${lines}" stroke="#e0a72a" stroke-width="2"/>`
+  );
+}
+
+/** 专注计时器的表盘：红色的一块是剩下的时间（frac 0~1，从 12 点往逆时针铺） */
+export function timerWedge(cx: number, cy: number, r: number, frac: number): string {
+  const f = Math.max(0, Math.min(1, frac));
+  if (f <= 0) return '';
+  if (f >= 0.9999) return `<circle cx="${cx}" cy="${cy}" r="${r}"/>`;
+  const a = f * Math.PI * 2;
+  const x = n(cx - r * Math.sin(a));
+  const y = n(cy - r * Math.cos(a));
+  return `<path d="M${cx} ${cy} L${cx} ${cy - r} A${r} ${r} 0 ${f > 0.5 ? 1 : 0} 0 ${x} ${y}Z"/>`;
+}
+
 export const ART: Record<string, string> = {
   // 抑郁日志：一把撑开的伞，旁边一个小太阳
   umbrella: `
@@ -300,6 +340,80 @@ export const ART: Record<string, string> = {
     ${paw(69, 90)}
     ${sparkle(18, 30, 6, '#9cc7e8')}
     ${sparkle(102, 26, 5.5, '#fbd767')}`,
+
+  // 关于我：墙上挂着一面椭圆的金框，框里是小猫的半身像
+  'mirror-cat': `
+    <defs><clipPath id="__ID__m"><ellipse cx="60" cy="68" rx="27" ry="35"/></clipPath></defs>
+    <path d="M44 32 L60 13 L76 32" stroke-width="2.6"/>
+    <ellipse cx="60" cy="68" rx="39" ry="47" fill="#f0c27a"/>
+    <ellipse cx="60" cy="68" rx="33" ry="41" fill="#c98a4e" stroke-width="2.4"/>
+    <ellipse cx="60" cy="68" rx="27" ry="35" fill="#e3f2e4"/>
+    <g clip-path="url(#__ID__m)">
+      ${merge([
+        ['M30 112 C30 94 42 84 60 84 C78 84 90 94 90 112Z', CREAM],
+        [catHeadPath(60, 66, 17), CREAM],
+      ])}
+      ${catFace(60, 66, 17, 'dot')}
+    </g>
+    <ellipse cx="60" cy="68" rx="27" ry="35"/>
+    <path d="M40 48 Q42 40 48 36" stroke="${CREAM}" stroke-width="3.4"/>
+    <circle cx="60" cy="12" r="4" fill="#f08a52" stroke-width="2.4"/>
+    ${sparkle(103, 30, 6, '#fbd767')}`,
+
+  // 专注计时器：一只红色的计时器，红的那块是还剩的时间
+  timer: `
+    <rect x="55" y="15" width="10" height="11" fill="#f6c94c"/>
+    <rect x="47" y="8" width="26" height="10" rx="4" fill="#f6c94c"/>
+    <path d="M88 36 L97 27" stroke-width="8"/>
+    <path d="M88 36 L97 27" stroke="#f6c94c" stroke-width="3"/>
+    <circle cx="60" cy="68" r="44" fill="#e0626a"/>
+    <circle cx="60" cy="68" r="34" fill="${CREAM}"/>
+    <g fill="#f28b8b" stroke-width="2.6">${timerWedge(60, 68, 34, 0.4)}</g>
+    <circle cx="60" cy="68" r="34"/>
+    <path d="M60 38 V42 M90 68 H86 M60 98 V94 M30 68 H34" stroke-width="2.6"/>
+    <circle cx="60" cy="68" r="6" fill="${CREAM}" stroke-width="2.6"/>`,
+
+  // 自豪的蒲公英：一朵开着的黄蒲公英，底下两片锯齿叶子
+  dandelion: `
+    <path d="M61 64 Q56 88 61 112" stroke-width="7.4"/>
+    <path d="M61 64 Q56 88 61 112" stroke="#6fbf5a" stroke-width="3"/>
+    <path d="M60 110 Q50 106 44 98 L49 97 Q42 92 39 85 L45 86 Q39 79 38 71 Q50 78 54 88 Q58 98 60 110Z" fill="#6fbf5a" stroke-width="2.6"/>
+    <path d="M62 110 Q72 106 78 98 L73 97 Q80 92 83 85 L77 86 Q83 79 84 71 Q72 78 68 88 Q64 98 62 110Z" fill="#6fbf5a" stroke-width="2.6"/>
+    ${dandelionHead(60, 40, 24)}
+    ${sparkle(101, 18, 5.5, CREAM)}`,
+
+  // 亲爱的自己：一只拱顶的信插，里面插着几封信，前面一块口袋
+  letters: `
+    <defs><clipPath id="__ID__l"><path d="M26 106 V46 Q26 18 60 18 Q94 18 94 46 V106Z"/></clipPath></defs>
+    <path d="M26 106 V46 Q26 18 60 18 Q94 18 94 46 V106Z" fill="#f4f0e6"/>
+    <g clip-path="url(#__ID__l)">
+      <path d="M20 40 L50 10 M20 62 L72 10 M28 76 L94 10 M50 76 L100 26" stroke="#e2ddcd" stroke-width="3"/>
+      <rect x="31" y="44" width="24" height="40" rx="3" transform="rotate(-10 43 64)" fill="#7cb3dc" stroke-width="2.6"/>
+      <rect x="66" y="42" width="20" height="40" rx="3" transform="rotate(9 76 62)" fill="#a8d672" stroke-width="2.6"/>
+      <g transform="rotate(6 60 58)">
+        <rect x="42" y="36" width="34" height="44" rx="3" fill="#f6c94c" stroke-width="2.6"/>
+        <path d="M42 39 L59 56 L76 39" stroke-width="2.4"/>
+      </g>
+    </g>
+    <path d="M26 106 V46 Q26 18 60 18 Q94 18 94 46 V106Z"/>
+    <path d="M24 72 H96 V100 Q96 107 89 107 H31 Q24 107 24 100Z" fill="${CREAM}"/>
+    <circle cx="60" cy="89" r="4" fill="#f08a52" stroke-width="2.4"/>`,
+
+  // SMART 目标：一块靶子，正中一个勾，一支铅笔斜插过来
+  target: `
+    <circle cx="56" cy="66" r="44" fill="#fbf3d6"/>
+    <circle cx="56" cy="66" r="35" fill="#3f6b48"/>
+    <circle cx="56" cy="66" r="26" fill="#fbf3d6"/>
+    <circle cx="56" cy="66" r="18" fill="#f08a52"/>
+    <circle cx="56" cy="66" r="10.5" fill="${CREAM}" stroke-width="2.6"/>
+    <path d="M51 66 L55 70 L62 61" stroke="#f08a52" stroke-width="3.4"/>
+    <g transform="translate(86 36) rotate(45)">
+      <path d="M-6 6 L0 18 L6 6Z" fill="#f3d9a4"/>
+      <path d="M-2 14 L0 18 L2 14Z" fill="${INK}" stroke-width="1.6"/>
+      <rect x="-6" y="-30" width="12" height="36" fill="#f6c94c"/>
+      <path d="M-1.6 -28 V4" stroke="#e0a72a" stroke-width="2.2"/>
+      <rect x="-6" y="-40" width="12" height="10" rx="3.5" fill="#f29f8f"/>
+    </g>`,
 
   // 散步计时里那只小猫（侧身，朝右）。外面带 .walking 时迈腿走起来（mind.css 里的 wc- 动画）
   'walk-cat': walkCat(),

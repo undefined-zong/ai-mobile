@@ -7,7 +7,7 @@ import { shiftDate } from './timezone.ts';
  * 日子按节律日算（凌晨 4 点前算前一天），和 App 别处一样。
  */
 
-export type MindCategoryId = 'depression' | 'stress' | 'anxiety';
+export type MindCategoryId = 'depression' | 'stress' | 'anxiety' | 'growth';
 
 export type MindToolId =
   | 'depression-log'
@@ -26,7 +26,12 @@ export type MindToolId =
   | 'anxiety-journey'
   | 'ground54321'
   | 'anxiety-log'
-  | 'safe-corner';
+  | 'safe-corner'
+  | 'about-me'
+  | 'focus'
+  | 'dandelion'
+  | 'dear-me'
+  | 'smart-goal';
 
 export interface MindToolDef {
   id: MindToolId;
@@ -34,7 +39,7 @@ export interface MindToolDef {
   desc: string;
   /** 卡片右边那张插画（components/mind/MindArt.vue） */
   art: string;
-  /** 一段一段走的（焦虑之旅）：卡片上写"开始 / 继续"，别的写"添加" */
+  /** 一段一段做的（焦虑之旅、关于我）：卡片右上角多一个橙色小牌子，写走到哪、写了几题 */
   course?: boolean;
 }
 
@@ -56,6 +61,11 @@ export const MIND_TOOLS: Record<MindToolId, MindToolDef> = {
   ground54321: { id: 'ground54321', name: '54321', desc: '用五种感官把注意力拉回身边，心跳快、慌起来的时候用。', art: 'senses' },
   'anxiety-log': { id: 'anxiety-log', name: '焦虑记录', desc: '记下每天心里的浪有多大、从哪来，看出它的规律。', art: 'heart-pot' },
   'safe-corner': { id: 'safe-corner', name: '安心角落', desc: '把一个让你安心的地方写成一张明信片，再回去待一会儿。', art: 'corner-cat' },
+  'about-me': { id: 'about-me', name: '关于我', desc: '一题一题写下你自己：喜欢什么、擅长什么、看重什么、要成为谁。', art: 'mirror-cat', course: true },
+  focus: { id: 'focus', name: '专注计时器', desc: '定好这一轮做什么、做多久，计时一开就埋头做完，攒下每天的专注时长。', art: 'timer' },
+  dandelion: { id: 'dandelion', name: '自豪的蒲公英', desc: '每天写一件让你骄傲的事，攒满一朵蒲公英，再一口气吹散。', art: 'dandelion' },
+  'dear-me': { id: 'dear-me', name: '亲爱的自己', desc: '给过去、现在或将来的自己写一封信；写给将来的封起来，到日子才拆。', art: 'letters' },
+  'smart-goal': { id: 'smart-goal', name: 'SMART 目标', desc: '把想要的结果写成有数字、有截止日的目标，再定下每天的动作，天天打勾。', art: 'target' },
 };
 
 export interface MindCategory {
@@ -87,6 +97,13 @@ export const MIND_CATEGORIES: MindCategory[] = [
     desc: '心里起浪的时候，这几样随手就能用。',
     art: 'drop',
     tools: ['anxiety-journey', 'ground54321', 'breath', 'anxiety-log', 'safe-corner', 'worry-box'],
+  },
+  {
+    id: 'growth',
+    name: '自我成长感',
+    desc: '成长感来自朝着目标一步步往前走。它带来目标感和底气，让日子握在自己手里。',
+    art: 'dandelion',
+    tools: ['about-me', 'focus', 'dandelion', 'dear-me', 'smart-goal', 'diary'],
   },
 ];
 
@@ -295,6 +312,223 @@ export const SAFE_CORNER_STEPS: { key: string; label: string; hint: string }[] =
   { key: 'words', label: '你在这里做什么', hint: '看书、画画、拼乐高、趴在窗边看雨……' },
 ];
 
+// —— 关于我：五章，一题一题写 ——
+
+export interface AboutQuestion {
+  id: string;
+  q: string;
+  hint: string;
+}
+export interface AboutChapter {
+  id: string;
+  name: string;
+  desc: string;
+  questions: AboutQuestion[];
+}
+
+export const ABOUT_ME: AboutChapter[] = [
+  {
+    id: 'like',
+    name: '喜欢的',
+    desc: '让你眼睛一亮的那些东西。',
+    questions: [
+      { id: 'food', q: '最喜欢吃的一样东西', hint: '具体到哪家店、哪道菜、什么时候吃最香。' },
+      { id: 'song', q: '最近单曲循环的一首歌', hint: '歌名，再写哪一句最戳你。' },
+      { id: 'weather', q: '最喜欢的季节和天气', hint: '秋天的下午、刚下过雨的傍晚、下雪的早上……' },
+      { id: 'place', q: '待着最舒服的地方', hint: '被窝、图书馆靠窗的位子、某家店的角落……' },
+      { id: 'laugh', q: '最近一次笑出声', hint: '因为什么、和谁、在哪。' },
+    ],
+  },
+  {
+    id: 'good',
+    name: '擅长的',
+    desc: '你手里已经有的本事。',
+    questions: [
+      { id: 'praise', q: '别人常夸你什么', hint: '把原话写下来。' },
+      { id: 'fast', q: '你做起来比别人快的一件事', hint: '做题、收拾、找东西、哄人开心……' },
+      { id: 'skill', q: '学会以后最得意的一样本事', hint: '花了多久、怎么学会的。' },
+      { id: 'solved', q: '你替别人解决过的一个难题', hint: '当时怎么想到办法的。' },
+    ],
+  },
+  {
+    id: 'value',
+    name: '看重的',
+    desc: '你心里的那杆秤。',
+    questions: [
+      { id: 'friend', q: '你最看重朋友身上的哪一点', hint: '守约、有趣、说真话、靠得住……' },
+      { id: 'own', q: '哪件事一定要你自己说了算', hint: '穿什么、学什么、和谁来往……' },
+      { id: 'admire', q: '你最佩服的一个人', hint: '写名字，再写佩服Ta哪一点。' },
+      { id: 'angry', q: '最让你火大的一类事', hint: '让你火大的，往往正是你最看重的。' },
+    ],
+  },
+  {
+    id: 'future',
+    name: '要成为的',
+    desc: '往前看，你要走到哪。',
+    questions: [
+      { id: 'tuesday', q: '三年后一个普通的周二', hint: '你在哪、几点起、在忙什么。' },
+      { id: 'learn', q: '接下来要学会的一样本事', hint: '写清楚学到什么程度。' },
+      { id: 'go', q: '要去的一个地方', hint: '和谁去、去做什么。' },
+      { id: 'become', q: '十年后的你是什么样的人', hint: '三个词就够。' },
+    ],
+  },
+  {
+    id: 'manual',
+    name: '我的说明书',
+    desc: '写清楚你怎么运转，往后用自己更顺手。',
+    questions: [
+      { id: 'peak', q: '一天里精神最好的时段', hint: '几点到几点，留给最难的那件事。' },
+      { id: 'fuel', q: '压力大时最管用的一样东西', hint: '一首歌、一顿饭、一个人、一段路。' },
+      { id: 'cheer', q: '哪种夸奖最让你来劲', hint: '夸结果、夸努力、夸聪明，还是当着大家夸。' },
+      { id: 'stuck', q: '做事最容易卡在哪一步', hint: '开头、中间还是收尾，写具体。' },
+      { id: 'line', q: '一句让你立刻振作的话', hint: '谁说的都行，写原话。' },
+    ],
+  },
+];
+export const ABOUT_QUESTIONS: (AboutQuestion & { chapter: string })[] = ABOUT_ME.flatMap((c) => c.questions.map((q) => ({ ...q, chapter: c.id })));
+export const aboutQuestionOf = (id: string) => ABOUT_QUESTIONS.find((q) => q.id === id);
+
+export interface AboutAnswer {
+  text: string;
+  at: number;
+}
+
+/** 关于我写了几题 */
+export const aboutCount = (data: MindData) => ABOUT_QUESTIONS.filter((q) => data.aboutMe[q.id]?.text.trim()).length;
+
+// —— 专注计时器 ——
+
+export interface FocusSession extends Stamp {
+  /** 实际专注了几分钟 */
+  minutes: number;
+  /** 这一轮定的几分钟 */
+  plan: number;
+  /** 这一轮做什么 */
+  task: string;
+}
+export const FOCUS_LENGTHS = [15, 25, 45, 60];
+export const FOCUS_BREAK = 5;
+/** 每天专注多少分钟：起步 50，达标那天能从第二天起往上加一轮（25 分钟），只往上加 */
+export const FOCUS_GOAL_START = 50;
+export const FOCUS_GOAL_STEP = 25;
+export const FOCUS_GOAL_MAX = 600;
+
+/** date 那天的专注目标（分钟）：往前找最近一次改的 */
+export function focusGoalFor(data: MindData, date: string): number {
+  let at = '';
+  let goal = FOCUS_GOAL_START;
+  for (const [from, n] of Object.entries(data.focusGoals)) {
+    if (from <= date && from > at && Number.isFinite(n)) {
+      at = from;
+      goal = n;
+    }
+  }
+  return Math.max(FOCUS_GOAL_STEP, Math.min(FOCUS_GOAL_MAX, Math.round(goal)));
+}
+export const focusMinutesOn = (data: MindData, date: string) => data.focus.filter((f) => f.date === date).reduce((a, f) => a + f.minutes, 0);
+
+// —— 自豪的蒲公英 ——
+
+export interface ProudMoment extends Stamp {
+  text: string;
+  /** 吹散的那一刻：同一朵上的种子一起吹散，值相同；还长在花上的为空 */
+  blownAt?: number;
+}
+/** 一朵蒲公英攒满这么多颗种子就能吹 */
+export const DANDELION_SEEDS = 12;
+
+/** 连着几天写了自豪的事（今天写了从今天数，今天还空着从昨天数） */
+export function proudStreak(data: MindData, today: string): number {
+  const days = new Set(data.proud.map((p) => p.date));
+  let day = days.has(today) ? today : shiftDate(today, -1);
+  let n = 0;
+  while (days.has(day) && n < 3650) {
+    n += 1;
+    day = shiftDate(day, -1);
+  }
+  return n;
+}
+
+// —— 亲爱的自己：写给过去、现在、将来的自己 ——
+
+export type LetterTo = 'past' | 'now' | 'future';
+export const LETTER_TO: { key: LetterTo; label: string; hint: string }[] = [
+  { key: 'past', label: '过去的我', hint: '挑一个具体的时候：那时的你在扛什么、后来怎样了，现在的你要跟Ta说什么。' },
+  { key: 'now', label: '现在的我', hint: '这阵子你做成了什么、正在啃哪块硬骨头、接下来要拿下哪一件。' },
+  { key: 'future', label: '将来的我', hint: '到拆信那天，你要已经做到什么。把今天的打算原原本本写给Ta，到时候对账。' },
+];
+export const letterToOf = (key: string | undefined) => LETTER_TO.find((l) => l.key === key);
+
+export interface Letter extends Stamp {
+  to: LetterTo;
+  /** 写给哪个时候的自己（"高三那年的我"）；空着就用 LETTER_TO 的说法 */
+  whom?: string;
+  text: string;
+  /** 信纸的颜色（DIARY_PAPERS 的 key） */
+  paper: string;
+  /** 写给将来的：哪天拆 */
+  openOn?: string;
+  openedAt?: number;
+}
+/** 封着的：写给将来、等着拆的 */
+export const letterSealed = (l: Letter) => l.to === 'future' && !!l.openOn && !l.openedAt;
+
+// —— SMART 目标 ——
+
+export interface GoalHabit {
+  id: string;
+  text: string;
+}
+export interface SmartGoal {
+  id: string;
+  at: number;
+  /** 定下的那天 */
+  date: string;
+  /** 想要的（一句话） */
+  dream: string;
+  /** S 具体：做成什么 */
+  specific: string;
+  /** M 怎么算做到 */
+  measure: string;
+  /** M 的数字：目标多少、单位、现在到了多少（都可以空着） */
+  target?: number;
+  unit?: string;
+  progress?: number;
+  /** A 凭什么做得到：手里已经有的 */
+  means: string;
+  /** R 为什么要紧 */
+  why: string;
+  /** T 截止日 */
+  due: string;
+  /** 每天的动作 */
+  habits: GoalHabit[];
+  /** 每天打勾的动作 id */
+  log: Record<string, string[]>;
+  /** 拿下的那一刻和那天（节律日） */
+  doneAt?: number;
+  doneOn?: string;
+}
+export const SMART_LETTERS: { key: 'specific' | 'measure' | 'means' | 'why' | 'due'; letter: string; label: string; hint: string; color: string }[] = [
+  { key: 'specific', letter: 'S', label: '具体要做成什么', hint: '写成一个看得见的结果：「六月前四级考过 500 分」。', color: '#f08a52' },
+  { key: 'measure', letter: 'M', label: '怎么算做到', hint: '用数字说话。能填就把目标数和单位填上，往后一路记进度。', color: '#f6c94c' },
+  { key: 'means', letter: 'A', label: '凭什么做得到', hint: '你手里已经有的：时间、本事、资料、帮得上忙的人。', color: '#6fbf5a' },
+  { key: 'why', letter: 'R', label: '为什么对你要紧', hint: '做成以后，你的日子哪里会变。', color: '#7cb3dc' },
+  { key: 'due', letter: 'T', label: '哪天之前做到', hint: '挑一个日子，钉死。', color: '#b9a6ec' },
+];
+
+/** 这个目标连着几天把每天的动作全勾上（今天勾全了从今天数，今天还差着从昨天数） */
+export function goalStreak(goal: SmartGoal, today: string): number {
+  if (!goal.habits.length) return 0;
+  const full = (d: string) => goal.habits.every((h) => goal.log[d]?.includes(h.id));
+  let day = full(today) ? today : shiftDate(today, -1);
+  let n = 0;
+  while (full(day) && n < 3650 && day >= goal.date) {
+    n += 1;
+    day = shiftDate(day, -1);
+  }
+  return n;
+}
+
 export interface MindSession {
   tool: 'breath' | 'taichi' | 'meditate' | 'ground54321';
   at: number;
@@ -329,6 +563,18 @@ export interface MindData {
   journey: JourneyLog[];
   safeCorner: SafeCorner | null;
   sessions: MindSession[];
+  /** 关于我：题目 id → 写下的 */
+  aboutMe: Record<string, AboutAnswer>;
+  /** 专注计时器做完的每一轮 */
+  focus: FocusSession[];
+  /** 每天专注多少分钟：从哪天起（键）改成多少（值）。只往上加 */
+  focusGoals: Record<string, number>;
+  /** 自豪的蒲公英：每一颗种子 */
+  proud: ProudMoment[];
+  /** 亲爱的自己：写给自己的信 */
+  letters: Letter[];
+  /** SMART 目标 */
+  goals: SmartGoal[];
   /** AI 心理咨询找谁聊（角色 id）；为空时找当前的Ta */
   counselor?: string;
 }
@@ -416,6 +662,12 @@ export function emptyMind(): MindData {
     journey: [],
     safeCorner: null,
     sessions: [],
+    aboutMe: {},
+    focus: [],
+    focusGoals: {},
+    proud: [],
+    letters: [],
+    goals: [],
   };
 }
 
@@ -449,6 +701,12 @@ export function normalizeMind(v: unknown): MindData | null {
     journey: arr(m.journey),
     safeCorner: m.safeCorner && typeof m.safeCorner === 'object' ? m.safeCorner : null,
     sessions: arr(m.sessions),
+    aboutMe: rec<AboutAnswer>(m.aboutMe),
+    focus: arr(m.focus),
+    focusGoals: rec<number>(m.focusGoals),
+    proud: arr(m.proud),
+    letters: arr(m.letters),
+    goals: arr<SmartGoal>(m.goals).map((g) => ({ ...g, habits: arr<GoalHabit>(g.habits), log: rec<string[]>(g.log) })),
     ...(typeof m.counselor === 'string' && m.counselor ? { counselor: m.counselor } : {}),
   };
 }
@@ -511,7 +769,7 @@ export function dailyMood(data: MindData, from: string, to: string): Map<string,
   return new Map([...byDay].map(([d, vs]) => [d, avg(vs)]));
 }
 
-/** 那天做了哪些事（抑郁日志勾的、散步、习惯、愉快活动、感恩罐、呼吸冥想太极） */
+/** 那天做了哪些事（抑郁日志勾的、散步、习惯、愉快活动、感恩罐、呼吸冥想太极、专注、自豪的事、目标打卡） */
 export function dailyActs(data: MindData, from: string, to: string): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
   const add = (d: string, tag: string) => {
@@ -534,6 +792,9 @@ export function dailyActs(data: MindData, from: string, to: string): Map<string,
   for (const p of data.pleasant) if (p.doneAt) add(p.date, '愉快活动');
   for (const g of data.gratitude) add(g.date, '写感恩纸条');
   for (const s of data.sessions) add(s.date, s.tool === 'breath' ? '呼吸' : s.tool === 'meditate' ? '冥想' : s.tool === 'taichi' ? '太极' : '54321');
+  for (const f of data.focus) add(f.date, '专注');
+  for (const p of data.proud) add(p.date, '写自豪的事');
+  for (const g of data.goals) for (const [d, ids] of Object.entries(g.log)) if (ids.length) add(d, '目标打卡');
   return out;
 }
 
@@ -680,6 +941,33 @@ export function mindRecordsText(data: MindData, today: string, days = 14): strin
   if (data.safeCorner?.answers.place) lines.push(`安心角落：${clip(data.safeCorner.answers.place, 40)}${data.safeCorner.answers.words ? `；在那里做：${clip(data.safeCorner.answers.words, 40)}` : ''}`);
   const page = data.diary.filter((p) => inRange(p.date) && p.text.trim()).at(-1);
   if (page) lines.push(`最近一页日记（${md(page.date)}）：${clip(page.text.trim(), 160)}`);
+  const goals = data.goals.filter((g) => !g.doneOn);
+  if (goals.length) {
+    lines.push('SMART 目标：');
+    for (const g of goals.slice(-5)) {
+      const left = daysBetween(today, g.due);
+      const num = g.target ? `；进度 ${g.progress ?? 0}/${g.target}${g.unit ?? ''}` : '';
+      const doneToday = g.log[today] ?? [];
+      const habits = g.habits.length ? `；每天：${g.habits.map((h) => `${h.text}${doneToday.includes(h.id) ? '✓' : ''}`).join('、')}，连着全勾 ${goalStreak(g, today)} 天` : '';
+      lines.push(`- ${clip(g.specific || g.dream, 50)}（${md(g.due)}截止，${left >= 0 ? `还有 ${left} 天` : `过了 ${-left} 天`}）${g.measure ? `；怎么算做到：${clip(g.measure, 40)}` : ''}${num}${habits}${g.why ? `；为什么要紧：${clip(g.why, 40)}` : ''}`);
+    }
+  }
+  const won = data.goals.filter((g) => g.doneOn && inRange(g.doneOn));
+  if (won.length) lines.push(`最近拿下的目标：${won.map((g) => clip(g.specific || g.dream, 30)).join('；')}`);
+  const focus = data.focus.filter((f) => inRange(f.date));
+  if (focus.length) {
+    const todayMin = focusMinutesOn(data, today);
+    const tasks = [...new Set(focus.slice(-6).map((f) => f.task).filter(Boolean))];
+    lines.push(`专注：${focus.length} 轮，一共 ${focus.reduce((a, f) => a + f.minutes, 0)} 分钟；今天 ${todayMin}/${focusGoalFor(data, today)} 分钟${tasks.length ? `；最近在做：${tasks.map((t) => clip(t, 20)).join('、')}` : ''}`);
+  }
+  const proud = data.proud.filter((p) => inRange(p.date)).slice(-6);
+  if (proud.length) lines.push(`自豪的蒲公英（连着写了 ${proudStreak(data, today)} 天）：${proud.map((p) => `${md(p.date)} ${clip(p.text, 40)}`).join('；')}`);
+  const letters = data.letters.filter((l) => inRange(l.date) && !letterSealed(l)).slice(-3);
+  if (letters.length) lines.push(`写给自己的信：${letters.map((l) => `写给${l.whom || letterToOf(l.to)?.label}（${md(l.date)}）：${clip(l.text, 80)}`).join('；')}`);
+  const sealedLetters = data.letters.filter(letterSealed);
+  if (sealedLetters.length) lines.push(`封着的信（写给将来的自己，内容到日子才拆）：${sealedLetters.map((l) => `${md(l.openOn!)}拆`).join('、')}`);
+  const about = ABOUT_QUESTIONS.filter((q) => data.aboutMe[q.id]?.text.trim());
+  if (about.length) lines.push(`关于我（写了 ${about.length}/${ABOUT_QUESTIONS.length} 题）：${about.map((q) => `${q.q}——${clip(data.aboutMe[q.id]!.text.trim(), 40)}`).join('；')}`);
   const ses = data.sessions.filter((s) => inRange(s.date));
   if (ses.length) {
     const count = (t: MindSession['tool']) => ses.filter((s) => s.tool === t).length;

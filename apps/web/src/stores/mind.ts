@@ -1,6 +1,10 @@
 import {
   DEFAULT_HABITS,
+  DANDELION_SEEDS,
   emptyMind,
+  FOCUS_GOAL_MAX,
+  FOCUS_GOAL_STEP,
+  focusGoalFor,
   GRATITUDE_COLORS,
   HABIT_LEVEL_UP_DAYS,
   habitStreak,
@@ -15,12 +19,14 @@ import {
   type DepressionEntry,
   type DiaryPage,
   type DumpPile,
+  type Letter,
   type MindData,
   type MindSession,
   type MindToolId,
   type MoodCheck,
   type PleasantPlan,
   type SafeCorner,
+  type SmartGoal,
   type Treasure,
   type Walk,
   type WorryOutcome,
@@ -314,6 +320,143 @@ export const useMindStore = defineStore('mind', () => {
     markUsed(tool);
   }
 
+  // —— 关于我 ——
+  function saveAbout(qid: string, text: string) {
+    const t = text.trim().slice(0, 300);
+    const all = { ...d().aboutMe };
+    if (t) all[qid] = { text: t, at: Date.now() };
+    else delete all[qid];
+    d().aboutMe = all;
+    if (t) markUsed('about-me');
+  }
+
+  // —— 专注计时器 ——
+  function addFocus(minutes: number, plan: number, task: string, endedAt = Date.now()) {
+    const m = Math.round(minutes);
+    if (m < 1) return;
+    const startedAt = endedAt - m * 60_000;
+    d().focus.push({ ...stamp(startedAt), minutes: m, plan, task: task.trim().slice(0, 40) });
+    keep(d().focus);
+    markUsed('focus', dayOf(startedAt));
+  }
+  /** 从明天起每天多专注一轮（只往上加） */
+  function raiseFocusGoal() {
+    const from = shiftDate(today.value, 1);
+    const next = Math.min(FOCUS_GOAL_MAX, focusGoalFor(d(), from) + FOCUS_GOAL_STEP);
+    d().focusGoals = { ...d().focusGoals, [from]: next };
+  }
+
+  // —— 自豪的蒲公英 ——
+  /** 长在花上、等着吹散的种子，从旧到新 */
+  const seeds = computed(() => state.data?.proud.filter((p) => !p.blownAt) ?? []);
+  function addProud(text: string): boolean {
+    const t = text.trim().slice(0, 200);
+    if (!t || seeds.value.length >= DANDELION_SEEDS) return false;
+    d().proud.push({ ...stamp(), text: t });
+    keep(d().proud);
+    markUsed('dandelion');
+    return true;
+  }
+  /** 吹散这一朵：花上的种子一起记成同一个时刻 */
+  function blowDandelion() {
+    const at = Date.now();
+    for (const p of d().proud) if (!p.blownAt) p.blownAt = at;
+  }
+  function dropProud(id: string) {
+    d().proud = d().proud.filter((x) => x.id !== id);
+  }
+
+  // —— 亲爱的自己 ——
+  function addLetter(v: Pick<Letter, 'to' | 'whom' | 'text' | 'paper' | 'openOn'>) {
+    const text = v.text.trim().slice(0, 4000);
+    if (!text) return;
+    const whom = v.whom?.trim().slice(0, 20);
+    d().letters.push({ ...stamp(), to: v.to, text, paper: v.paper, ...(whom ? { whom } : {}), ...(v.to === 'future' && v.openOn ? { openOn: v.openOn } : {}) });
+    keep(d().letters);
+    markUsed('dear-me');
+  }
+  function openLetter(id: string) {
+    const l = d().letters.find((x) => x.id === id);
+    if (!l || l.openedAt) return;
+    l.openedAt = Date.now();
+    markUsed('dear-me');
+  }
+  function dropLetter(id: string) {
+    d().letters = d().letters.filter((x) => x.id !== id);
+  }
+
+  // —— SMART 目标 ——
+  type GoalDraft = Pick<SmartGoal, 'dream' | 'specific' | 'measure' | 'target' | 'unit' | 'progress' | 'means' | 'why' | 'due' | 'habits'>;
+  function saveGoal(v: GoalDraft, id?: string): string {
+    const clean = {
+      dream: v.dream.trim().slice(0, 80),
+      specific: v.specific.trim().slice(0, 120),
+      measure: v.measure.trim().slice(0, 120),
+      means: v.means.trim().slice(0, 200),
+      why: v.why.trim().slice(0, 200),
+      due: v.due,
+      habits: v.habits.map((h) => ({ id: h.id || uid('gh'), text: h.text.trim().slice(0, 30) })).filter((h) => h.text),
+    };
+    const target = v.target && v.target > 0 ? v.target : undefined;
+    const old = id ? d().goals.find((g) => g.id === id) : undefined;
+    if (old) {
+      Object.assign(old, clean);
+      if (target) {
+        old.target = target;
+        old.unit = v.unit?.trim().slice(0, 8) ?? '';
+        old.progress = Math.max(0, v.progress ?? old.progress ?? 0);
+      } else {
+        delete old.target;
+        delete old.unit;
+        delete old.progress;
+      }
+      return old.id;
+    }
+    const goal: SmartGoal = {
+      id: uid('g'),
+      at: Date.now(),
+      date: today.value,
+      ...clean,
+      ...(target ? { target, unit: v.unit?.trim().slice(0, 8) ?? '', progress: Math.max(0, v.progress ?? 0) } : {}),
+      log: {},
+    };
+    d().goals.push(goal);
+    keep(d().goals);
+    markUsed('smart-goal');
+    return goal.id;
+  }
+  const goalOf = (id: string) => state.data?.goals.find((g) => g.id === id);
+  function toggleGoalHabit(goalId: string, habitId: string) {
+    const g = goalOf(goalId);
+    if (!g) return;
+    const day = today.value;
+    const list = g.log[day] ?? [];
+    g.log = { ...g.log, [day]: list.includes(habitId) ? list.filter((x) => x !== habitId) : [...list, habitId] };
+    if (g.log[day]!.length) markUsed('smart-goal');
+  }
+  function setGoalProgress(goalId: string, value: number) {
+    const g = goalOf(goalId);
+    if (!g || !g.target || !Number.isFinite(value)) return;
+    g.progress = Math.max(0, Math.round(value * 100) / 100);
+    markUsed('smart-goal');
+  }
+  function finishGoal(goalId: string) {
+    const g = goalOf(goalId);
+    if (!g) return;
+    g.doneAt = Date.now();
+    g.doneOn = today.value;
+    markUsed('smart-goal');
+  }
+  function reopenGoal(goalId: string) {
+    const g = goalOf(goalId);
+    if (!g) return;
+    delete g.doneAt;
+    delete g.doneOn;
+  }
+  function dropGoal(goalId: string) {
+    d().goals = d().goals.filter((g) => g.id !== goalId);
+  }
+
   function setCounselor(id: string | null) {
     if (!state.data) return;
     if (id) state.data.counselor = id;
@@ -372,6 +515,23 @@ export const useMindStore = defineStore('mind', () => {
     restartJourney,
     saveSafeCorner,
     addSession,
+    saveAbout,
+    addFocus,
+    raiseFocusGoal,
+    seeds,
+    addProud,
+    blowDandelion,
+    dropProud,
+    addLetter,
+    openLetter,
+    dropLetter,
+    saveGoal,
+    goalOf,
+    toggleGoalHabit,
+    setGoalProgress,
+    finishGoal,
+    reopenGoal,
+    dropGoal,
     setCounselor,
     visitDetective,
   };
