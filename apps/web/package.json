@@ -9,6 +9,7 @@
     "build:preview": "vite build --mode preview && node scripts/make-artifact.mjs",
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test:app-icon": "node --test scripts/test-app-icon.mjs",
     "build:cubism": "node scripts/build-cubism.mjs"
   },
   "dependencies": {

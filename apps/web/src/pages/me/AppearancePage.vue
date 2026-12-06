@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { showToast } from 'vant';
 import { computed, ref } from 'vue';
+import { APP_ICONS, appIconUrl, type AppIconId } from '@/appIcon';
+import { platform } from '@/pwa';
+import nightIconPreview from '/icons/icon-192.png?inline';
+import dayIconPreview from '/icons/icon-day-192.png?inline';
 import Avatar from '@/components/common/Avatar.vue';
 import HScroll from '@/components/common/HScroll.vue';
 import ImagePick from '@/components/common/ImagePick.vue';
@@ -22,6 +26,15 @@ import { PALETTES, type Palette, type PaletteId } from '@/theme/palettes';
 const app = useAppStore();
 const chars = useCharacterStore();
 const looks = useAppearanceStore();
+const os = platform();
+// 单文件 Artifact 也能显示选择项；正式 PWA 用可缓存的静态图标。
+const previewIcons = import.meta.env.MODE === 'preview' ? { night: nightIconPreview, day: dayIconPreview } : null;
+function chooseAppIcon(id: AppIconId) {
+  if (looks.settings.appIcon === id) return;
+  const saved = looks.setAppIcon(id);
+  const name = APP_ICONS.find((icon) => icon.id === id)!.name;
+  showToast(saved ? `已选择${name}图标` : '已切换，但本机存储不可用，重新打开后会恢复');
+}
 const theme = computed<ThemeSetting>({ get: () => app.themeSetting, set: (v) => app.setTheme(v) });
 const accentFrom = computed({ get: () => looks.settings.accentFrom, set: (v) => looks.setAccentFrom(v) });
 const split = computed({ get: () => looks.settings.splitPalettes, set: (v: boolean) => looks.setSplit(v) });
@@ -96,6 +109,34 @@ const reduceMotion = ref(false);
           ]"
         />
       </div>
+
+      <div class="group-title">App 图标</div>
+      <div class="app-icon-options px-4" role="group" aria-label="App 图标" aria-describedby="app-icon-hint">
+        <button
+          v-for="icon in APP_ICONS"
+          :key="icon.id"
+          type="button"
+          class="app-icon-choice press"
+          :class="{ selected: looks.settings.appIcon === icon.id }"
+          :aria-label="`${icon.name} App 图标`"
+          :aria-pressed="looks.settings.appIcon === icon.id"
+          :data-app-icon="icon.id"
+          @click="chooseAppIcon(icon.id)"
+        >
+          <span class="app-icon-preview">
+            <img :src="previewIcons?.[icon.id] ?? appIconUrl(icon.preview)" alt="" width="56" height="56" />
+            <span v-if="looks.settings.appIcon === icon.id" class="check" aria-hidden="true"><span class="i-lucide-check" /></span>
+          </span>
+          <span class="app-icon-name">{{ icon.name }}</span>
+          <span class="app-icon-description">{{ icon.description }}</span>
+        </button>
+      </div>
+      <p id="app-icon-hint" class="note">图标单独选择，不随界面日夜模式切换；下次打开会保留。</p>
+      <p v-if="os === 'ios'" class="note">
+        iPhone / iPad 已有的主屏幕图标不会立即改变。可在 Safari 中选好图标，再通过分享菜单添加到主屏幕；新添加的 App 可能使用独立数据，请先备份。
+      </p>
+      <p v-else class="note">浏览器图标会立即切换。已安装的主屏幕图标由系统更新，可能需要重新打开 App 并确认图标更新。</p>
+      <RouterLink to="/me/install" class="app-icon-help">查看安装说明 <span class="i-lucide-chevron-right" aria-hidden="true" /></RouterLink>
 
       <div class="group-title">配色</div>
       <template v-for="row in ROWS" :key="row.which">
@@ -239,6 +280,56 @@ const reduceMotion = ref(false);
   margin: 4px 16px 6px;
   font-size: 12.5px;
   color: var(--ink-3);
+}
+.app-icon-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.app-icon-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 8px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.app-icon-choice.selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.app-icon-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.app-icon-preview {
+  position: relative;
+  display: block;
+}
+.app-icon-preview img {
+  display: block;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+}
+.app-icon-preview .check {
+  top: 2px;
+  right: 2px;
+  width: 15px;
+  height: 15px;
+  font-size: 10px;
+}
+.app-icon-name { font-size: 14px; font-weight: 600; }
+.app-icon-description { font-size: 12px; color: var(--ink-3); }
+.app-icon-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 16px 4px;
+  font-size: 13px;
+  color: var(--accent-ink);
 }
 .pal {
   display: flex;

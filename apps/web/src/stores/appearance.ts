@@ -1,6 +1,8 @@
 import type { ChatBackground } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, reactive, watch } from 'vue';
+import { APPEARANCE_STORAGE_KEY, applyAppIcon, readAppIcon, type AppIconId } from '@/appIcon';
+import { invalidateInstallPrompt } from '@/pwa';
 import { useAppStore } from './app';
 import { DEFAULT_PALETTE, paletteVars, seedsOf, type PaletteId } from '@/theme/palettes';
 import { uid } from '@/utils/id';
@@ -11,12 +13,13 @@ import { compressImage } from '@/utils/image';
  * 骨架阶段存在本机 localStorage（图片压缩后单独存）；M1 起改存 IndexedDB，
  * 图片按内容哈希传到 R2，随 Chat.background、Character.avatar、Persona.avatar 同步到其他设备。
  */
-const KEY = 'ai-mobile:appearance';
+const KEY = APPEARANCE_STORAGE_KEY;
 const IMG_PREFIX = 'ai-mobile:img:';
 
 export const DEFAULT_BACKGROUND: Omit<ChatBackground, 'assetKey'> = { dim: 30, blur: 0 };
 
 interface Stored {
+  appIcon: AppIconId;
   dayPalette: PaletteId;
   nightPalette: PaletteId;
   /** 白天和夜里分开选配色 */
@@ -30,6 +33,7 @@ interface Stored {
 }
 
 const DEFAULTS: Stored = {
+  appIcon: 'night',
   dayPalette: DEFAULT_PALETTE,
   nightPalette: DEFAULT_PALETTE,
   splitPalettes: false,
@@ -61,7 +65,7 @@ export type AvatarOwner = 'character' | 'persona';
 
 export const useAppearanceStore = defineStore('appearance', () => {
   const app = useAppStore();
-  const s = reactive<Stored>({ ...DEFAULTS, ...readJson<Stored>(KEY) });
+  const s = reactive<Stored>({ ...DEFAULTS, ...readJson<Stored>(KEY), appIcon: readAppIcon() });
   /** 图片 key → data URL（内存里一份，localStorage 里一份） */
   const images = reactive<Record<string, string>>({});
 
@@ -92,6 +96,13 @@ export const useAppearanceStore = defineStore('appearance', () => {
   /** 存设置；返回 false 表示本机存不下（这次打开仍然有效） */
   function persist(): boolean {
     return tryWrite(KEY, JSON.stringify(s));
+  }
+
+  function setAppIcon(id: AppIconId): boolean {
+    if (s.appIcon !== id) invalidateInstallPrompt();
+    s.appIcon = id;
+    applyAppIcon(id);
+    return persist();
   }
 
   /** 存一张图，返回 key 和是否存进了本机 */
@@ -222,6 +233,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
 
   return {
     settings: s,
+    setAppIcon,
     paletteId,
     paletteAccent,
     setPalette,
