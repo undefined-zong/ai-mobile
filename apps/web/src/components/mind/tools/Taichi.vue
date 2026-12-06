@@ -7,36 +7,109 @@ import { useMindStore } from '@/stores/mind';
 
 /**
  * 西瓜太极拳：小猫抱着一个西瓜，八个动作一个 10 秒，跟着做一套（80 秒）。
- * 西瓜和身子的位置每一帧往这个动作的位置挪（云手是绕圈），手臂从肩膀连到西瓜。
+ * 每一式都是一直在动的：一式里同一个动作连着做两遍（云手画两圈、收势一口长气），每一遍从胸前出发、回到胸前，
+ * 所以一式接下一式也连着，中间没有停住的时候。还没开始、打完了，小猫抱着西瓜跟着呼吸轻轻起伏；只有点暂停才定住。
+ * 西瓜和身子每一帧往这一刻的位置跟过去（稍微慢半拍，动作更柔），手臂从肩膀连到西瓜。
  * 头、身子、两只脚、两条胳膊合成一个剪影（先画粗描边，再盖填充），接缝处没有线；西瓜在最前面，两只爪子扶在西瓜两边。
  */
 const mind = useMindStore();
+interface Pose {
+  /** 西瓜的位置、大小（小一点 = 推远了） */
+  x: number;
+  y: number;
+  s: number;
+  /** 身子歪多少度、往下沉多少（负的是往上拔） */
+  tilt: number;
+  sink: number;
+}
 interface Move {
   name: string;
   cue: string;
-  /** 西瓜的位置、大小，身子歪多少度、往下沉多少 */
-  at: (t: number) => { x: number; y: number; s: number; tilt: number; sink: number };
+  /** 这一式里第 t 秒（0~10）的样子 */
+  at: (t: number) => Pose;
 }
-const still = (x: number, y: number, s = 1, tilt = 0, sink = 0) => () => ({ x, y, s, tilt, sink });
+/** 胸前抱着西瓜：每一遍从这里出发、回到这里 */
+const HOME: Pose = { x: 100, y: 132, s: 1, tilt: 0, sink: 0 };
+/** 0 → 1 → 0，一个来回 period 秒，两头慢中间快 */
+const wave = (t: number, period: number) => (1 - Math.cos((2 * Math.PI * t) / period)) / 2;
 const MOVES: Move[] = [
-  { name: '起势', cue: '两手抱着西瓜在胸前，脚分开和肩一样宽，吸气。', at: still(100, 132) },
-  { name: '托西瓜', cue: '把西瓜托过头顶，手臂伸直，整个人往上拔。', at: still(100, 30, 1, 0, -4) },
-  { name: '推西瓜', cue: '西瓜收回胸前，再往前推出去，一边推一边呼气。', at: (t) => ({ x: 100, y: 130, s: 0.84 + 0.16 * Math.cos((t / 10) * Math.PI * 2), tilt: 0, sink: 2 }) },
-  { name: '左揽', cue: '抱着西瓜转向左边，眼睛跟着西瓜走。', at: still(48, 124, 1, -10, 4) },
-  { name: '右揽', cue: '再转到右边，腰带着手走。', at: still(152, 124, 1, 10, 4) },
-  { name: '云手', cue: '西瓜在身前画一个大圆，一圈接一圈。', at: (t) => ({ x: 100 + 44 * Math.cos((t / 5) * Math.PI * 2), y: 150 + 26 * Math.sin((t / 5) * Math.PI * 2), s: 1, tilt: 6 * Math.cos((t / 5) * Math.PI * 2), sink: 4 }) },
-  { name: '下按', cue: '屈膝沉肩，把西瓜轻轻按到肚子前面。', at: still(100, 168, 1, 0, 12) },
-  { name: '收势', cue: '站直，西瓜抱回胸前，吸一口气，再长长地呼出来。', at: still(100, 132) },
+  {
+    name: '起势',
+    cue: '抱着西瓜，吸气慢慢抬到胸口上面，呼气屈膝往下落，一起一落做两遍。',
+    at: (t) => {
+      const a = Math.sin((2 * Math.PI * t) / 5);
+      return { ...HOME, y: 132 - 16 * a, sink: 5 * wave(t, 5) };
+    },
+  },
+  {
+    name: '托西瓜',
+    cue: '把西瓜托过头顶，手臂伸直，整个人往上拔，再慢慢放回胸前，做两遍。',
+    at: (t) => {
+      const w = wave(t, 5);
+      return { ...HOME, y: 132 - 102 * w, sink: -4 * w };
+    },
+  },
+  {
+    name: '推西瓜',
+    cue: '西瓜从胸前往前推出去，一边推一边呼气，再收回来，做两遍。',
+    at: (t) => {
+      const w = wave(t, 5);
+      return { ...HOME, y: 132 - 4 * w, s: 1 - 0.18 * w, sink: 3 * w };
+    },
+  },
+  {
+    name: '左揽',
+    cue: '腰带着手，把西瓜揽到左边，眼睛跟着走，再回到中间，做两遍。',
+    at: (t) => {
+      const w = wave(t, 5);
+      return { x: 100 - 52 * w, y: 132 - 8 * w, s: 1, tilt: -10 * w, sink: 4 * w };
+    },
+  },
+  {
+    name: '右揽',
+    cue: '换右边，腰带着手揽过去，再回到中间，做两遍。',
+    at: (t) => {
+      const w = wave(t, 5);
+      return { x: 100 + 52 * w, y: 132 - 8 * w, s: 1, tilt: 10 * w, sink: 4 * w };
+    },
+  },
+  {
+    name: '云手',
+    cue: '西瓜在身前画一个大圆，从胸前往右、往下、往左再回来，一圈接一圈，画两圈。',
+    at: (t) => {
+      const a = (2 * Math.PI * t) / 5;
+      return { x: 100 + 44 * Math.sin(a), y: 148 - 16 * Math.cos(a), s: 1, tilt: 6 * Math.sin(a), sink: 2 + 2 * wave(t, 2.5) };
+    },
+  },
+  {
+    name: '下按',
+    cue: '屈膝沉肩，把西瓜按到肚子前面，再慢慢站起来，做两遍。',
+    at: (t) => {
+      const w = wave(t, 5);
+      return { ...HOME, y: 132 + 36 * w, sink: 12 * w };
+    },
+  },
+  {
+    name: '收势',
+    cue: '西瓜抱回胸前，跟着一口长长的呼吸，抬一点，再慢慢落定。',
+    at: (t) => {
+      const w = wave(t, 10);
+      return { ...HOME, y: 132 - 12 * w, sink: -2 * w };
+    },
+  },
 ];
+/** 还没开始、打完了：抱着西瓜跟着呼吸轻轻起伏，一口气 4 秒 */
+const idlePose = (t: number): Pose => ({ ...HOME, y: 132 - 5 * Math.sin((2 * Math.PI * t) / 4), sink: 1.5 * wave(t, 4) });
 const SEC = 10;
 const TOTAL = MOVES.length * SEC;
 
 const running = ref(false);
 const done = ref(false);
 const elapsed = ref(0);
-const pose = ref({ x: 100, y: 132, s: 1, tilt: 0, sink: 0 });
+const pose = ref<Pose>({ ...HOME });
 let raf = 0;
 let last = 0;
+let idleT = 0;
 let chime: Chime | null = null;
 
 const idx = computed(() => Math.min(MOVES.length - 1, Math.floor(elapsed.value / SEC)));
@@ -45,8 +118,11 @@ function frame(now: number) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (running.value) elapsed.value += dt;
-  const target = move.value.at(elapsed.value - idx.value * SEC);
-  const k = 1 - Math.pow(0.04, dt);
+  // 没开始、打完了：跟着呼吸起伏；打着的、暂停的：这一式这一秒的样子（暂停时 elapsed 停着，就定在那儿）
+  const idle = !running.value && (elapsed.value === 0 || done.value);
+  if (idle) idleT += dt;
+  const target = idle ? idlePose(idleT) : move.value.at(Math.min(SEC, elapsed.value - idx.value * SEC));
+  const k = 1 - Math.pow(0.02, dt);
   const p = pose.value;
   pose.value = { x: p.x + (target.x - p.x) * k, y: p.y + (target.y - p.y) * k, s: p.s + (target.s - p.s) * k, tilt: p.tilt + (target.tilt - p.tilt) * k, sink: p.sink + (target.sink - p.sink) * k };
   if (running.value && elapsed.value >= TOTAL) return finish();
@@ -74,9 +150,10 @@ function pause() {
 function finish() {
   running.value = false;
   done.value = true;
+  idleT = 0;
   chime?.ring(2);
   mind.addSession('taichi', TOTAL);
-  // 收势的样子留着
+  // 收势落定以后接着跟呼吸起伏
   raf = requestAnimationFrame(frame);
 }
 onBeforeUnmount(() => {
