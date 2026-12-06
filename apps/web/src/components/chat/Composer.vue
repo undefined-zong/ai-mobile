@@ -65,7 +65,7 @@ const ACTIONS = [
   { id: 'workout', label: '健身', icon: 'i-lucide-dumbbell' },
   ...(['study'] as const).map(sceneAction),
   { id: 'note', label: '记一笔', icon: 'i-lucide-notebook-pen' },
-  ...(['sleep', 'rest'] as const).map(sceneAction),
+  ...(['sleep', 'rest', 'mind'] as const).map(sceneAction),
   { id: 'home', label: '共同的家', icon: 'i-lucide-house-heart' },
   { id: 'heart', label: '心跳', icon: 'i-lucide-heart-pulse' },
   { id: 'parallel', label: '平行时空', icon: 'i-lucide-orbit' },

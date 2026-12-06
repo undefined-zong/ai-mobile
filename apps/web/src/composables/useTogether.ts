@@ -128,6 +128,7 @@ export function useTogether(
   const goHome = () => withHer('/scene/home', { at: 'real:home' });
   const goHeart = () => withHer('/scene/heart');
   const goEscape = () => withHer('/scene/escape');
+  const goMind = () => withHer('/scene/mind');
   const goParallel = () => who.value && withHer(`/parallel/${encodeURIComponent(who.value.id)}`);
   const goPiggy = () => who.value && withHer(`/piggy/${encodeURIComponent(who.value.id)}`);
   const goCall = () => who.value && withHer(`/call/${who.value.id}`);
@@ -135,7 +136,7 @@ export function useTogether(
   const sceneDef = (id: SceneId) => SCENES.find((s) => s.id === id)!;
   const rank = (id: SceneId) => (COMMON.includes(id) ? COMMON.indexOf(id) : COMMON.length);
   /**
-   * 她世界里能做的活动（常用的排前面）+ 打电话、共同的家、心跳、戳戳乐、共同存钱罐、出逃。
+   * 她世界里能做的活动（常用的排前面）+ 打电话、共同的家、心跳、戳戳乐、共同存钱罐、出逃、心理健康。
    * 平行时空和戳戳乐换了位置：平行时空排在戳戳乐原来那格，戳戳乐挪到心跳后面。
    */
   const tiles = computed((): TogetherTile[] => {
@@ -145,6 +146,7 @@ export function useTogether(
     const home = sceneDef('home');
     const heart = sceneDef('heart');
     const escape = sceneDef('escape');
+    const mind = sceneDef('mind');
     const unread = parallel.unreadOf(c.id);
     const sceneTile = (s: (typeof scenes)[number]): TogetherTile => ({
       key: s.id,
@@ -166,8 +168,9 @@ export function useTogether(
       ...(poke ? [sceneTile(poke)] : [parallelTile]),
       { key: 'piggy', name: '存钱罐', icon: 'i-lucide-piggy-bank', tint: '#f2b8c6', where: piggy.tileWhere(c.id, c.name), run: goPiggy },
       { key: 'escape', name: escape.name, icon: escape.icon, tint: escape.tint, where: `带${c.name}去远方`, run: goEscape },
+      { key: 'mind', name: mind.name, icon: mind.icon, tint: mind.tint, where: `${c.name}陪你`, run: goMind },
     ];
   });
 
-  return { world, here, placesFor, activityAt, defaultPlace, nowAction, tiles, goHome, goHeart, goParallel, goPiggy, goCall, goEscape };
+  return { world, here, placesFor, activityAt, defaultPlace, nowAction, tiles, goHome, goHeart, goParallel, goPiggy, goCall, goEscape, goMind };
 }

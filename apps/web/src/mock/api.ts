@@ -20,6 +20,7 @@ export function defaultRoutes(): AgentRoute[] {
     // 休息：同约会，单独的一项设置，没单独设置前先跟随「陪伴 · 快速」
     { role: 'rest', follow: 'companion', api: null, backup: null, runsOn: 'device' },
     // 心跳（打字聊天）：单独的一项设置，没单独设置前先跟随主对话（改成单独设置后只给心跳用，不和主对话共用）
+    { role: 'mind', follow: 'main', api: null, backup: null, runsOn: 'device' },
     { role: 'heart', follow: 'main', api: null, backup: null, runsOn: 'device' },
     { role: 'sidestory', follow: 'main', api: null, backup: null, runsOn: 'auto', params: { temperature: 1 }, dailyTokenBudget: 60_000 },
     // 创意工坊写小说：要写长文，默认跟随主对话（想用文笔更好、上下文更长的模型就单独设置）

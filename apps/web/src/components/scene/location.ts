@@ -121,6 +121,8 @@ export const SCENE_FIGURE_LAYOUTS: FigureEntry[] = [
   { id: 'rest:view', scene: 'rest', label: '散步 / 泡澡（会动的背景）', layout: { left: 66, bottom: 22, height: 60 } },
   { id: 'rest:nap', scene: 'rest', label: '午睡', layout: { left: 50, bottom: 30, height: 50 } },
   { id: 'rest:sit', scene: 'rest', label: '静坐', layout: { left: 76, bottom: 34, height: 44 } },
+  // 心理健康：面板占下半截，人站在右上，左边留给她的话
+  { id: 'mind', scene: 'mind', layout: { left: 70, bottom: 50, height: 40 } },
   // 聚焦主题的首页：下面压着她的台词、回复栏，人往上站一点
   { id: 'focus', scene: 'free', name: '聚焦主题', label: '首页', layout: { left: 50, bottom: 12, height: 78 } },
   // 聚焦主题的完整对话：上面只露出一截，脸放在那一截的正中
