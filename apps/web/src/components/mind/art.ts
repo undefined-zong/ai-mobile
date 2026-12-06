@@ -310,7 +310,7 @@ export function moodFace(mood: string, color: string): string {
   const dots = (y = 66.8) => `<circle cx="44" cy="${y}" r="4" fill="${INK}" stroke="none"/><circle cx="76" cy="${y}" r="4" fill="${INK}" stroke="none"/>`;
   switch (mood) {
     case 'great':
-      return base(`<path d="M38 68 q6 -8 12 0 M70 68 q6 -8 12 0"/>`, `<path d="M52 79 Q60 90 68 79Z" fill="${NOSE}" stroke-width="2.6"/>`, sparkle(107, 15, 6, CREAM));
+      return base(`<path d="M38 68 q6 -8 12 0 M70 68 q6 -8 12 0"/>`, `<path d="M52 79 Q60 90 68 79Z" fill="${NOSE}" stroke-width="2.6"/>`, sparkle(60, 17, 6.5, CREAM));
     case 'good':
       return base(dots(), `<path d="M53 79 Q60 85 67 79"/>`);
     case 'okay':
