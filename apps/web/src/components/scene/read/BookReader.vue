@@ -2,7 +2,7 @@
 import { errorText } from '@app/ai';
 import { clipRich, expressionField, repairJsonLatex, type MessagePart } from '@app/shared';
 import { showToast } from 'vant';
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import RichText from '@/components/common/RichText.vue';
 import PdfPage from '@/components/scene/PdfPage.vue';
@@ -266,11 +266,28 @@ function goChapter(i: number) {
   onShown();
 }
 
-/** 翻到一页：显示这页上她已经写好的批注，识图和她都往后多读两页 */
+/** 翻到一页：回到这页开头，显示这页上她已经写好的批注，识图和她都往后多读两页 */
 function onShown() {
+  toPageTop();
   showPending();
   prefetchPages();
   void requestNotes();
+}
+
+/** 书页（原版、文字两种看法共用） */
+const paperEl = ref<HTMLElement | null>(null);
+/** 翻页后书页滚回这一页的开头（放大后也回到左边）；屏幕矮、面板整个往上滚过时，面板也滚回露出书页上沿 */
+function toPageTop() {
+  void nextTick(() => {
+    const el = paperEl.value;
+    if (!el) return;
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+    const panel = el.parentElement;
+    if (!panel) return;
+    const above = panel.getBoundingClientRect().top - el.getBoundingClientRect().top;
+    if (above > 0) panel.scrollTop -= above;
+  });
 }
 
 // —— 扫描页、公式页：识图提前读，读好之前这一页原样显示 ——
@@ -652,7 +669,7 @@ function onPageCount(n: number) {
       </div>
 
       <!-- 原版页面 -->
-      <div v-if="view === 'page'" class="paper">
+      <div v-if="view === 'page'" ref="paperEl" class="paper">
         <PdfPage :book-id="book.id" :page="viewPage" :zoom="zoom" @pages="onPageCount" />
         <div v-if="pageScan !== null" class="scan-bar">
           <van-loading v-if="reading.has(pageScan)" size="13px" />
@@ -667,7 +684,7 @@ function onPageCount(n: number) {
       </div>
 
       <!-- 重排成文字 -->
-      <div v-else class="paper">
+      <div v-else ref="paperEl" class="paper">
         <template v-for="{ p, text, scan, math } in items" :key="p">
           <!-- 还没转成文字的扫描页、公式页：先原样显示 -->
           <div v-if="scan !== null" class="scan">

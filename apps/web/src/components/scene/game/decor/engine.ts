@@ -31,8 +31,8 @@ import { disposeSurfaces, setSurfaceGlow, surface } from './surfaces';
 /**
  * 装修小屋的 3D 画面（three.js）：娃娃屋式的一间屋子（后墙 + 左墙 + 地面），家具、两个 Q 版小人。
  * - 布置：点家具选中，按住选中的家具拖着挪（对齐半格，放不下的地方变红、松手弹回去）。
- * - 视角：两根手指一起拖是挪视角（看的中心不出屋子），两指一起上下划是调俯仰，两指拧着转是转视角，捏合是缩放；
- *   一根手指只管点选和拖家具（鼠标还是按住左键拖着转、右键拖着挪、滚轮缩放）。
+ * - 视角：一根手指上下划是调俯仰（按在选中的家具上就是拖家具，轻点照旧是点选）；
+ *   两根手指一起拖是挪视角（看的中心不出屋子），两指拧着转是转视角，捏合是缩放（鼠标还是按住左键拖着转、右键拖着挪、滚轮缩放）。
  * - 逛逛：点地面你的小人走过去，点沙发、椅子坐下，点床躺下；点小人蹦一下。
  * 她的小人自己在屋里走走、坐坐。
  * 一套小屋有好几个房间，这里一次只显示一间：换了房间（room.id 变了）小人回到屋子中间、视角回正。
@@ -122,11 +122,8 @@ export class DecorEngine {
   /** 屏幕上的手指（触屏）：两根时拧着转视角 */
   private fingers = new Map<number, { x: number; y: number }>();
   private twist: number | null = null;
-  /**
-   * 两指手势刚开始先不动，等手指走出一小段再定是哪一种，定了这一次就不变（像地图）：
-   * 两指一起上下划（不捏不拧）是调俯仰（tilt）；别的（左右、斜着、捏合、拧）都是挪 + 缩放 + 拧着转（move）
-   */
-  private gesture: { kind: 'wait' | 'tilt' | 'move'; mid: { x: number; y: number }; spread: number; angle: number; lastY: number } | null = null;
+  /** 一根手指调俯仰：从哪儿按下、上一次在多高；走出点按的范围（8px）才开始转，转了这一下就算拖、松手也不算点 */
+  private tilt: { x: number; y: number; lastY: number; on: boolean } | null = null;
   private readonly reduceMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   constructor(
@@ -176,7 +173,7 @@ export class DecorEngine {
     this.controls.minPolarAngle = 0.35;
     this.controls.maxPolarAngle = 1.22;
     this.controls.rotateSpeed = 0.7;
-    // 触屏：一根手指不动视角（留给点选、拖家具），两根手指一起拖是挪、捏合是缩放；两指拧着转在 onMove 里自己算
+    // 触屏：一根手指上下划调俯仰、两指拧着转都在 onMove 里自己算（一根手指还要留给点选、拖家具）；两根手指一起拖是挪、捏合是缩放
     this.controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN };
 
     this.resizeObs = new ResizeObserver(() => this.resize());
@@ -1101,54 +1098,29 @@ export class DecorEngine {
     return Math.atan2(b!.y - a!.y, b!.x - a!.x);
   }
 
-  /** 两根手指的中点和间距 */
-  private fingerSpan(): { mid: { x: number; y: number }; spread: number } {
-    const [a, b] = [...this.fingers.values()];
-    return { mid: { x: (a!.x + b!.x) / 2, y: (a!.y + b!.y) / 2 }, spread: Math.hypot(b!.x - a!.x, b!.y - a!.y) };
-  }
-
   private liftFinger(e: PointerEvent) {
     this.fingers.delete(e.pointerId);
-    if (this.fingers.size < 2) {
-      this.twist = null;
-      this.gesture = null;
-      this.controls.enablePan = true;
-      this.controls.enableZoom = true;
-    }
+    if (this.fingers.size < 2) this.twist = null;
   }
 
-  /**
-   * 两指移动（在 OrbitControls 之前处理同一个事件）：还没定时让它先别动；定成"挪"就放开它，
-   * 它从手势开头算起，一下补上刚才走的那一段；定成"调俯仰"就一直不让它挪和缩放，这里自己转。
-   */
+  /** 一根手指上下划调俯仰：和鼠标左键上下拖一样，手指往下划，从更高的地方往下看 */
+  private oneFingerTilt(e: PointerEvent) {
+    const t = this.tilt;
+    if (!t) return;
+    if (!t.on) {
+      if (Math.hypot(e.clientX - t.x, e.clientY - t.y) < 8) return;
+      // 从按下的地方算起，刚才走的那一小段一起补上
+      t.on = true;
+    }
+    const h = this.canvas.clientHeight || 1;
+    this.controls.rotateUp(((2 * Math.PI * (e.clientY - t.lastY)) / h) * this.controls.rotateSpeed);
+    t.lastY = e.clientY;
+  }
+
+  /** 两指移动：两指拧着转（挪和缩放交给 OrbitControls） */
   private twoFingerMove() {
-    const g = this.gesture;
-    if (!g) return;
-    const { mid, spread } = this.fingerSpan();
-    const angle = this.fingerAngle();
-    if (g.kind === 'wait') {
-      const dx = mid.x - g.mid.x;
-      const dy = mid.y - g.mid.y;
-      const moved = Math.hypot(dx, dy);
-      const pinch = Math.abs(spread - g.spread);
-      const turn = Math.abs(Math.atan2(Math.sin(angle - g.angle), Math.cos(angle - g.angle)));
-      if (moved < 10 && pinch < 10 && turn < 0.08) {
-        this.controls.enablePan = false;
-        this.controls.enableZoom = false;
-        return;
-      }
-      g.kind = Math.abs(dy) > Math.abs(dx) * 1.5 && pinch < moved * 0.6 && turn < 0.15 ? 'tilt' : 'move';
-      this.controls.enablePan = g.kind === 'move';
-      this.controls.enableZoom = g.kind === 'move';
-    }
-    if (g.kind === 'tilt') {
-      // 和鼠标左键上下拖一样：手指往下划，从更高的地方往下看
-      const h = this.canvas.clientHeight || 1;
-      this.controls.rotateUp(((2 * Math.PI * (mid.y - g.lastY)) / h) * this.controls.rotateSpeed);
-      g.lastY = mid.y;
-      return;
-    }
     if (this.twist === null) return;
+    const angle = this.fingerAngle();
     // 两指拧着转：屋子跟着手指转（相机绕着看的中心反着转）
     const d = Math.atan2(Math.sin(angle - this.twist), Math.cos(angle - this.twist));
     this.twist = angle;
@@ -1160,16 +1132,16 @@ export class DecorEngine {
     if (e.pointerType === 'touch') {
       this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.fingers.size === 2 && !this.drag) {
-        // 第二根手指落下：这是要动视角，不算点了一下
+        // 第二根手指落下：这是要挪、拧、捏视角，不算点了一下，一根手指的俯仰也停下
         this.twist = this.fingerAngle();
-        const { mid, spread } = this.fingerSpan();
-        this.gesture = { kind: 'wait', mid, spread, angle: this.twist, lastY: mid.y };
+        this.tilt = null;
         this.down = null;
       }
     }
     if (!e.isPrimary || !this.room) return;
     const hit = this.pick(e);
     this.down = { x: e.clientX, y: e.clientY, t: performance.now(), id: hit.id, chibi: hit.chibi, pointer: e.pointerId };
+    this.tilt = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY, lastY: e.clientY, on: false } : null;
     if (this.mode === 'edit' && hit.id && hit.id === this.selected) {
       const v = this.items.get(hit.id)!;
       const at = this.dragPoint(e, v.item);
@@ -1182,6 +1154,7 @@ export class DecorEngine {
         reason: '',
         moved: false,
       };
+      this.tilt = null;
       this.controls.enabled = false;
       this.canvas.setPointerCapture(e.pointerId);
     }
@@ -1239,6 +1212,7 @@ export class DecorEngine {
     if (e.pointerType === 'touch' && this.fingers.has(e.pointerId)) {
       this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (this.fingers.size === 2 && !this.drag) this.twoFingerMove();
+      else if (this.fingers.size === 1 && e.pointerId === this.down?.pointer) this.oneFingerTilt(e);
     }
     const drag = this.drag;
     if (!drag || e.pointerId !== this.down?.pointer || !this.room) return;
@@ -1291,10 +1265,12 @@ export class DecorEngine {
     // 别的手指抬起来：正在拖的、正在按的不受影响
     if (down && e.pointerId !== down.pointer) return;
     const drag = this.drag;
+    const tilted = this.tilt?.on ?? false;
     this.down = null;
     this.drag = null;
+    this.tilt = null;
     this.controls.enabled = true;
-    if (!down || !this.room) return;
+    if (!down || !this.room || tilted) return;
     if (drag?.moved) {
       if (drag.ok && drag.to) this.events.move(drag.id, drag.to);
       else {
@@ -1351,6 +1327,7 @@ export class DecorEngine {
     if (this.drag?.moved && this.room) this.setRoom(this.room);
     this.drag = null;
     this.down = null;
+    this.tilt = null;
     this.controls.enabled = true;
   };
 
