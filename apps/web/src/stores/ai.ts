@@ -48,7 +48,10 @@ function validApi(x: unknown): FeatureApi | null {
   if (!x || typeof x !== 'object') return null;
   const a = x as Partial<FeatureApi>;
   if (typeof a.channel !== 'string') return null;
-  return { ...a, channel: a.channel, baseUrl: typeof a.baseUrl === 'string' ? a.baseUrl : '', model: typeof a.model === 'string' ? a.model : '', models: Array.isArray(a.models) ? a.models.filter((m) => typeof m === 'string') : [] };
+  const models = Array.isArray(a.models) ? a.models.filter((m) => typeof m === 'string') : [];
+  // Fish Audio 后来的免费模型 s3-pro-free（官方用它替换了 s2.1-pro-free）：以前存的模型列表里补上
+  if (a.channel === 'fish-audio' && models.length && !models.includes('s3-pro-free')) models.unshift('s3-pro-free');
+  return { ...a, channel: a.channel, baseUrl: typeof a.baseUrl === 'string' ? a.baseUrl : '', model: typeof a.model === 'string' ? a.model : '', models };
 }
 
 /**

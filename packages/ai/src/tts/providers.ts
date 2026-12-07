@@ -138,39 +138,75 @@ export async function minimaxSpeech(ep: Endpoint, call: TtsCall): Promise<TtsOut
   return { bytes, mime: sniffAudioMime(bytes, MIME[format]), model };
 }
 
-/** 音色可以直接粘 Fish Audio 模型页的网址（…/m/<id>、…?modelId=<id>）：取出里面的 reference_id */
-export function fishReferenceId(voice: string): string {
-  const v = voice.trim();
-  if (!/^https?:\/\//i.test(v)) return v;
-  try {
-    const u = new URL(v);
-    return u.searchParams.get('modelId') || u.pathname.match(/\/m\/([^/]+)/)?.[1] || v;
-  } catch {
-    return v;
-  }
+/** Fish Audio 接口认的 reference_id：1~128 个字母、数字、_ 或 - */
+const FISH_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** 网址里的 Fish Audio 音色 id：…?modelId=<id>（文字转语音页）、…/m/<id>（模型页），带不带 https:// 都认 */
+function fishIdInUrl(text: string): string {
+  const m = text.match(/[?&#]modelId=([A-Za-z0-9_-]{1,128})(?![A-Za-z0-9_-])/i) ?? text.match(/fish\.audio\/(?:[^?#\s]*\/)?m\/([A-Za-z0-9_-]{1,128})(?![A-Za-z0-9_-])/i);
+  return m?.[1] ?? '';
 }
 
 /**
- * Fish Audio：POST https://api.fish.audio/v1/tts，模型放在 model 请求头（不填时服务端用它的默认模型），
- * voiceId 是音色模型页上的 reference_id。情绪标记加在正文前：S1 用圆括号，S2 以后（含不填模型时的默认模型）用方括号。
+ * 音色 → Fish Audio 的 reference_id：本身就是合法 id 原样用；粘的是模型页网址就取出里面的 id。
+ * 取出来的不合 Fish 的格式（例如别的渠道的音色 FunAudioLLM/CosyVoice2-0.5B:claire）时返回空字符串，调用方改用默认音色
+ */
+export function fishReferenceId(voice: string): string {
+  const v = voice.trim();
+  return FISH_ID.test(v) ? v : fishIdInUrl(v);
+}
+
+/** 接口地址：空着、或者粘成了 fish.audio 的网页（文字转语音页、模型页）都用官方接口 https://api.fish.audio */
+function fishBase(url: string): string {
+  const raw = trimUrl(url);
+  if (!raw) return 'https://api.fish.audio';
+  const full = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const host = new URL(full).hostname.toLowerCase();
+    if (host === 'fish.audio' || (host.endsWith('.fish.audio') && host !== 'api.fish.audio')) return 'https://api.fish.audio';
+  } catch {
+    return full;
+  }
+  return trimUrl(full.replace(/[?#].*$/, '')).replace(/\/(?:v1\/)?tts$/i, '').replace(/\/v1$/i, '');
+}
+
+/**
+ * 这次实际用的 reference_id 和它的来历：角色自己的音色合 Fish 的格式就用它；
+ * 不合（别的渠道的音色）或没填时，用地址里带的模型页 id（地址粘成了 …?modelId=<id> 的网页）；都没有用 Fish 的默认音色
+ */
+export function fishVoiceOf(ep: Pick<Endpoint, 'baseUrl'>, voiceId: string): { id: string; from: 'voice' | 'address' | 'default'; ignored?: string } {
+  const own = fishReferenceId(voiceId);
+  const ignored = voiceId.trim() && !own ? voiceId.trim() : undefined;
+  if (own) return { id: own, from: 'voice' };
+  const fromAddress = fishIdInUrl(ep.baseUrl ?? '');
+  return { id: fromAddress, from: fromAddress ? 'address' : 'default', ...(ignored ? { ignored } : {}) };
+}
+
+/**
+ * Fish Audio：POST https://api.fish.audio/v1/tts（官方文档 docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech），
+ * 模型放在 model 请求头（不填时服务端用 s3-pro），voiceId 是音色模型页上的 reference_id（不带时用 Fish 的默认音色）。
+ * 情绪标记加在正文前：S1 用圆括号，S2、S3、drama-3 用方括号。
  */
 export async function fishSpeech(ep: Endpoint, call: TtsCall): Promise<TtsOutput> {
   const { req } = call;
-  const model = (req.voice.model || ep.model).trim();
+  // 角色单独填的模型是别家的（带 / 或 :，例如 FunAudioLLM/CosyVoice2-0.5B）时用 API 设置里的
+  const own = req.voice.model?.trim();
+  const model = (own && !/[/:]/.test(own) ? own : ep.model).trim();
   const format = req.format === 'wav' || req.format === 'opus' || req.format === 'pcm' ? req.format : 'mp3';
   const emotion = fishEmotion(call.emotion);
-  const marker = !emotion ? '' : /^s1/i.test(model) ? `(${emotion}) ` : !model || /^s[2-9]/i.test(model) ? `[${emotion}] ` : '';
+  // S1 用圆括号；S2、S3、drama-3（以及不填模型时服务端用的 s3-pro）用方括号
+  const marker = !emotion ? '' : /^s1(?![0-9.])/i.test(model) ? `(${emotion}) ` : !model || /^(?:s[2-9]|drama)/i.test(model) ? `[${emotion}] ` : '';
   const body: Record<string, unknown> = {
     text: `${marker}${call.text}`,
-    reference_id: fishReferenceId(req.voice.voiceId) || undefined,
+    reference_id: fishVoiceOf(ep, req.voice.voiceId).id || undefined,
     format,
     mp3_bitrate: 128,
     normalize: true,
     latency: 'normal',
-    prosody: { speed: req.voice.speed ?? 1, volume: 0 },
+    // 官方：speed 0.5~2.0
+    prosody: { speed: Math.min(2, Math.max(0.5, req.voice.speed ?? 1)), volume: 0 },
   };
-  const base = trimUrl(ep.baseUrl || 'https://api.fish.audio').replace(/\/(?:v1\/)?tts$/i, '').replace(/\/v1$/i, '');
-  const url = joinUrl(base, 'v1/tts');
+  const url = joinUrl(fishBase(ep.baseUrl ?? ''), 'v1/tts');
   const res = await request(transportOf(ep), ep.name, url, {
     method: 'POST',
     headers: { ...bearerHeaders(ep), ...(model ? { model } : {}) },

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { apiLabel, channelsFor, compileFilter, DEFAULT_IMAGE_STYLE, DEFAULT_OUTPUT_FILTERS, encodeVector, errorReport, kindOf, newFeatureApi, NOVELAI_SAMPLERS, NOVELAI_SCHEDULES, type VoiceSpec } from '@app/ai';
+import { apiLabel, channelsFor, compileFilter, DEFAULT_IMAGE_STYLE, DEFAULT_OUTPUT_FILTERS, encodeVector, errorReport, fishReferenceId, kindOf, newFeatureApi, NOVELAI_SAMPLERS, NOVELAI_SCHEDULES, type VoiceSpec } from '@app/ai';
 import { AGENT_META, apiKeyId, followOf, followOptions, isTextRole, type AgentRole, type AgentRoute, type FeatureApi, type FollowTarget, type ReasoningEffort } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, reactive, ref, watch } from 'vue';
@@ -152,9 +152,10 @@ const backupOn = computed({
     if (!on) keys.backup = '';
   },
 });
-/** 测语音合成时用的音色：第一个设了音色的角色，否则用服务商的系统音色 */
+/** 测语音合成时用的音色：第一个设了音色的角色（Fish Audio 只挑填了 Fish 音色 id 的），否则用服务商的系统音色 */
 const testVoice = computed<VoiceSpec | undefined>(() => {
-  const who = chars.list.find((c) => c.voice.voiceId);
+  const fish = draft.value?.api?.channel === 'fish-audio';
+  const who = chars.list.find((c) => (fish ? fishReferenceId(c.voice.voiceId) : c.voice.voiceId));
   return who ? voiceSpec(who) : undefined;
 });
 
