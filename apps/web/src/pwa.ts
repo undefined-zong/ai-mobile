@@ -30,6 +30,12 @@ export const pwa = reactive({
 
 let deferred: InstallPromptEvent | null = null;
 
+/** 图标改变后，旧安装事件可能仍带着旧图标；等待浏览器重新检查安装信息。 */
+export function invalidateInstallPrompt(): void {
+  deferred = null;
+  pwa.canPrompt = false;
+}
+
 export function isStandalone(): boolean {
   try {
     return window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches || (navigator as { standalone?: boolean }).standalone === true;

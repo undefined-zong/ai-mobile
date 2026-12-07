@@ -11,6 +11,7 @@ import './styles/base.css';
 import './styles/vant.css';
 import 'virtual:uno.css';
 import App from './App.vue';
+import { applyAppIcon, readAppIcon } from './appIcon';
 import { initPwa } from './pwa';
 import { router } from './router';
 import { splitMsgKey } from './db/idb';
@@ -81,6 +82,7 @@ try {
 }
 
 // 装成 App：正式构建注册 Service Worker（断网也能打开），接住浏览器的"可以安装"事件（单文件预览版不注册）
+applyAppIcon(readAppIcon());
 initPwa(import.meta.env.PROD && import.meta.env.MODE !== 'preview');
 
 const app = createApp(App).use(createPinia()).use(router);

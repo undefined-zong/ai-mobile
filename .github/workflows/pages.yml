@@ -30,6 +30,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm --filter @app/web test:app-icon
       - run: pnpm build
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
