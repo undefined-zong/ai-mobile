@@ -32,7 +32,7 @@ export { synthesize, canSpeak, ttsCacheKey, ttsInput } from './tts/client.ts';
 export { DEFAULT_TTS_TEXT, prepareTtsText, splitSentences, guessLanguage } from './tts/text.ts';
 export { CLONE_STATUS, isClonedVoice, volcengineClone, volcengineCloneStatus, volcResourceId } from './tts/volcengine.ts';
 export { DEFAULT_EMOTION_MAP, resolveEmotion } from './tts/emotion.ts';
-export { sniffAudioMime } from './tts/providers.ts';
+export { fishReferenceId, fishVoiceOf, sniffAudioMime } from './tts/providers.ts';
 
 export { transcribeAudio, canTranscribe, type SttRequest } from './stt/client.ts';
 

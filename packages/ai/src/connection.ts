@@ -9,6 +9,7 @@ import { novelaiSubscription } from './image/novelai.ts';
 import { chatOnce } from './llm/client.ts';
 import { obfuscateChatRequest } from './llm/obfuscation.ts';
 import { synthesize } from './tts/client.ts';
+import { fishVoiceOf } from './tts/providers.ts';
 import type { VoiceSpec } from './tts/types.ts';
 import { sttTestAudio, transcribeAudio } from './stt/client.ts';
 
@@ -144,10 +145,18 @@ export async function testConnection(ep: Endpoint, capability: Capability, opts:
         return done(true, `${r.dims} 维向量`);
       }
       case 'tts': {
-        const voice = opts.voice ?? defaultVoice(ep);
+        let voice = opts.voice ?? defaultVoice(ep);
         if (!voice) return done(false, 'GPT-SoVITS 要先在"我的 → 语音"里给角色填参考音频，再试听');
+        let note = '';
+        if (ep.kind === 'fish-audio') {
+          // 测的是这里选的模型；音色按实际发出去的写清楚
+          voice = { ...voice, model: undefined };
+          const v = fishVoiceOf(ep, voice.voiceId);
+          note = v.from === 'voice' ? ` · 音色 ${v.id}` : v.from === 'address' ? ` · 音色 ${v.id}（取自地址里的网址）` : ' · Fish 默认音色';
+          if (v.ignored) note += `；角色的音色 ${v.ignored} 属于别的渠道，在"我的 → 语音"里换成 Fish 模型页的 id 才是Ta自己的声音`;
+        }
         const a = await synthesize(ep, { text: '你好呀，能听到我吗？', voice, signal: opts.signal });
-        return done(true, `收到 ${(a.bytes.length / 1024).toFixed(1)} KB 音频（${a.mime}）`);
+        return done(true, `收到 ${(a.bytes.length / 1024).toFixed(1)} KB 音频（${a.mime}）${note}`);
       }
       case 'image': {
         if (ep.kind === 'novelai') {

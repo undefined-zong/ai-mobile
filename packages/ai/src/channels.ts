@@ -144,7 +144,7 @@ export const CHANNELS: Record<ApiChannel, ChannelInfo> = {
     label: 'Fish Audio',
     baseUrl: 'https://api.fish.audio',
     urlPlaceholder: 'https://api.fish.audio',
-    hint: 'Fish Audio 语音合成；音色填模型页上的 reference_id（或直接粘模型页网址）。官方接口不让浏览器直连，要连上云端 Hub 由它转发',
+    hint: 'Fish Audio 语音合成；音色在"我的 → 语音"里给每个角色填模型页上的 reference_id（或粘模型页网址）。地址用 https://api.fish.audio（粘成网页也会自动改成它）；官方接口要连上云端 Hub 由它转发',
     models: { tts: FISH_MODELS },
     noBrowserCors: true,
   },

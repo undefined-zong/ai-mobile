@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { apiLabel, compileFilter, DEFAULT_TTS_TEXT, errorReport, kindOf, prepareTtsText, splitSentences, volcengineClone, volcengineCloneStatus } from '@app/ai';
+import { apiLabel, compileFilter, DEFAULT_TTS_TEXT, errorReport, fishVoiceOf, kindOf, prepareTtsText, splitSentences, volcengineClone, volcengineCloneStatus } from '@app/ai';
 import { apiKeyId, type Character, type CharacterVoice, type TtsTextOptions } from '@app/shared';
 import { computed, ref } from 'vue';
 import Waveform from '@/components/call/Waveform.vue';
@@ -29,7 +29,16 @@ const ttsApi = computed(() => ai.routeOf('tts').api);
 const ttsKind = computed(() => (ttsApi.value ? kindOf(ttsApi.value, 'tts') : undefined));
 const ttsName = computed(() => (ttsApi.value ? apiLabel(ttsApi.value, 'tts') : '还没设置'));
 function voiceLine(c: Character) {
-  return `${c.voice.voiceLabel || c.voice.voiceId || '还没选音色'} · ${ttsName.value}`;
+  return `${c.voice.voiceLabel || c.voice.voiceId || '还没选音色'} · ${ttsName.value}${fishNote(c.voice.voiceId)}`;
+}
+/** Fish Audio 实际用哪个音色：角色的音色属于别的渠道时说清楚现在用的是哪个 */
+function fishNote(voiceId: string): string {
+  const a = ttsApi.value;
+  if (!a || ttsKind.value !== 'fish-audio') return '';
+  const v = fishVoiceOf({ baseUrl: a.baseUrl }, voiceId);
+  if (v.from === 'voice') return '';
+  const using = v.from === 'address' ? `用地址里的音色 ${v.id}` : '用 Fish 默认音色';
+  return v.ignored ? `（这个音色属于别的渠道，现在${using}）` : `（${using}）`;
 }
 /** 语音识别用的 API */
 const sttLine = computed(() => ai.apiLine('stt', ai.routeOf('stt').api));
@@ -256,6 +265,7 @@ function saveVoice() {
         <label class="field-label" for="voice-id">音色</label>
         <input id="voice-id" v-model="draft.voiceId" class="input" autocomplete="off" />
         <p v-if="draftKind && VOICE_HINT[draftKind]" class="text-[12px] text-ink-3 mt-1.5 mb-0">{{ VOICE_HINT[draftKind] }}</p>
+        <p v-if="draftKind === 'fish-audio' && fishNote(draft.voiceId)" class="text-[12px] text-accent-ink mt-1 mb-0">{{ fishNote(draft.voiceId) }}</p>
         <label class="field-label" for="voice-label">名字（只是显示用）</label>
         <input id="voice-label" v-model="draft.voiceLabel" class="input" placeholder="温柔女声" />
         <label class="field-label" for="voice-model">模型（空着用"语音合成"设置里的）</label>
