@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { BRAWL_DIFFICULTIES, BRAWL_KINDS, BRAWL_PASSIVES, BRAWL_STYLES, brawlId, isBrawlPreset, readBrawlFighter, type BrawlDifficulty, type BrawlFighter, type BrawlResult } from '@app/shared';
-import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
@@ -14,7 +14,7 @@ import { generateBrawlFighter } from '@/services/brawl';
 import { isHandheld, useTheater } from '@/composables/useTheater';
 import { uid } from '@/utils/id';
 import { DEFAULT_AVATAR, seededAvatar, type Avatar } from '../decor/avatar';
-import { BrawlEngine } from './engine';
+import { BrawlEngine, DASH_COOLDOWN } from './engine';
 import { BrawlRenderer } from './renderer';
 
 const line = defineModel<string>('line', { required: true });
@@ -64,6 +64,9 @@ let frame = 0, previous = 0, accumulator = 0, hudClock = 0, roundId = '', roundC
 let request: AbortController | null = null, lineRequest: AbortController | null = null;
 let audio: AudioContext | null = null, sounded = 0, alive = true;
 const held = new Map<string, string>();
+/** 正按着的出招键（手指编号 → 哪个键），按下那一刻就亮，用这个代替 :active（iOS 上 :active 常常不亮） */
+const touching = reactive(new Map<number, string>());
+const isTouching = (key: string) => [...touching.values()].includes(key);
 let stickPointer: number | null = null, stickX = 0, stickGuard = false, stickUp = false;
 /** 屏幕坐标换回战斗层坐标（战斗层转了 90° 时，手指在屏幕上往下推是摇杆往右） */
 let stickMatrix = new DOMMatrixReadOnly();
@@ -133,26 +136,30 @@ function syncHeld() {
   engine.controls.basic = values.includes('basic');
 }
 function clearInput() {
-  held.clear(); stickPointer = null; stickX = 0; stickGuard = false; stickUp = false; stickOffset.value = { x: 0, y: 0 };
+  held.clear(); touching.clear(); stickPointer = null; stickX = 0; stickGuard = false; stickUp = false; stickOffset.value = { x: 0, y: 0 };
   engine.clearInput();
 }
-function hold(event: PointerEvent, action: string) {
+/** 普攻键：按住连击；按下那一下另记一次，手指抬得比一帧还快也照样出拳 */
+function hold(event: PointerEvent) {
   if (phase.value !== 'playing') return;
   event.preventDefault(); (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-  held.set(`p${event.pointerId}`, action); syncHeld();
+  held.set(`p${event.pointerId}`, 'basic'); touching.set(event.pointerId, 'basic');
+  engine.controls.strike = true; syncHeld();
 }
-function release(event: PointerEvent) { held.delete(`p${event.pointerId}`); syncHeld(); }
-function tapBasic() {
-  if (phase.value !== 'playing') return;
-  const current = engine;
-  engine.controls.basic = true;
-  window.setTimeout(() => { if (current === engine) syncHeld(); }, 100);
-}
+function release(event: PointerEvent) { held.delete(`p${event.pointerId}`); touching.delete(event.pointerId); syncHeld(); }
+function tapBasic() { if (phase.value === 'playing') engine.controls.strike = true; }
 function action(name: 'jump' | 'dash' | number) {
   if (phase.value !== 'playing') return;
   if (typeof name === 'number') engine.controls.skill = name;
   else engine.controls[name] = true;
 }
+/** 闪避、技能键：按下就出招（冷却最后一点、上一招没收完时按下的，引擎记着，能出的第一帧放出来） */
+function press(event: PointerEvent, name: 'dash' | number) {
+  if (phase.value !== 'playing') return;
+  event.preventDefault(); (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  touching.set(event.pointerId, String(name)); action(name);
+}
+function unpress(event: PointerEvent) { touching.delete(event.pointerId); }
 function stick(event: PointerEvent) {
   if (phase.value !== 'playing') return;
   if (event.type === 'pointerdown') {
@@ -181,7 +188,11 @@ function keyDown(event: KeyboardEvent) {
   if (!active.value || !inArena.value || /INPUT|TEXTAREA|SELECT/.test((event.target as HTMLElement)?.tagName)) return;
   if (event.code === 'Escape' || event.code === 'KeyP') { event.preventDefault(); if (!event.repeat) togglePause(); return; }
   if (phase.value !== 'playing') return;
-  if (MOVE_KEYS[event.code]) { event.preventDefault(); held.set(event.code, MOVE_KEYS[event.code]!); syncHeld(); return; }
+  if (MOVE_KEYS[event.code]) {
+    event.preventDefault(); held.set(event.code, MOVE_KEYS[event.code]!);
+    if (event.code === 'KeyJ' && !event.repeat) engine.controls.strike = true;
+    syncHeld(); return;
+  }
   const actions: Record<string, 'jump' | 'dash' | number> = { KeyW: 'jump', ArrowUp: 'jump', Space: 'jump', KeyK: 'dash', ShiftLeft: 'dash', KeyU: 0, KeyI: 1, KeyO: 2 };
   const value = actions[event.code];
   if (value !== undefined) { event.preventDefault(); if (!event.repeat) action(value); }
@@ -391,13 +402,22 @@ onBeforeUnmount(() => {
               <details v-for="(s, i) in editor.skills" :key="i" class="skill-editor"><summary>{{ i === 2 ? '奥义' : `技能${i + 1}` }} · {{ s.name }}</summary><div class="editor-fields"><label>招式名<input v-model="s.name" /></label><label>招式类型<select v-model="s.kind"><option v-for="(label, key) in BRAWL_KINDS" :key="key" :value="key">{{ label }}</option></select></label><label>伤害／护盾<input v-model.number="s.damage" type="number" min="30" :max="i === 2 ? 420 : 210" /></label><label>耗蓝<input v-model.number="s.mana" type="number" :min="i === 2 ? 45 : 10" :max="i === 2 ? 80 : 60" /></label><label>冷却（秒）<input v-model.number="s.cooldown" type="number" :min="i === 2 ? 14 : 3" max="35" step="0.1" /></label><label>范围<input v-model.number="s.range" type="number" min="70" :max="s.kind === 'burst' ? 300 : 650" /></label><label>前摇（秒）<input v-model.number="s.windup" type="number" min="0.1" max="1.2" step="0.01" /></label><label>后摇（秒）<input v-model.number="s.recovery" type="number" min="0.15" max="1" step="0.01" /></label><label>击退<input v-model.number="s.knockback" type="number" min="50" max="380" /></label><label class="check-label"><input v-model="s.launch" type="checkbox" />命中浮空</label></div><label>说明<input v-model="s.description" /></label></details>
               <button class="primary" type="submit">保存战斗档案 <span class="i-lucide-check" /></button>
             </form>
-            <details class="how-to"><summary>怎么玩</summary><p>摇杆左右移动，上推跳跃，下拉防御。普攻可以按住，连续三段的末段会挑起对手；闪避消耗 8 蓝，短暂避开攻击。技能需要蓝量，冷却结束后可再次使用。蓝量会缓慢恢复，普攻命中也会回蓝。</p><p>键盘：A / D 移动，W 或空格跳跃，S 防御，J 普攻，K 闪避，U / I 技能，O 奥义，P 或 Esc 暂停。</p><p>90 秒内打空对手的血量即可获胜；超时比较剩余血量比例。返回游戏列表会暂停，回来后点继续。</p></details>
+            <details class="how-to"><summary>怎么玩</summary><p>摇杆左右移动，上推跳跃，下拉防御。普攻可以按住，连续三段的末段会挑起对手；闪避消耗 8 蓝，短暂避开攻击。技能需要蓝量，冷却结束后可再次使用。蓝量会缓慢恢复，普攻命中也会回蓝。</p><p>出招键排在右下角：普攻最大，技能、奥义围着它。按住普攻的同时点技能或奥义，普攻打出去就接上；奥义蓄力时霸体，挨打也照样放出来。</p><p>键盘：A / D 移动，W 或空格跳跃，S 防御，J 普攻，K 闪避，U / I 技能，O 奥义，P 或 Esc 暂停。</p><p>90 秒内打空对手的血量即可获胜；超时比较剩余血量比例。返回游戏列表会暂停，回来后点继续。</p></details>
             <div v-if="recent.length" class="history"><h3>最近的交手</h3><div v-for="r in recent" :key="r.id"><span>{{ r.winner === 'draw' ? '平局' : r.winner === 'you' ? '胜利' : '惜败' }}</span><b>{{ r.you }} vs {{ r.opponent }}</b><small>{{ r.seconds }} 秒 · {{ r.combo }} 连击</small></div></div>
           </template>
 
           <div v-if="inArena && phase !== 'end'" class="controls" :class="{ inactive: phase !== 'playing' }" aria-label="战斗操作">
             <div class="movement"><div class="stick" role="group" aria-label="方向摇杆：上跳下防，左右移动" @pointerdown="stick" @pointermove="stick" @pointerup="stopStick" @pointercancel="stopStick" @lostpointercapture="stopStick"><span class="i-lucide-chevron-up up" /><span class="i-lucide-chevron-down down" /><span class="i-lucide-chevron-left left" /><span class="i-lucide-chevron-right right" /><i class="stick-knob" :style="{ transform: `translate(${stickOffset.x}px, ${stickOffset.y}px)` }" /></div><small>上跳 · 下防</small></div>
-            <div class="buttons"><button class="combat utility" aria-label="闪避，K" :disabled="hud[0]!.dash > 0 || hud[0]!.mp < 8" @pointerdown.prevent="action('dash')" @click="($event.detail === 0) && action('dash')"><span class="i-lucide-wind" /><b>闪避</b><small>{{ hud[0]!.dash > 0 ? hud[0]!.dash.toFixed(1) : 'K · 8蓝' }}</small></button><button class="combat basic" aria-label="普通攻击，J，按住连击" @pointerdown="hold($event, 'basic')" @pointerup="release" @pointercancel="release" @lostpointercapture="release" @click="($event.detail === 0) && tapBasic()"><span class="i-lucide-swords" /><b>普攻</b><small>J</small></button><button v-for="(s, i) in hud[0]!.skills" :key="i" class="combat skill" :class="{ ultimate: i === 2 }" :disabled="hud[0]!.cds[i]! > 0 || hud[0]!.mp < s.mana" :aria-label="`${s.name}，${['U','I','O'][i]}，${s.mana} 蓝`" @pointerdown.prevent="action(i)" @click="($event.detail === 0) && action(i)"><span :class="i === 2 ? 'i-lucide-flame' : s.kind === 'shield' ? 'i-lucide-shield' : s.kind === 'dash' ? 'i-lucide-zap' : 'i-lucide-orbit'" /><b>{{ s.name }}</b><small>{{ hud[0]!.cds[i]! > 0 ? `${hud[0]!.cds[i]!.toFixed(1)}s` : `${['U','I','O'][i]} · ${s.mana}蓝` }}</small></button></div>
+            <!-- 出招键排成扇形：普攻最大放在右下角，技能一、技能二、奥义在它左边、左上、正上方，闪避在最外侧 -->
+            <div class="buttons" role="group" aria-label="出招键">
+              <button class="combat basic" :class="{ pressed: isTouching('basic') }" aria-label="普通攻击，J，按住连击" @pointerdown="hold" @pointerup="release" @pointercancel="release" @lostpointercapture="release" @click="($event.detail === 0) && tapBasic()"><span class="i-lucide-swords" /><b>普攻</b><small class="key">J</small></button>
+              <button
+                v-for="(s, i) in hud[0]!.skills" :key="i" class="combat skill" :class="[`slot-${i}`, { ultimate: i === 2, cooling: hud[0]!.cds[i]! > 0, short: hud[0]!.mp < s.mana, pressed: isTouching(String(i)) }]"
+                :style="{ '--cd': hud[0]!.cds[i]! / Math.max(.1, s.cooldown) }" :aria-disabled="hud[0]!.cds[i]! > 0 || hud[0]!.mp < s.mana" :aria-label="`${i === 2 ? '奥义' : `技能${i + 1}`}：${s.name}，${['U','I','O'][i]}，${s.mana} 蓝`"
+                @pointerdown="press($event, i)" @pointerup="unpress" @pointercancel="unpress" @lostpointercapture="unpress" @click="($event.detail === 0) && action(i)"
+              ><span :class="i === 2 ? 'i-lucide-flame' : s.kind === 'shield' ? 'i-lucide-shield' : s.kind === 'dash' ? 'i-lucide-zap' : 'i-lucide-orbit'" /><b>{{ s.name }}</b><small>{{ hud[0]!.cds[i]! > 0 ? `${hud[0]!.cds[i]!.toFixed(1)}s` : `${s.mana}蓝` }}<span class="key"> · {{ ['U','I','O'][i] }}</span></small></button>
+              <button class="combat dash" :class="{ cooling: hud[0]!.dash > 0, short: hud[0]!.mp < 8, pressed: isTouching('dash') }" :style="{ '--cd': hud[0]!.dash / DASH_COOLDOWN }" :aria-disabled="hud[0]!.dash > 0 || hud[0]!.mp < 8" aria-label="闪避，K，8 蓝" @pointerdown="press($event, 'dash')" @pointerup="unpress" @pointercancel="unpress" @lostpointercapture="unpress" @click="($event.detail === 0) && action('dash')"><span class="i-lucide-wind" /><b>闪避</b><small>{{ hud[0]!.dash > 0 ? hud[0]!.dash.toFixed(1) : '8蓝' }}<span class="key"> · K</span></small></button>
+            </div>
           </div>
           <p v-if="inArena && phase === 'playing'" class="keyboard-note">A D 移动 · W 跳跃 · S 防御 · J 普攻 · K 闪避 · U I O 技能 · P 暂停</p>
           <p v-if="message" class="message" role="status">{{ message }}</p>
@@ -455,9 +475,34 @@ input, select { width: 100%; min-width: 0; color: var(--ink); background: var(--
 .fight-screen .brawl-box { position: absolute; inset: 0; container: brawl / size; --safe-t: env(safe-area-inset-top, 0px); --safe-r: env(safe-area-inset-right, 0px); --safe-b: env(safe-area-inset-bottom, 0px); --safe-l: env(safe-area-inset-left, 0px); }
 .fight-screen .brawl-box.rot { inset: auto; top: 0; transform-origin: 0 0; transform: rotate(90deg); --safe-t: env(safe-area-inset-right, 0px); --safe-r: env(safe-area-inset-bottom, 0px); --safe-b: env(safe-area-inset-left, 0px); --safe-l: env(safe-area-inset-top, 0px); }
 .fight-screen .brawl-body { height: 100%; display: flex; flex-direction: column; padding: calc(var(--safe-t) + 10px) max(12px, var(--safe-r)) calc(var(--safe-b) + 8px) max(12px, var(--safe-l)); }
-.fight-screen .brawl-heading { margin-bottom: 8px; }.fight-screen h2 { font-size: 20px; }.fight-screen .brawl-heading p { font-size: 10px; }.fight-screen .arena { flex: 1; min-height: 160px; }.controls { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 8px 2px; user-select: none; touch-action: none; }.controls.inactive { opacity: .3; pointer-events: none; }.movement { display: flex; flex-direction: column; align-items: center; gap: 5px; flex-shrink: 0; }.movement small { font-size: 10px; color: #aab7d0; }.stick { width: 100px; height: 100px; border-radius: 50%; position: relative; border: 1px solid #5d6b83; background: #242d42; touch-action: none; }.stick > span { position: absolute; color: #b4c0d7; font-size: 17px; }.stick .up { left: 41px; top: 3px; }.stick .down { left: 41px; bottom: 3px; }.stick .left { top: 41px; left: 3px; }.stick .right { top: 41px; right: 3px; }.stick-knob { position: absolute; width: 39px; height: 39px; top: 30px; left: 30px; background: #71809b; border: 2px solid #b1bed5; border-radius: 50%; pointer-events: none; }.buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; max-width: 520px; }.combat { width: 68px; min-height: 72px; border-radius: 13px; background: #2c3750; color: #ecf2ff; border: 1px solid #596883; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; touch-action: none; user-select: none; padding: 6px 3px; }.combat > span { font-size: 21px; }.combat b { font-size: 11px; max-width: 100%; line-height: 1.15; overflow-wrap: anywhere; }.combat small { font-size: 10px; color: #bdc9dd; font-variant-numeric: tabular-nums; }.combat.basic { min-height: 82px; background: #425b69; border-color: #81adba; }.combat.ultimate { background: #554329; border-color: #c99752; }.combat.ultimate small { color: #ecd3ad; }.combat:active:not(:disabled) { background: #657d9f; transform: translateY(2px); }.combat:disabled { pointer-events: none; }.keyboard-note { color: #acbad3; text-align: center; font-size: 10px; margin: 8px 0 0; }.countdown { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; font-size: 70px; font-weight: 800; text-shadow: 0 4px 15px #000; }.countdown span { font-size: 13px; font-weight: 500; }.ultimate-line { position: absolute; top: 29%; left: 10%; right: 10%; text-align: center; font-weight: 700; color: #ffdc98; font-size: 18px; text-shadow: 0 2px 6px #000; }.combo { position: absolute; top: 33%; left: 4%; color: #ffda9c; font-size: 13px; }.combo.right { left: auto; right: 4%; }.combo b { font-size: 30px; font-style: italic; }.damage-float { position: absolute; font-size: 17px; font-weight: 750; color: #fff1ce; text-shadow: 0 2px 4px #000; pointer-events: none; }.arena-overlay { position: absolute; inset: 0; background: #11182bc9; display: grid; place-items: center; z-index: 5; padding: 18px; overflow: auto; touch-action: manipulation; }.pause-panel, .result-panel { text-align: center; max-width: 470px; width: 100%; }.pause-panel h3, .result-panel h3 { font-size: 25px; }.pause-panel p, .result-panel > p { font-size: 12px; color: #d3dced; margin: 9px 0 20px; }.pause-panel .primary { min-width: 160px; }.pause-panel > .text-action { display: block; margin: 8px auto 0; }.result-icon { font-size: 32px; color: #edc485; margin-bottom: 12px; display: inline-block; }.result-stats { display: flex; justify-content: center; gap: 28px; margin: 14px 0 20px; }.result-stats span { font-size: 10px; color: #bdc9e0; display: flex; flex-direction: column; gap: 4px; }.result-stats b { font-size: 24px; color: #fff3df; font-variant-numeric: tabular-nums; }.result-actions { display: flex; gap: 10px; justify-content: center; }.end-line { max-width: 36em; line-height: 1.6; }.arena-error { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; font-size: 13px; line-height: 1.7; z-index: 8; background: #182139; }.spin { animation: spin 1.3s linear infinite; }@keyframes spin { to { transform: rotate(360deg); } }
+.fight-screen .brawl-heading { margin-bottom: 8px; }.fight-screen h2 { font-size: 20px; }.fight-screen .brawl-heading p { font-size: 10px; }.fight-screen .arena { flex: 1; min-height: 160px; }.controls { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 14px 8px 2px; user-select: none; touch-action: none; }.controls.inactive { opacity: .3; pointer-events: none; }.movement { display: flex; flex-direction: column; align-items: center; gap: 5px; flex-shrink: 0; }.movement small { font-size: 10px; color: #aab7d0; }.stick { width: 100px; height: 100px; border-radius: 50%; position: relative; border: 1px solid #5d6b83; background: #242d42; touch-action: none; }.stick > span { position: absolute; color: #b4c0d7; font-size: 17px; }.stick .up { left: 41px; top: 3px; }.stick .down { left: 41px; bottom: 3px; }.stick .left { top: 41px; left: 3px; }.stick .right { top: 41px; right: 3px; }.stick-knob { position: absolute; width: 39px; height: 39px; top: 30px; left: 30px; background: #71809b; border: 2px solid #b1bed5; border-radius: 50%; pointer-events: none; }
+/* 出招键：普攻（--b）最大放右下角；技能一、技能二、奥义（--s、--u）在以普攻为圆心、半径 --r 的扇形上，依次在左边、左上、正上方；闪避（--d）在左边更远的 --rd 处 */
+.buttons { --b: 88px; --s: 62px; --u: 68px; --d: 56px; --r: 100px; --rd: 178px; position: relative; flex: none; width: calc(var(--b) / 2 + var(--rd) + var(--d) / 2); height: calc(var(--b) / 2 + var(--r) + var(--u) / 2); touch-action: none; }
+.combat { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: #2c3750; color: #ecf2ff; border: 1px solid #596883; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px; padding: 0 7px; touch-action: none; user-select: none; -webkit-user-select: none; isolation: isolate; transition: transform .06s, filter .06s; }
+/* 冷却：剩下的部分盖一层暗色，顺时针转完就能放 */
+.combat::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 50%; background: conic-gradient(#0b1222d6 calc(var(--cd, 0) * 360deg), transparent 0); pointer-events: none; }
+/* 按键外面再多一圈也算按到，拇指偏一点照样出招 */
+.combat::after { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
+.combat > span { font-size: 20px; line-height: 1; }
+.combat b { font-size: 10px; max-width: 100%; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.combat small { font-size: 9px; line-height: 1.1; color: #bdc9dd; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.combat.basic { width: var(--b); height: var(--b); right: 0; bottom: 0; background: #425b69; border: 2px solid #81adba; }
+.combat.basic > span { font-size: 28px; }
+.combat.basic b { font-size: 12px; }
+.combat.slot-0 { right: calc(var(--b) / 2 + var(--r) - var(--s) / 2); bottom: calc(var(--b) / 2 - var(--s) / 2); }
+.combat.slot-1 { right: calc(var(--b) / 2 + var(--r) * .7071 - var(--s) / 2); bottom: calc(var(--b) / 2 + var(--r) * .7071 - var(--s) / 2); }
+.combat.ultimate { width: var(--u); height: var(--u); right: calc(var(--b) / 2 - var(--u) / 2); bottom: calc(var(--b) / 2 + var(--r) - var(--u) / 2); background: #554329; border: 2px solid #c99752; }
+.combat.ultimate > span { font-size: 24px; }
+.combat.ultimate small { color: #ecd3ad; }
+.combat.ultimate:not(.cooling):not(.short) { box-shadow: 0 0 0 3px #edc4854d, 0 0 16px #edc48580; }
+.combat.dash { width: var(--d); height: var(--d); right: calc(var(--b) / 2 + var(--rd) - var(--d) / 2); bottom: calc(var(--b) / 2 - var(--d) / 2); }
+.combat.short { opacity: .5; }
+.combat.cooling small { color: #fff; font-size: 11px; font-weight: 700; }
+.combat.pressed { transform: scale(.9); filter: brightness(1.45); }
+@media (hover: none) { .combat .key { display: none; } }
+.keyboard-note { color: #acbad3; text-align: center; font-size: 10px; margin: 8px 0 0; }.countdown { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; font-size: 70px; font-weight: 800; text-shadow: 0 4px 15px #000; }.countdown span { font-size: 13px; font-weight: 500; }.ultimate-line { position: absolute; top: 29%; left: 10%; right: 10%; text-align: center; font-weight: 700; color: #ffdc98; font-size: 18px; text-shadow: 0 2px 6px #000; }.combo { position: absolute; top: 33%; left: 4%; color: #ffda9c; font-size: 13px; }.combo.right { left: auto; right: 4%; }.combo b { font-size: 30px; font-style: italic; }.damage-float { position: absolute; font-size: 17px; font-weight: 750; color: #fff1ce; text-shadow: 0 2px 4px #000; pointer-events: none; }.arena-overlay { position: absolute; inset: 0; background: #11182bc9; display: grid; place-items: center; z-index: 5; padding: 18px; overflow: auto; touch-action: manipulation; }.pause-panel, .result-panel { text-align: center; max-width: 470px; width: 100%; }.pause-panel h3, .result-panel h3 { font-size: 25px; }.pause-panel p, .result-panel > p { font-size: 12px; color: #d3dced; margin: 9px 0 20px; }.pause-panel .primary { min-width: 160px; }.pause-panel > .text-action { display: block; margin: 8px auto 0; }.result-icon { font-size: 32px; color: #edc485; margin-bottom: 12px; display: inline-block; }.result-stats { display: flex; justify-content: center; gap: 28px; margin: 14px 0 20px; }.result-stats span { font-size: 10px; color: #bdc9e0; display: flex; flex-direction: column; gap: 4px; }.result-stats b { font-size: 24px; color: #fff3df; font-variant-numeric: tabular-nums; }.result-actions { display: flex; gap: 10px; justify-content: center; }.end-line { max-width: 36em; line-height: 1.6; }.arena-error { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; font-size: 13px; line-height: 1.7; z-index: 8; background: #182139; }.spin { animation: spin 1.3s linear infinite; }@keyframes spin { to { transform: rotate(360deg); } }
 @container brawl (min-width: 680px) { .fight-screen .brawl-heading { padding: 0 6px; }.fight-screen .hud { left: 25px; right: 25px; top: 18px; gap: 140px; }.fight-screen .hud-name { font-size: 16px; }.fight-screen .meter.health { height: 20px; }.fight-screen .health span { line-height: 20px; }.fight-screen .clock { font-size: 34px; } }
-@container brawl (max-width: 520px) { .controls { gap: 10px; padding-left: 0; padding-right: 0; }.buttons { gap: 6px; max-width: 228px; }.combat { width: 64px; min-height: 66px; }.combat.basic { min-height: 72px; }.fight-screen .arena { flex: none; height: min(53cqh, 86cqw); min-height: 245px; }.keyboard-note { display: none; }.fight-screen .brawl-body { justify-content: center; }.fight-screen .brawl-heading { flex: none; }.fight-screen .controls { flex: none; } }
-@container brawl (max-height: 500px) and (min-width: 521px) { .fight-screen .brawl-body { padding-top: max(5px, var(--safe-t)); }.fight-screen .brawl-heading { margin-bottom: 4px; }.fight-screen h2 { font-size: 17px; }.fight-screen .brawl-heading p, .keyboard-note { display: none; }.controls { position: absolute; bottom: max(12px, var(--safe-b)); left: max(25px, var(--safe-l)); right: max(25px, var(--safe-r)); padding: 0; pointer-events: none; z-index: 6; }.movement, .buttons { pointer-events: auto; }.stick { width: 90px; height: 90px; }.stick-knob { top: 25px; left: 25px; }.stick .up, .stick .down { left: 36px; }.stick .left, .stick .right { top: 36px; }.combat { width: 59px; min-height: 61px; background: #26334ce8; }.combat.basic { min-height: 68px; }.hud { top: 9px !important; }.result-panel h3 { font-size: 21px; }.result-icon { display: none; }.result-panel > p { margin: 4px 0 9px; }.result-stats { margin: 8px 0 12px; }.controls.inactive { pointer-events: none; }.controls.inactive .movement, .controls.inactive .buttons { pointer-events: none; } }
-@media (prefers-reduced-motion: reduce) { .meter i { transition: none; }.spin { animation: none; }.combat:active { transform: none; } }
+@container brawl (max-width: 520px) { .controls { gap: 10px; padding-left: 0; padding-right: 0; }.buttons { --b: 76px; --s: 54px; --u: 60px; --d: 48px; --r: 86px; --rd: 150px; }.fight-screen .arena { flex: none; height: min(53cqh, 86cqw); min-height: 245px; }.keyboard-note { display: none; }.fight-screen .brawl-body { justify-content: center; }.fight-screen .brawl-heading { flex: none; }.fight-screen .controls { flex: none; } }
+@container brawl (max-height: 500px) and (min-width: 521px) { .fight-screen .brawl-body { padding-top: max(5px, var(--safe-t)); }.fight-screen .brawl-heading { margin-bottom: 4px; }.fight-screen h2 { font-size: 17px; }.fight-screen .brawl-heading p, .keyboard-note { display: none; }.controls { position: absolute; bottom: max(12px, var(--safe-b)); left: max(25px, var(--safe-l)); right: max(25px, var(--safe-r)); padding: 0; pointer-events: none; z-index: 6; }.movement, .buttons { pointer-events: auto; }.stick { width: 90px; height: 90px; }.stick-knob { top: 25px; left: 25px; }.stick .up, .stick .down { left: 36px; }.stick .left, .stick .right { top: 36px; }.buttons { --b: 80px; --s: 56px; --u: 62px; --d: 50px; --r: 90px; --rd: 160px; }.combat { background: #26334cc4; }.combat.basic { background: #425b69c4; }.combat.ultimate { background: #554329cc; }.hud { top: 9px !important; }.result-panel h3 { font-size: 21px; }.result-icon { display: none; }.result-panel > p { margin: 4px 0 9px; }.result-stats { margin: 8px 0 12px; }.controls.inactive { pointer-events: none; }.controls.inactive .movement, .controls.inactive .buttons { pointer-events: none; } }
+@media (prefers-reduced-motion: reduce) { .meter i { transition: none; }.spin { animation: none; }.combat { transition: none; }.combat.pressed { transform: none; } }
 </style>

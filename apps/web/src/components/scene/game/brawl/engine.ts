@@ -1,8 +1,14 @@
 import type { BrawlDifficulty, BrawlFighter, BrawlSkill } from '@app/shared';
 
 export type Side = 0 | 1;
-export interface Controls { move: number; guard: boolean; basic: boolean; jump: boolean; dash: boolean; skill: number | null }
-export const neutralControls = (): Controls => ({ move: 0, guard: false, basic: false, jump: false, dash: false, skill: null });
+/** move、guard、basic 是按住的状态；strike（点一下普攻）、jump、dash、skill 是按下那一下，引擎读走后记进缓冲。 */
+export interface Controls { move: number; guard: boolean; basic: boolean; strike: boolean; jump: boolean; dash: boolean; skill: number | null }
+export const neutralControls = (): Controls => ({ move: 0, guard: false, basic: false, strike: false, jump: false, dash: false, skill: null });
+/** 按早了的键记住多久（秒）：角色还在出招、硬直、闪避时按下的键，能动的第一帧就放出来。 */
+export const BUFFER = { skill: .4, dash: .25, basic: .2, jump: .15 } as const;
+interface Queue { skill: number; skillTime: number; dash: number; basic: number; jump: number }
+const emptyQueue = (): Queue => ({ skill: -1, skillTime: 0, dash: 0, basic: 0, jump: 0 });
+export const DASH_COOLDOWN = 1.15;
 export interface Attack { skill: BrawlSkill; slot: number; elapsed: number; fired: boolean; facing: number; chain: number }
 export interface FighterState {
   profile: BrawlFighter; x: number; y: number; vx: number; vy: number; facing: number;
@@ -30,6 +36,7 @@ export class BrawlEngine {
   announcement = '';
   announcementTime = 0;
   private ai = neutralControls();
+  private queues: [Queue, Queue] = [emptyQueue(), emptyQueue()];
   private aiWait = .6;
   private serial = 0;
 
@@ -43,7 +50,10 @@ export class BrawlEngine {
     this.fighters = [state(you, 0), state(opponent, 1)];
   }
 
-  clearInput() { Object.assign(this.controls, neutralControls()); Object.assign(this.ai, neutralControls()); }
+  clearInput() {
+    Object.assign(this.controls, neutralControls()); Object.assign(this.ai, neutralControls());
+    this.queues.forEach(q => Object.assign(q, emptyQueue()));
+  }
   forfeit() { if (!this.outcome) this.outcome = { winner: 'opponent', reason: 'forfeit' }; this.clearInput(); }
 
   private effect(kind: Effect['kind'], x: number, y: number, color: string, size = 50, text?: string) {
@@ -127,22 +137,36 @@ export class BrawlEngine {
     f.chainTime -= dt; if (f.chainTime <= 0) f.chain = 0;
     f.comboTime -= dt; if (f.comboTime <= 0) f.combo = 0;
     f.mp = Math.min(f.profile.mp, f.mp + (f.profile.passive.kind === 'recovery' ? 6 : 3.5) * dt);
+    // 这一帧新按下的键先记进缓冲；出招、硬直、闪避中按的键留到能动时再放。
+    const q = this.queues[side];
+    if (input.skill !== null) { q.skill = input.skill; q.skillTime = BUFFER.skill; }
+    if (input.dash) q.dash = BUFFER.dash;
+    if (input.strike) q.basic = BUFFER.basic;
+    if (input.jump) q.jump = BUFFER.jump;
+    input.strike = false; input.jump = false; input.dash = false; input.skill = null;
+
     if (!f.attack && !f.dash && !f.stun) f.facing = target.x >= f.x ? 1 : -1;
     f.guard = input.guard && !f.attack && !f.stun && !f.dash && f.y === 0 && f.mp > 0;
     f.moving = false;
 
-    if (!f.stun && !f.attack && !f.dash) {
-      if (input.jump && f.y === 0) { f.vy = 620; f.guard = false; }
-      if (input.dash && f.dashCooldown <= 0 && f.mp >= 8) {
-        f.mp -= 8; f.dash = .18; f.dashCooldown = 1.15; f.invulnerable = .18;
+    if (!f.stun && !f.dash) {
+      const busy = f.attack;
+      const skill = q.skillTime > 0 ? f.profile.skills[q.skill] : undefined;
+      if (q.jump > 0 && !busy && f.y === 0) { f.vy = 620; f.guard = false; q.jump = 0; }
+      if (q.dash > 0 && (!busy || this.cancellable(busy, 'dash')) && f.dashCooldown <= 0 && f.mp >= 8) {
+        f.attack = null; f.facing = target.x >= f.x ? 1 : -1;
+        f.mp -= 8; f.dash = .18; f.dashCooldown = DASH_COOLDOWN; f.invulnerable = .18;
         f.dashDirection = input.move ? Math.sign(input.move) : f.facing;
-        f.guard = false; this.effect('dash', f.x, f.y + 50, f.profile.color, 80);
-      } else if (!f.guard) {
-        if (input.skill !== null) this.startAttack(side, input.skill);
-        else if (input.basic && f.basicCooldown <= 0) this.startAttack(side, -1);
+        f.guard = false; q.dash = 0; this.effect('dash', f.x, f.y + 50, f.profile.color, 80);
+      } else if (skill && (!busy || this.cancellable(busy, q.skill)) && f.cooldowns[q.skill]! <= 0 && f.mp >= skill.mana) {
+        // 按了招式就出招：防御、普攻收招都让给它
+        f.attack = null; f.facing = target.x >= f.x ? 1 : -1; f.guard = false;
+        this.startAttack(side, q.skill); q.skillTime = 0;
+      } else if (!busy && f.basicCooldown <= 0 && (q.basic > 0 || (input.basic && !f.guard))) {
+        f.guard = false; this.startAttack(side, -1); q.basic = 0;
       }
     }
-    input.jump = false; input.dash = false; input.skill = null;
+    q.skillTime -= dt; q.dash -= dt; q.basic -= dt; q.jump -= dt;
 
     if (f.attack) {
       const a = f.attack;
@@ -165,6 +189,12 @@ export class BrawlEngine {
     if (f.y > 0 || f.vy > 0) { f.y += f.vy * dt; f.vy -= 1600 * dt; }
     if (f.y <= 0) { f.y = 0; f.vy = 0; }
     f.x = Math.max(40, Math.min(960, f.x));
+  }
+
+  /** 出招中能接下一招的时机：普攻打出去之后能接技能和闪避，技能打出去之后能接奥义；突进招冲完才能接。 */
+  private cancellable(a: Attack, next: number | 'dash') {
+    if (!a.fired || (a.skill.kind === 'dash' && a.elapsed < a.skill.windup + .2)) return false;
+    return a.slot === -1 || (next === 2 && a.slot !== 2);
   }
 
   private startAttack(side: Side, slot: number) {
@@ -207,6 +237,9 @@ export class BrawlEngine {
     // 连续命中递减，长连段仍会给对手脱身的机会。
     damage *= Math.max(.45, 1 - Math.max(0, f.combo - 2) * .08);
     const blocked = target.guard && target.facing === -direction;
+    // 奥义霸体：奥义蓄力（突进奥义连同冲刺）时挨打照样掉血，招式照放，不会被打断、挑飞或推远；放完的收招照常能打断
+    const ult = target.attack?.slot === 2 ? target.attack : null;
+    const armored = !!ult && (!ult.fired || (ult.skill.kind === 'dash' && ult.elapsed < ult.skill.windup + .2));
     if (blocked) {
       const cost = 12 * (target.profile.passive.kind === 'guard' ? .5 : 1);
       target.mp = Math.max(0, target.mp - cost);
@@ -214,18 +247,20 @@ export class BrawlEngine {
       target.stun = target.mp === 0 ? .6 : .1;
       this.effect('guard', target.x, target.y + 50, '#b8e8ff', 85, target.mp === 0 ? '破防' : '防御');
     } else {
-      target.stun = basic ? .19 : .3;
-      target.attack = null; target.dash = 0;
-      if (skill.launch) target.vy = 400;
+      if (!armored) {
+        target.stun = basic ? .19 : .3;
+        target.attack = null; target.dash = 0;
+        if (skill.launch) target.vy = 400;
+      }
       if (basic) f.mp = Math.min(f.profile.mp, f.mp + 5 + (f.profile.passive.kind === 'flow' ? 3 : 0));
       f.combo++; f.comboTime = 1.25; f.bestCombo = Math.max(f.bestCombo, f.combo);
-      if (f.combo >= 8) { target.invulnerable = .65; target.vx = direction * 360; target.stun = .12; f.comboTime = 0; }
+      if (f.combo >= 8) { target.invulnerable = .65; f.comboTime = 0; if (!armored) { target.vx = direction * 360; target.stun = .12; } }
     }
     const absorbed = Math.min(target.shield, damage);
     target.shield -= absorbed; damage = Math.round(damage - absorbed);
     const dealt = Math.min(target.hp, damage);
     target.hp = Math.max(0, target.hp - damage); f.damage += dealt;
-    target.vx += direction * skill.knockback * (blocked ? .25 : 1);
+    target.vx += direction * skill.knockback * (blocked || armored ? .25 : 1);
     this.hitStop = blocked ? .025 : basic ? .045 : .07;
     this.shake = blocked ? 1 : basic ? 3 : 6;
     this.effect('hit', target.x, target.y + 65, f.profile.color, basic ? 45 : 85, damage ? `−${damage}` : '护盾');
