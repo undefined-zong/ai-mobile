@@ -183,8 +183,9 @@ export function fishVoiceOf(ep: Pick<Endpoint, 'baseUrl'>, voiceId: string): { i
 }
 
 /**
- * Fish Audio：POST https://api.fish.audio/v1/tts，模型放在 model 请求头（不填时服务端用它的默认模型），
- * voiceId 是音色模型页上的 reference_id。情绪标记加在正文前：S1 用圆括号，S2 以后（含不填模型时的默认模型）用方括号。
+ * Fish Audio：POST https://api.fish.audio/v1/tts（官方文档 docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech），
+ * 模型放在 model 请求头（不填时服务端用 s3-pro），voiceId 是音色模型页上的 reference_id（不带时用 Fish 的默认音色）。
+ * 情绪标记加在正文前：S1 用圆括号，S2、S3、drama-3 用方括号。
  */
 export async function fishSpeech(ep: Endpoint, call: TtsCall): Promise<TtsOutput> {
   const { req } = call;
@@ -193,7 +194,8 @@ export async function fishSpeech(ep: Endpoint, call: TtsCall): Promise<TtsOutput
   const model = (own && !/[/:]/.test(own) ? own : ep.model).trim();
   const format = req.format === 'wav' || req.format === 'opus' || req.format === 'pcm' ? req.format : 'mp3';
   const emotion = fishEmotion(call.emotion);
-  const marker = !emotion ? '' : /^s1/i.test(model) ? `(${emotion}) ` : !model || /^s[2-9]/i.test(model) ? `[${emotion}] ` : '';
+  // S1 用圆括号；S2、S3、drama-3（以及不填模型时服务端用的 s3-pro）用方括号
+  const marker = !emotion ? '' : /^s1(?![0-9.])/i.test(model) ? `(${emotion}) ` : !model || /^(?:s[2-9]|drama)/i.test(model) ? `[${emotion}] ` : '';
   const body: Record<string, unknown> = {
     text: `${marker}${call.text}`,
     reference_id: fishVoiceOf(ep, req.voice.voiceId).id || undefined,
@@ -201,7 +203,8 @@ export async function fishSpeech(ep: Endpoint, call: TtsCall): Promise<TtsOutput
     mp3_bitrate: 128,
     normalize: true,
     latency: 'normal',
-    prosody: { speed: req.voice.speed ?? 1, volume: 0 },
+    // 官方：speed 0.5~2.0
+    prosody: { speed: Math.min(2, Math.max(0.5, req.voice.speed ?? 1)), volume: 0 },
   };
   const url = joinUrl(fishBase(ep.baseUrl ?? ''), 'v1/tts');
   const res = await request(transportOf(ep), ep.name, url, {

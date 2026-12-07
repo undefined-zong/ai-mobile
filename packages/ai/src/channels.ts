@@ -21,8 +21,12 @@ export const VERTEX_MODELS = [
 
 const GEMINI_MODELS = VERTEX_MODELS.filter((m) => m.startsWith('gemini-'));
 
-/** Fish Audio 的模型（model 请求头，官方 API 文档的取值；不填时服务端用它的默认模型）。s1 官方定在 2026-12-31 退役，之后按 s2.1-pro 出声和计费 */
-export const FISH_MODELS = ['s2.1-pro', 's2.1-pro-free', 's2-pro', 's3-pro', 'drama-3', 's1'];
+/**
+ * Fish Audio 的模型（model 请求头，取值照官方 API 文档 POST /v1/tts 的 enum）。
+ * 第一个是新建时的默认：s3-pro-free 免费（余额为 0 也能用）；不填 model 时服务端按 s3-pro 收费，余额为 0 会返回 402。
+ * s2.1-pro-free 已由官方转到 s3-pro-free（照样免费）；s1 定在 2026-12-31 退役，之后按 s3-pro 出声和计费
+ */
+export const FISH_MODELS = ['s3-pro-free', 's3-pro', 'drama-3', 's2.1-pro', 's2-pro', 's2.1-pro-free', 's1'];
 
 export interface ChannelInfo {
   id: ApiChannel;
