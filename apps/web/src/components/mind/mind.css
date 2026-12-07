@@ -265,59 +265,6 @@
 }
 
 /*
- * 散步的小猫走起来（art.ts 的 walk-cat，外面带 .walking）：一步 0.8 秒，对角两条腿一组。
- * 着地那段（0→55%）脚匀速往后蹬，抬起那段（55→100%）腿收短一点往前迈；头每一步点一下，尾巴慢慢摆。
- * 散步页的地面按脚蹬地的速度往后走（WalkScene.vue），脚和地面对得上。
- */
-.walking .wc-leg {
-  transform-box: fill-box;
-  transform-origin: 50% 0;
-  animation: wc-step 0.8s infinite;
-}
-.walking .wc-b {
-  animation-delay: -0.4s;
-}
-.walking .wc-head {
-  animation: wc-nod 0.4s ease-in-out infinite;
-}
-.walking .wc-tail {
-  transform-box: fill-box;
-  transform-origin: 80% 90%;
-  animation: wc-tail 1.6s ease-in-out infinite;
-}
-@keyframes wc-step {
-  0% {
-    transform: rotate(-16deg) scaleY(1);
-    animation-timing-function: linear;
-  }
-  55% {
-    transform: rotate(16deg) scaleY(1);
-    animation-timing-function: ease-in-out;
-  }
-  78% {
-    transform: rotate(0deg) scaleY(0.84);
-    animation-timing-function: ease-in-out;
-  }
-  100% {
-    transform: rotate(-16deg) scaleY(1);
-  }
-}
-@keyframes wc-nod {
-  50% {
-    transform: translateY(1.6px);
-  }
-}
-@keyframes wc-tail {
-  0%,
-  100% {
-    transform: rotate(-7deg);
-  }
-  50% {
-    transform: rotate(9deg);
-  }
-}
-
-/*
  * 呼吸的小猫（art.ts 的 cloud-cat，外面带 .breathing）：整张图大小不变，只有身子在呼吸。
  * --b：0 呼尽 → 1 吸满，背从贴着云的那一边往上拱、肚子往两边鼓一点，头跟着抬；
  * --pf / --px：呼气时鼻子前那两缕气的浓淡和飘出去多远。三个值由 Breath.vue 每一帧写上。
