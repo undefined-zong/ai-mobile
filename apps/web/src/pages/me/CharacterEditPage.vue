@@ -11,12 +11,14 @@ import ImagePick from '@/components/common/ImagePick.vue';
 import Segmented from '@/components/common/Segmented.vue';
 import PresetPicker from '@/components/settings/PresetPicker.vue';
 import Live2DSettings from '@/components/settings/Live2DSettings.vue';
+import HomeMusicSettings from '@/components/settings/HomeMusicSettings.vue';
 import CharacterMoneySettings from '@/components/settings/money/CharacterMoneySettings.vue';
 import LooksWriter from '@/components/settings/portraits/LooksWriter.vue';
 import PortraitSettings from '@/components/settings/portraits/PortraitSettings.vue';
 import WorldBackgrounds from '@/components/settings/WorldBackgrounds.vue';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { assetUrl, services, type IllustrateOutcome } from '@/services';
+import { homeMusicOf } from '@/services/focusMusic';
 import { presetFor } from '@/services/prompt';
 import { useAiStore } from '@/stores/ai';
 import { useLibraryStore } from '@/stores/library';
@@ -93,6 +95,12 @@ const moneyLine = computed(() => {
   if (!m?.enabled) return '没设';
   return [isTokenMoney(m) ? 'token' : m.unit, MONEY_LEVELS[m.level].label, m.monthly ? `每月 ${moneyText(m.monthly, m.unit)}` : ''].filter(Boolean).join(' · ');
 });
+/** "基本"里首页音乐那一行 */
+const homeMusicLine = computed(() => {
+  const hm = homeMusicOf(character.value);
+  if (!hm.playlist) return '挑一个首页歌单，进聚焦首页时放';
+  return [hm.playlist.name, hm.autoplay ? (hm.headphonesOnly ? '戴着耳机时打开就放' : '打开就放') : '点了才放'].join(' · ');
+});
 /** 今天穿的那套（节律）：试画时也穿它 */
 const todayOutfit = computed(() => rhythm.outfitFor(character.value.id, null));
 
@@ -157,7 +165,7 @@ onMounted(() => {
   if (route.hash === '#weather') setTimeout(() => document.getElementById('ce-weather')?.scrollIntoView({ block: 'center' }), 300);
 });
 
-const TABS = ['basic', 'persona', 'greeting', 'example', 'lore', 'preset', 'sprite', 'bg', 'live2d', 'voice', 'proactive', 'money', 'look'] as const;
+const TABS = ['basic', 'persona', 'greeting', 'example', 'lore', 'preset', 'sprite', 'bg', 'live2d', 'voice', 'music', 'proactive', 'money', 'look'] as const;
 const tab = ref<string>(TABS.includes(route.query.tab as (typeof TABS)[number]) ? (route.query.tab as string) : 'basic');
 const ACCENTS = ['#f5b8a6', '#f39cc0', '#b7a6f5', '#8ec5e8', '#7fd1b1', '#f2c66d'];
 const PERSONALITY = { clingy: '粘人', balanced: '适中', independent: '独立' } as const;
@@ -258,6 +266,14 @@ const PERSONALITY = { clingy: '粘人', balanced: '适中', independent: '独立
               </span>
               <span class="i-lucide-chevron-right text-ink-3" />
             </button>
+            <button type="button" class="link-row press w-full text-left" data-testid="to-music" @click="tab = 'music'">
+              <span class="i-lucide-music text-accent-ink" />
+              <span class="flex-1 min-w-0">
+                <span class="block text-[14px]">首页音乐</span>
+                <span class="block text-[12px] text-ink-3 truncate">{{ homeMusicLine }}</span>
+              </span>
+              <span class="i-lucide-chevron-right text-ink-3" />
+            </button>
             <button v-if="rhythm.hasWorld(character.id)" type="button" class="link-row press w-full text-left" data-testid="to-bg" @click="tab = 'bg'">
               <span class="i-lucide-image text-accent-ink" />
               <span class="flex-1 min-w-0">
@@ -354,6 +370,12 @@ const PERSONALITY = { clingy: '粘人', balanced: '适中', independent: '独立
               <span v-for="(v, k) in character.voice.emotionMap" :key="k" class="tag">{{ expressionLabel(String(k), character.portraits) }} → {{ v }}</span>
             </div>
             <van-button round block class="!mt-4" @click="showToast('M4 接入 TTS')">试听</van-button>
+          </div>
+        </van-tab>
+        <van-tab title="音乐" name="music">
+          <div class="px-4 pt-3">
+            <p class="text-[12.5px] text-ink-3 mt-0 mb-3 leading-relaxed">聚焦主题的首页（打开就是{{ character.pronoun }}的那一页）右边有音乐：这里挑{{ character.name }}的首页歌单，开着"打开首页就放"时一进首页就放，从上次放到的那首接着放。</p>
+            <HomeMusicSettings v-if="tab === 'music'" :key="character.id" :character="character" />
           </div>
         </van-tab>
         <van-tab title="主动" name="proactive">

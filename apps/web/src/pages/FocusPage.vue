@@ -9,13 +9,17 @@ import MessageImageViewer from '@/components/chat/MessageImageViewer.vue';
 import PartCard from '@/components/chat/PartCard.vue';
 import Avatar from '@/components/common/Avatar.vue';
 import { figureLayoutFor } from '@/components/scene/location';
+import PlaylistMusic from '@/components/scene/PlaylistMusic.vue';
+import HomeMusicSettings from '@/components/settings/HomeMusicSettings.vue';
 import StageView from '@/components/stage/StageView.vue';
 import PlaceChooser from '@/components/together/PlaceChooser.vue';
 import TogetherTiles from '@/components/together/TogetherTiles.vue';
+import { useFocusMusic } from '@/composables/useFocusMusic';
 import { useHerPlace } from '@/composables/useHerPlace';
 import { usePoke } from '@/composables/usePoke';
 import { useTogether, type TogetherTile } from '@/composables/useTogether';
 import { useVoiceSend } from '@/composables/useVoiceSend';
+import { focusSearches, homeMusicOf, loadList } from '@/services/focusMusic';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
@@ -31,7 +35,9 @@ import { hhmm } from '@/utils/time';
  * 聚焦主题的首页：打开就是她，不是一张列表。
  * - 整屏是她此刻在的地方（背景按她的地点、时段、天气）和她（立绘位置在「立绘设置 → 各场景的位置和大小 → 聚焦主题 · 首页」里调），能戳；
  * - 下面是她刚说的那句和卡片、配图（一起上下滚动，点「完整对话」看聊天记录），她给的选项，直接回她的输入栏；输入栏最前面的「一起」就地挑一件事去做；
- * - 左边一列去别处（地图、回忆、我的），右边一列她们的动态和找她（社媒、电话、视频、平行时空），两列顶端对齐；
+ * - 左边一列去别处（地图、回忆、我的），右边一列她们的动态和找她（社媒、电话、视频、平行时空），最下面是音乐，两列顶端对齐；
+ * - 音乐：每个角色一个播放器（services/focusMusic.ts），记着每个歌单放到哪首；Ta开着"打开就放"时进首页就放Ta的首页歌单
+ *   （"戴着耳机时"认得出耳机才放），离开首页就停；
  * - 左上角换人（也是消息列表：谁说了什么、几条没看），在她身上左右划也能换；中间是她在哪、几点，右上角是那边的天气。
  */
 const router = useRouter();
@@ -218,6 +224,16 @@ const rightRail = computed((): RailItem[] => {
   ];
 });
 
+// —— 音乐：Ta的首页播放器，按"打开就放"自动放（composables/useFocusMusic.ts） ——
+const { player: music, playing: musicPlaying } = useFocusMusic(her);
+const musicOpen = ref(false);
+const musicSong = computed(() => music.value?.current() ?? null);
+/** 面板里排在最前面的：Ta的首页歌单 */
+const homeLead = computed(() => {
+  const l = her.value ? homeMusicOf(her.value).playlist : null;
+  return l ? [{ key: l.key, name: l.name, icon: 'i-lucide-house', load: () => loadList(l.key) }] : [];
+});
+
 // —— 一起：就地挑一件事（她此刻在的地方能做的排前面、亮着），长按换地方 ——
 const togetherOpen = ref(false);
 const chooser = ref<SceneId | null>(null);
@@ -290,6 +306,24 @@ async function openTogether() {
           <span class="rail-icon"><span :class="r.icon" /><span v-if="r.badge" class="rail-badge num">{{ r.badge > 99 ? '99+' : r.badge }}</span></span>
           <span class="rail-label">{{ r.label }}</span>
         </RouterLink>
+        <button
+          type="button"
+          class="rail-item press"
+          data-rail="music"
+          data-testid="focus-music"
+          :aria-label="musicPlaying ? `音乐：正在放${musicSong?.title ?? ''}` : '音乐'"
+          @click="musicOpen = true"
+        >
+          <span class="rail-icon music-icon" :class="{ on: musicPlaying }">
+            <span v-if="music?.state.loading" class="i-lucide-loader-circle spin" />
+            <span v-else-if="musicPlaying" class="disc spin-slow" :style="{ '--hue': musicSong?.hue ?? 255 }">
+              <img v-if="musicSong?.cover" :src="`${musicSong.cover}?param=80y80`" alt="" referrerpolicy="no-referrer" />
+            </span>
+            <span v-else class="i-lucide-music" />
+            <span v-if="music?.state.needsTap" class="rail-badge tap" aria-hidden="true"><span class="i-lucide-play" /></span>
+          </span>
+          <span class="rail-label">{{ musicPlaying ? musicSong?.title || '音乐' : '音乐' }}</span>
+        </button>
       </nav>
 
       <Transition name="pop">
@@ -393,6 +427,17 @@ async function openTogether() {
         <div class="text-[12.5px] text-ink-3 mt-1">{{ nearCount && here ? `亮着的在${here.name}就能做 · ` : '' }}点一下就去 · 长按活动可以换地方</div>
         <TogetherTiles class="mt-3" :tiles="sortedTiles" :disabled="busy" mark-near @pick="pickTile" @choose="(id) => (chooser = id)" />
         <RouterLink :to="{ path: app.mapPath, query: { world: her.id } }" class="all-chats press" @click="togetherOpen = false">看看{{ her.pronoun }}的世界地图<span class="i-lucide-arrow-right" /></RouterLink>
+      </div>
+    </van-popup>
+    <!-- 音乐：Ta的首页播放器；下面是首页歌单和打开就放 -->
+    <van-popup v-model:show="musicOpen" position="bottom" round teleport="body" :style="{ maxHeight: '86%' }">
+      <div v-if="musicOpen && her && music" class="sheet" data-sheet="focus-music">
+        <div class="sheet-title">音乐 · {{ her.name }}的首页</div>
+        <p class="text-[12.5px] text-ink-3 mt-1 mb-0">每个歌单记着放到哪首、第几秒，接着放；离开首页就停。</p>
+        <PlaylistMusic :key="her.id" :player="music" :searches="focusSearches" :lead="homeLead" test-id="focus-music-player" />
+        <div class="group-title !px-0 !pb-2">{{ her.name }}的首页歌单</div>
+        <HomeMusicSettings :key="her.id" :character="her" compact />
+        <RouterLink :to="`/me/characters/${her.id}?tab=music`" class="all-chats press" @click="musicOpen = false">在角色设置里挑首页歌单<span class="i-lucide-arrow-right" /></RouterLink>
       </div>
     </van-popup>
     <PlaceChooser v-if="her" :scene="chooser" :places="chooser ? placesFor(chooser) : []" :here-id="here?.id" :owner="her" @go="(l) => chooser && go(l, activityAt(l, chooser))" @close="chooser = null" />
@@ -574,12 +619,56 @@ async function openTogether() {
   text-align: center;
 }
 .rail-label {
+  max-width: 56px;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: #fff;
   font-size: 10.5px;
   white-space: nowrap;
   text-shadow:
     0 1px 2px rgba(0, 0, 0, 0.75),
     0 0 6px rgba(0, 0, 0, 0.45);
+}
+.music-icon.on {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.rail-badge.tap {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 9px;
+}
+.disc {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  overflow: hidden;
+  background:
+    radial-gradient(circle, #111 0 9%, transparent 9.5%),
+    radial-gradient(circle, hsl(var(--hue) 55% 62%) 0 34%, transparent 34.5%),
+    repeating-radial-gradient(circle, #1d1822 0 2px, #0f0c13 2px 4px);
+}
+.disc img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.spin {
+  animation: focus-spin 1s linear infinite;
+}
+.spin-slow {
+  animation: focus-spin 14s linear infinite;
+}
+@keyframes focus-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .poke-bubble {
   position: absolute;

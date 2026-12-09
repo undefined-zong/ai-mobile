@@ -12,6 +12,7 @@ import type { MusicClient, SongInfo } from './types';
  * - 哄睡的音乐（sleepMusic）：离开哄睡这一页时停；不取歌词；她说话时压低（duck），定时到点慢慢变小（fadeOut）；
  * - 歌曲地址播放前现取（约 20 分钟过期），播放出错先重取一次地址接着放，还不行就跳下一首；
  * - 播放列表、播放模式记在本机，下次打开还在（不自动播放）；
+ * - remember（聚焦首页的音乐）：还记着每个歌单放到哪首、第几秒（marks），换回这个歌单、停了再放都从那儿接着放，不从第一首开始；
  * - 不想听的歌（musicLibrary.disliked）：上一首、下一首、放完接下一首、换歌单开头时都跳过；你点名要放的那首照放；
  * - 锁屏 / 通知栏的播放控制（Media Session）；iPhone 静音键打开时也有声（audioSession = playback）。
  * - 音量 = 你调的音量 × 压低 × 渐弱，调的是这首歌自己的音量，不碰系统音量。iPhone 不让网页改 <audio>.volume：
@@ -66,7 +67,23 @@ export interface PlayerOptions {
   lyrics: boolean;
   /** 第一次用时的音量 */
   volume?: number;
+  /** 记住每个歌单放到哪首、第几秒（marks）：换回这个歌单、停了再放都接着放 */
+  remember?: boolean;
 }
+
+/** 一个歌单上次放到的地方 */
+export interface ListMark {
+  /** 歌的 id */
+  id: string;
+  title: string;
+  posMs: number;
+  at: number;
+}
+
+/** 记几个歌单放到哪（多了丢最久没放的） */
+const MAX_MARKS = 40;
+/** 放着的时候隔多久记一次位置 */
+const MARK_EVERY_MS = 5000;
 
 /** 她说话时音乐压到多少 */
 const DUCK_LEVEL = 0.35;
@@ -113,30 +130,46 @@ async function corsBlocked(src: string): Promise<boolean> {
   }
 }
 
-function readSaved(key: string, fallbackVolume: number): Pick<PlayerState, 'queue' | 'index' | 'mode' | 'source' | 'volume'> {
+interface Saved extends Pick<PlayerState, 'queue' | 'index' | 'mode' | 'source' | 'volume' | 'posMs'> {
+  marks: Record<string, ListMark>;
+}
+
+function readMarks(v: unknown): Record<string, ListMark> {
+  const out: Record<string, ListMark> = {};
+  if (!v || typeof v !== 'object') return out;
+  for (const [k, m] of Object.entries(v as Record<string, Partial<ListMark>>)) {
+    if (m && typeof m.id === 'string' && typeof m.posMs === 'number')
+      out[k] = { id: m.id, title: typeof m.title === 'string' ? m.title : '', posMs: Math.max(0, m.posMs), at: typeof m.at === 'number' ? m.at : 0 };
+  }
+  return out;
+}
+
+function readSaved(key: string, fallbackVolume: number): Saved {
   try {
-    const v = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<PlayerState> | null;
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null') as (Partial<PlayerState> & { marks?: unknown }) | null;
     if (v && Array.isArray(v.queue)) {
       const index = typeof v.index === 'number' && v.index < v.queue.length ? v.index : -1;
       const mode = v.mode === 'single' || v.mode === 'shuffle' ? v.mode : 'list';
       const s = v.source;
       const source = s && typeof s.key === 'string' && typeof s.name === 'string' ? { key: s.key, name: s.name } : null;
       const volume = typeof v.volume === 'number' && v.volume >= 0 && v.volume <= 1 ? v.volume : fallbackVolume;
-      return { queue: v.queue, index, mode, source, volume };
+      const posMs = typeof v.posMs === 'number' && v.posMs > 0 && index >= 0 ? v.posMs : 0;
+      return { queue: v.queue, index, mode, source, volume, posMs, marks: readMarks(v.marks) };
     }
   } catch {
     // 读不出来就从空的开始
   }
-  return { queue: [], index: -1, mode: 'list', source: null, volume: fallbackVolume };
+  return { queue: [], index: -1, mode: 'list', source: null, volume: fallbackVolume, posMs: 0, marks: {} };
 }
 
 export function createMusicPlayer(opts: PlayerOptions) {
   const client = () => opts.client ?? services.music;
+  const { marks: savedMarks, posMs: savedPos, ...saved } = readSaved(opts.storageKey, opts.volume ?? 1);
   const player = reactive<PlayerState>({
-    ...readSaved(opts.storageKey, opts.volume ?? 1),
+    ...saved,
     playing: false,
     loading: false,
-    posMs: 0,
+    posMs: opts.remember ? savedPos : 0,
     durationMs: 0,
     error: '',
     lines: [],
@@ -147,19 +180,57 @@ export function createMusicPlayer(opts: PlayerOptions) {
     fading: false,
   });
 
+  /** 每个歌单放到哪（remember 时才记） */
+  const marks = reactive<Record<string, ListMark>>(opts.remember ? savedMarks : {});
+
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  function write() {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    try {
+      localStorage.setItem(
+        opts.storageKey,
+        JSON.stringify({
+          queue: player.queue.slice(0, 300),
+          index: player.index,
+          mode: player.mode,
+          source: player.source,
+          volume: player.volume,
+          ...(opts.remember ? { posMs: Math.round(player.posMs), marks } : {}),
+        }),
+      );
+    } catch {
+      // 存不了也不影响播放
+    }
+  }
   function persist() {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try {
-        localStorage.setItem(
-          opts.storageKey,
-          JSON.stringify({ queue: player.queue.slice(0, 300), index: player.index, mode: player.mode, source: player.source, volume: player.volume }),
-        );
-      } catch {
-        // 存不了也不影响播放
-      }
-    }, 400);
+    saveTimer = setTimeout(write, 400);
+  }
+
+  /** 记下现在这个歌单放到哪首、第几秒（remember 时） */
+  let markedAt = 0;
+  function mark() {
+    const song = current();
+    const key = player.source?.key;
+    if (!opts.remember || !song || !key) return;
+    markedAt = Date.now();
+    marks[key] = { id: song.id, title: song.title, posMs: Math.round(player.posMs), at: markedAt };
+    const keys = Object.keys(marks);
+    if (keys.length > MAX_MARKS) {
+      const oldest = keys.sort((a, b) => marks[a]!.at - marks[b]!.at).slice(0, keys.length - MAX_MARKS);
+      for (const k of oldest) delete marks[k];
+    }
+  }
+  /** 切到后台、关掉页面前马上存一次（放到哪首、第几秒） */
+  if (opts.remember && typeof window !== 'undefined') {
+    const flush = () => {
+      if (!player.playing) return;
+      mark();
+      write();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && flush());
   }
 
   function current(): SongInfo | null {
@@ -326,7 +397,12 @@ export function createMusicPlayer(opts: PlayerOptions) {
     a.volume = level();
     // 解锁用的静音片段也会触发这些事件（而且一放就完）：只认真的歌
     a.addEventListener('timeupdate', () => {
-      if (!player.demo && isSong(a)) player.posMs = Math.round(a.currentTime * 1000);
+      if (player.demo || !isSong(a)) return;
+      player.posMs = Math.round(a.currentTime * 1000);
+      if (opts.remember && Date.now() - markedAt > MARK_EVERY_MS) {
+        mark();
+        persist();
+      }
     });
     a.addEventListener('loadedmetadata', () => {
       if (isSong(a) && Number.isFinite(a.duration) && a.duration > 0) player.durationMs = Math.round(a.duration * 1000);
@@ -342,6 +418,10 @@ export function createMusicPlayer(opts: PlayerOptions) {
       if (!isSong(a)) return;
       player.playing = false;
       setMediaState('paused');
+      if (opts.remember) {
+        mark();
+        persist();
+      }
     });
     a.addEventListener('ended', () => {
       if (!isSong(a)) return;
@@ -484,6 +564,10 @@ export function createMusicPlayer(opts: PlayerOptions) {
     demoTimer = setInterval(() => {
       if (!player.playing || !player.demo) return;
       player.posMs += 250;
+      if (opts.remember && Date.now() - markedAt > MARK_EVERY_MS) {
+        mark();
+        persist();
+      }
       if (player.durationMs && player.posMs >= player.durationMs) {
         player.posMs = 0;
         if (player.mode !== 'single') void next();
@@ -526,6 +610,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
     player.level = '';
     player.demo = !client().ready;
     retried = false;
+    mark();
     persist();
     setMediaMetadata(song);
     if (!played.includes(song.title)) played.push(song.title);
@@ -578,14 +663,35 @@ export function createMusicPlayer(opts: PlayerOptions) {
   /**
    * 换一个列表从第 start 首开始放；source：这个列表是哪个歌单。
    * picked：start 是你点名要放的那首，不想听的也照放；不是的话从 start 往后找第一首不跳过的。
+   * remember：不是点名的、这个歌单记过放到哪首（还在列表里）时，从那首、那一秒接着放。
    * 你挑的歌不再渐弱；一首放完自动接下一首时照样接着变小（playAt 不管渐弱）
    */
-  function playList(songs: SongInfo[], start = 0, source: QueueSource | null = null, picked = false): Promise<void> {
+  async function playList(songs: SongInfo[], start = 0, source: QueueSource | null = null, picked = false): Promise<void> {
     cancelFade();
+    // 换走的那个歌单：记下放到哪
+    mark();
+    const m = opts.remember && !picked && source ? marks[source.key] : undefined;
+    const resumeAt = m ? songs.findIndex((s) => s.id === m.id) : -1;
     player.queue = songs.slice();
     player.source = source;
-    const at = Math.max(0, Math.min(start, songs.length - 1));
-    return picked ? playAt(at) : playFirst(at);
+    const at = resumeAt >= 0 ? resumeAt : Math.max(0, Math.min(start, songs.length - 1));
+    await (picked ? playAt(at) : playFirst(at));
+    if (m && resumeAt >= 0 && m.posMs > 0 && current()?.id === m.id) seek(m.posMs);
+  }
+
+  /** 这个歌单上次放到哪（remember 时；没记过为 null） */
+  function markOf(key: string): ListMark | null {
+    return marks[key] ?? null;
+  }
+
+  /** 忘掉这个歌单放到哪（下次从头放）；正在放的就是它时，也忘掉这首放到第几秒 */
+  function forget(key: string) {
+    delete marks[key];
+    if (player.source?.key === key && !player.playing) {
+      player.index = -1;
+      player.posMs = 0;
+    }
+    persist();
   }
 
   /** 放这首：已经在列表里就跳过去，不在就插到当前这首后面 */
@@ -726,6 +832,10 @@ export function createMusicPlayer(opts: PlayerOptions) {
     const t = Math.max(0, ms);
     player.posMs = t;
     if (!player.demo && audio && url) audio.currentTime = t / 1000;
+    if (opts.remember) {
+      mark();
+      persist();
+    }
     emit({ kind: 'seek' });
   }
 
@@ -805,8 +915,9 @@ export function createMusicPlayer(opts: PlayerOptions) {
     return `一起听了${names}${played.length > 3 ? `等 ${played.length} 首` : ''}`;
   }
 
-  /** 不听了（离开这件事）：停下、松开 iPhone 的音频会话；列表留着 */
+  /** 不听了（离开这件事）：停下、松开 iPhone 的音频会话；列表留着（remember 时还记着放到第几秒，下次接着放） */
   function stop() {
+    if (opts.remember && player.playing) mark();
     token += 1;
     played.length = 0;
     clearInterval(demoTimer);
@@ -824,7 +935,8 @@ export function createMusicPlayer(opts: PlayerOptions) {
     url = '';
     player.playing = false;
     player.loading = false;
-    player.posMs = 0;
+    if (opts.remember) write();
+    else player.posMs = 0;
     releaseSession?.();
     releaseSession = null;
     setMediaState('none');
@@ -833,6 +945,9 @@ export function createMusicPlayer(opts: PlayerOptions) {
 
   return {
     state: player,
+    marks,
+    markOf,
+    forget,
     current,
     lyricIndex,
     onPlayerEvent,
