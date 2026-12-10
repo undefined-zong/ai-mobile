@@ -1,37 +1,57 @@
-/** App 图标独立于界面日夜模式；两个 manifest 使用同一个 App 身份。 */
-export type AppIconId = 'night' | 'day';
+/** App 图标独立于界面日夜模式；每个图标一个 manifest，都用同一个 App 身份。 */
+export type AppIconId = 'letter' | 'cat' | 'cat-line';
 export const APPEARANCE_STORAGE_KEY = 'ai-mobile:appearance';
+export const DEFAULT_APP_ICON: AppIconId = 'letter';
 
-export const APP_ICONS = [
-  {
-    id: 'night',
-    name: '夜间原版',
-    description: '紫色拱窗 · 月亮',
-    manifest: 'manifest.webmanifest',
-    preview: 'icons/icon-192.png?v=little-world',
-    appleTouch: 'icons/apple-touch-icon.png?v=little-world',
-  },
-  {
-    id: 'day',
-    name: '白底日间',
-    description: '米杏拱窗 · 太阳',
-    manifest: 'manifest-day.webmanifest',
-    preview: 'icons/icon-day-192.png?v=cream-sun-v1',
-    appleTouch: 'icons/apple-touch-icon-day.png?v=cream-sun-v1',
-  },
-] as const;
-
-export function normalizeAppIcon(value: unknown): AppIconId {
-  return value === 'day' ? 'day' : 'night';
+interface AppIcon {
+  id: AppIconId;
+  name: string;
+  description: string;
+  manifest: string;
+  preview: string;
+  appleTouch: string;
 }
 
-/** 先于安装初始化读取，旧设置、损坏的设置或禁用存储时都使用原版。 */
+/** 源文件在 scripts/app-icons/*.svg，改完跑 scripts/render-app-icons.mjs 出 PNG。 */
+export const APP_ICONS = [
+  {
+    id: 'letter',
+    name: '字母 i',
+    description: '白底黑字',
+    manifest: 'manifest.webmanifest',
+    preview: 'icons/letter-192.png?v=1',
+    appleTouch: 'icons/letter-apple-touch.png?v=1',
+  },
+  {
+    id: 'cat',
+    name: '粉耳白猫',
+    description: '歪头 · 粉耳朵',
+    manifest: 'manifest-cat.webmanifest',
+    preview: 'icons/cat-192.png?v=1',
+    appleTouch: 'icons/cat-apple-touch.png?v=1',
+  },
+  {
+    id: 'cat-line',
+    name: '线条白猫',
+    description: '歪头 · 纯黑白',
+    manifest: 'manifest-cat-line.webmanifest',
+    preview: 'icons/cat-line-192.png?v=1',
+    appleTouch: 'icons/cat-line-apple-touch.png?v=1',
+  },
+] as const satisfies readonly AppIcon[];
+
+/** 旧版的 night / day 图标已经换掉，存着旧值的回到默认图标。 */
+export function normalizeAppIcon(value: unknown): AppIconId {
+  return APP_ICONS.find((icon) => icon.id === value)?.id ?? DEFAULT_APP_ICON;
+}
+
+/** 先于安装初始化读取，旧设置、损坏的设置或禁用存储时都使用默认图标。 */
 export function readAppIcon(): AppIconId {
   try {
     const settings = JSON.parse(localStorage.getItem(APPEARANCE_STORAGE_KEY) ?? '{}');
     return normalizeAppIcon(settings?.appIcon);
   } catch {
-    return 'night';
+    return DEFAULT_APP_ICON;
   }
 }
 

@@ -1,13 +1,12 @@
 // 让浏览器认可"安装到主屏幕"，断网时也能打开。
 // 只处理本站的 GET 请求；发给 AI 服务商的请求（跨域）不经过这里，也不缓存。
 // 换版本号时，激活后删掉旧版本的缓存。
-const CACHE = 'ai-mobile-v7';
+const CACHE = 'ai-mobile-v8';
+// 三套 App 图标（scripts/app-icons）：每套一个 manifest 和四张 PNG，都放进离线壳
+const APP_ICON_IDS = ['letter', 'cat', 'cat-line'];
 const SHELL = [
-  './', './manifest.webmanifest', './manifest-day.webmanifest',
-  './icons/icon-192.png?v=little-world', './icons/icon-512.png?v=little-world',
-  './icons/apple-touch-icon.png?v=little-world', './icons/icon-maskable-512.png?v=little-world',
-  './icons/icon-day-192.png?v=cream-sun-v1', './icons/icon-day-512.png?v=cream-sun-v1',
-  './icons/apple-touch-icon-day.png?v=cream-sun-v1', './icons/icon-maskable-day-512.png?v=cream-sun-v1',
+  './', './manifest.webmanifest', './manifest-cat.webmanifest', './manifest-cat-line.webmanifest',
+  ...APP_ICON_IDS.flatMap((id) => ['-192', '-512', '-maskable-512', '-apple-touch'].map((size) => `./icons/${id}${size}.png?v=1`)),
 ];
 
 self.addEventListener('install', (event) => {
@@ -33,7 +32,7 @@ self.addEventListener('push', (event) => {
   event.waitUntil(Promise.all([
     self.registration.showNotification(data.title || 'AI 陪伴', {
       body: data.body || '你有一条新消息', tag: data.tag || 'ai-mobile',
-      icon: new URL('icons/icon-192.png?v=little-world', self.registration.scope).href,
+      icon: new URL('icons/letter-192.png?v=1', self.registration.scope).href,
       data: { route },
     }),
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
@@ -87,7 +86,7 @@ self.addEventListener('fetch', (event) => {
   }
   // manifest 和 sw.js 本身总是先走网络：改了安装信息（名字、图标、id）浏览器能马上看到
   // index.html 也走网络：页面靠它检查有没有新版本（pwa.ts），用缓存就永远看不到新版
-  if (/\/(?:manifest(?:-day)?\.webmanifest|sw\.js|index\.html)$/.test(url.pathname)) {
+  if (/\/(?:manifest(?:-[\w-]+)?\.webmanifest|sw\.js|index\.html)$/.test(url.pathname)) {
     event.respondWith(fetch(req).catch(() => caches.match(req).then((hit) => hit || Response.error())));
     return;
   }

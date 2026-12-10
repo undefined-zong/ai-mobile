@@ -1,7 +1,7 @@
 import type { ChatBackground } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, reactive, watch } from 'vue';
-import { APPEARANCE_STORAGE_KEY, applyAppIcon, readAppIcon, type AppIconId } from '@/appIcon';
+import { APPEARANCE_STORAGE_KEY, DEFAULT_APP_ICON, applyAppIcon, readAppIcon, type AppIconId } from '@/appIcon';
 import { invalidateInstallPrompt } from '@/pwa';
 import { useAppStore } from './app';
 import { DEFAULT_PALETTE, paletteVars, seedsOf, type PaletteId } from '@/theme/palettes';
@@ -33,7 +33,7 @@ interface Stored {
 }
 
 const DEFAULTS: Stored = {
-  appIcon: 'night',
+  appIcon: DEFAULT_APP_ICON,
   dayPalette: DEFAULT_PALETTE,
   nightPalette: DEFAULT_PALETTE,
   splitPalettes: false,

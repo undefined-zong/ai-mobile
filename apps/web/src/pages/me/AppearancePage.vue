@@ -3,8 +3,9 @@ import { showToast } from 'vant';
 import { computed, ref } from 'vue';
 import { APP_ICONS, appIconUrl, type AppIconId } from '@/appIcon';
 import { platform } from '@/pwa';
-import nightIconPreview from '/icons/icon-192.png?inline';
-import dayIconPreview from '/icons/icon-day-192.png?inline';
+import letterIconPreview from '/icons/letter-192.png?inline';
+import catIconPreview from '/icons/cat-192.png?inline';
+import catLineIconPreview from '/icons/cat-line-192.png?inline';
 import Avatar from '@/components/common/Avatar.vue';
 import HScroll from '@/components/common/HScroll.vue';
 import ImagePick from '@/components/common/ImagePick.vue';
@@ -28,7 +29,8 @@ const chars = useCharacterStore();
 const looks = useAppearanceStore();
 const os = platform();
 // 单文件 Artifact 也能显示选择项；正式 PWA 用可缓存的静态图标。
-const previewIcons = import.meta.env.MODE === 'preview' ? { night: nightIconPreview, day: dayIconPreview } : null;
+const previewIcons: Record<AppIconId, string> | null =
+  import.meta.env.MODE === 'preview' ? { letter: letterIconPreview, cat: catIconPreview, 'cat-line': catLineIconPreview } : null;
 function chooseAppIcon(id: AppIconId) {
   if (looks.settings.appIcon === id) return;
   const saved = looks.setAppIcon(id);
@@ -283,7 +285,7 @@ const reduceMotion = ref(false);
 }
 .app-icon-options {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
 }
 .app-icon-choice {

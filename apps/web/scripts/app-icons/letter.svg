@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- 白底字母 i：圆点和圆头竖线，约占图标高度的 59% -->
+  <rect width="1024" height="1024" fill="#ffffff"/>
+  <g id="art" fill="#242121">
+    <circle cx="512" cy="287" r="75"/>
+    <rect x="449" y="425" width="126" height="387" rx="63"/>
+  </g>
+</svg>
