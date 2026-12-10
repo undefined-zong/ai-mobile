@@ -37,7 +37,7 @@ import { hhmm } from '@/utils/time';
  * - 下面是她刚说的那句和卡片、配图（一起上下滚动，点「完整对话」看聊天记录），她给的选项，直接回她的输入栏；输入栏最前面的「一起」就地挑一件事去做；
  * - 左边一列去别处（地图、回忆、我的），右边一列她们的动态和找她（社媒、电话、视频、平行时空），最下面是音乐，两列顶端对齐；
  * - 音乐：每个角色一个播放器（services/focusMusic.ts），记着每个歌单放到哪首；Ta开着"打开就放"时进首页就放Ta的首页歌单
- *   （"戴着耳机时"认得出耳机才放），离开首页就停；
+ *   （"戴着耳机时"认得出耳机才放）；放起来就是背景音乐，离开首页、切到别的 App 都接着放（services/focusBgm.ts）；
  * - 左上角换人（也是消息列表：谁说了什么、几条没看），在她身上左右划也能换；中间是她在哪、几点，右上角是那边的天气。
  */
 const router = useRouter();
@@ -433,7 +433,7 @@ async function openTogether() {
     <van-popup v-model:show="musicOpen" position="bottom" round teleport="body" :style="{ maxHeight: '86%' }">
       <div v-if="musicOpen && her && music" class="sheet" data-sheet="focus-music">
         <div class="sheet-title">音乐 · {{ her.name }}的首页</div>
-        <p class="text-[12.5px] text-ink-3 mt-1 mb-0">每个歌单记着放到哪首、第几秒，接着放；离开首页就停。</p>
+        <p class="text-[12.5px] text-ink-3 mt-1 mb-0">每个歌单记着放到哪首、第几秒，接着放。离开首页、切到别的 App 都接着放，在这里暂停才停；打电话、一起做事时先停一下，出来接着放。</p>
         <PlaylistMusic :key="her.id" :player="music" :searches="focusSearches" :lead="homeLead" test-id="focus-music-player" />
         <div class="group-title !px-0 !pb-2">{{ her.name }}的首页歌单</div>
         <HomeMusicSettings :key="her.id" :character="her" compact />
