@@ -22,7 +22,14 @@ import { clock } from '@/utils/time';
  * 再点正在放的歌单是接着放。她说话时音乐压低一点（场景管），哄睡定时到点慢慢变小。
  * 没填网易云 Worker 时只有示例歌单（虚构的歌、不出声）。
  */
-const props = withDefaults(defineProps<{ player: MusicPlayer; searches: PlaylistSearches; testId?: string }>(), { testId: 'playlist-music' });
+/** 排在最前面的歌单（聚焦首页：Ta的首页歌单） */
+interface LeadList {
+  key: string;
+  name: string;
+  icon?: string;
+  load(): Promise<SongInfo[]>;
+}
+const props = withDefaults(defineProps<{ player: MusicPlayer; searches: PlaylistSearches; testId?: string; lead?: LeadList[] }>(), { testId: 'playlist-music', lead: () => [] });
 const music = props.player;
 const svc = useServicesStore();
 const player = music.state;
@@ -40,10 +47,13 @@ interface Pick {
 
 const picks = computed<Pick[]>(() => {
   if (!real.value) return [{ key: 'demo', name: '示例歌单', icon: 'i-lucide-disc-3', count: demoSongs.length, load: async () => demoSongs }];
-  const out: Pick[] = props.searches.list.map((s) => ({ key: `q:${s.keyword}`, name: s.name, icon: s.icon, load: () => services.music.search(s.keyword, 30) }));
+  const out: Pick[] = props.lead.map((l) => ({ key: l.key, name: l.name, icon: l.icon, load: l.load }));
+  // 同一个歌单只排一次（首页歌单可能也是钉的词、存下来的歌单）
+  const add = (p: Pick) => out.some((x) => x.key === p.key) || out.push(p);
+  for (const s of props.searches.list) add({ key: `q:${s.keyword}`, name: s.name, icon: s.icon, load: () => services.music.search(s.keyword, 30) });
   const liked = musicLibrary.liked;
-  if (liked.length) out.push({ key: 'liked', name: '一起喜欢的歌', icon: 'i-lucide-heart', count: liked.length, load: async () => liked });
-  for (const l of musicLibrary.lists) out.push({ key: l.key, name: l.name, cover: l.cover, count: l.songs.length, load: async () => l.songs });
+  if (liked.length) add({ key: 'liked', name: '一起喜欢的歌', icon: 'i-lucide-heart', count: liked.length, load: async () => liked });
+  for (const l of musicLibrary.lists) add({ key: l.key, name: l.name, cover: l.cover, count: l.songs.length, load: async () => l.songs });
   // 自己搜的、导入了还没存的：正在放的这个也排进来
   const src = player.source;
   if (src && player.queue.length && !out.some((p) => p.key === src.key)) {
@@ -152,6 +162,8 @@ const subtitle = computed(() => {
   if (player.fading) return '慢慢变小……';
   const s = song.value;
   if (!s) return player.queue.length ? `${player.source?.name ?? '播放列表'} · 点 ▶ 接着放` : '挑一个歌单';
+  // 停在一首歌中间（暂停了、上次放到这儿）：写放到第几分钟
+  if (!player.playing && !player.loading && player.posMs > 0) return `${s.artist} · 上次放到 ${clock(player.posMs / 1000)} · 点 ▶ 接着放`;
   return [s.artist, player.source?.name].filter(Boolean).join(' · ');
 });
 

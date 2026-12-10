@@ -125,6 +125,22 @@ export interface CharacterDiary {
   image?: boolean;
 }
 
+/**
+ * 聚焦主题首页的音乐（没有 = 没设）：Ta的首页歌单，进聚焦首页时放不放。
+ * 每个歌单放到哪首、第几秒记在这台设备上（apps/web 的 services/focusMusic.ts），下次接着放，不从第一首开始。
+ */
+export interface CharacterHomeMusic {
+  /**
+   * 首页歌单。key：playlist:网易云歌单 id、album:专辑 id、q:搜索词（搜到的歌就是歌单）、liked（一起喜欢的歌）；
+   * name 是显示的名字
+   */
+  playlist: { key: string; name: string } | null;
+  /** 进聚焦首页就开始放 */
+  autoplay: boolean;
+  /** 自动放只在戴着耳机时（认得出耳机时才放） */
+  headphonesOnly: boolean;
+}
+
 /** Ta手头宽不宽裕：决定Ta吃什么、去哪、买东西犹不犹豫 */
 export type MoneyLevel = 'poor' | 'tight' | 'ordinary' | 'comfortable' | 'rich';
 
@@ -187,6 +203,8 @@ export interface Character extends SyncMeta {
   diary?: CharacterDiary;
   /** 角色的经济（没有 = 不提） */
   money?: CharacterMoney;
+  /** 聚焦主题首页的音乐：首页歌单、进首页就放（没有 = 没设） */
+  homeMusic?: CharacterHomeMusic;
   /** 状态行，例如"在图书馆自习" */
   status: string;
   /**
