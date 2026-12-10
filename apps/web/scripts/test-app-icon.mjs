@@ -27,36 +27,35 @@ function browser(raw = null, baseURI = 'https://example.test/ai-mobile/#/me/appe
   return { api: context.module.exports, links, localStorage };
 }
 
-test('existing appearance settings keep the original icon; a saved day choice is restored', () => {
-  assert.equal(browser().api.readAppIcon(), 'night');
-  assert.equal(browser('{"dayPalette":"rose"}').api.readAppIcon(), 'night');
-  assert.equal(browser('{"appIcon":"day","splitPalettes":true}').api.readAppIcon(), 'day');
-  assert.equal(browser('{"appIcon":"night"}').api.readAppIcon(), 'night');
+const MANIFESTS = { letter: 'manifest.webmanifest', cat: 'manifest-cat.webmanifest', 'cat-line': 'manifest-cat-line.webmanifest' };
+
+test('a fresh install uses the letter icon; a saved cat choice is restored', () => {
+  assert.equal(browser().api.readAppIcon(), 'letter');
+  assert.equal(browser('{"dayPalette":"rose"}').api.readAppIcon(), 'letter');
+  assert.equal(browser('{"appIcon":"cat","splitPalettes":true}').api.readAppIcon(), 'cat');
+  assert.equal(browser('{"appIcon":"cat-line"}').api.readAppIcon(), 'cat-line');
+  assert.equal(browser('{"appIcon":"letter"}').api.readAppIcon(), 'letter');
 });
 
-test('corrupt, unknown, null or inaccessible settings safely fall back to the original', () => {
-  for (const raw of ['{broken', 'null', '[]', '{"appIcon":"unknown"}', '{"appIcon":null}']) {
-    assert.equal(browser(raw).api.readAppIcon(), 'night');
+test('the retired night / day choices, corrupt or inaccessible settings fall back to the letter icon', () => {
+  for (const raw of ['{"appIcon":"night"}', '{"appIcon":"day"}', '{broken', 'null', '[]', '{"appIcon":"unknown"}', '{"appIcon":null}']) {
+    assert.equal(browser(raw).api.readAppIcon(), 'letter');
   }
   const b = browser();
   b.localStorage.getItem = () => { throw new Error('storage denied'); };
-  assert.equal(b.api.readAppIcon(), 'night');
+  assert.equal(b.api.readAppIcon(), 'letter');
 });
 
-test('switching both ways updates manifest, browser and Apple icons without duplicate links', () => {
+test('switching between all three updates manifest, browser and Apple icons without duplicate links', () => {
   const { api, links } = browser();
-  api.applyAppIcon('night');
-  assert.match(links.get('manifest').href, /\/manifest\.webmanifest$/);
-  api.applyAppIcon('day');
-  assert.equal(links.get('manifest').href, 'https://example.test/ai-mobile/manifest-day.webmanifest');
-  assert.match(links.get('icon').href, /\/icons\/icon-day-192\.png\?v=cream-sun-v1$/);
-  assert.match(links.get('apple-touch-icon').href, /\/icons\/apple-touch-icon-day\.png\?v=cream-sun-v1$/);
-  assert.equal(links.get('icon').sizes, '192x192');
-  assert.equal(links.get('apple-touch-icon').sizes, '180x180');
-  api.applyAppIcon('day');
-  api.applyAppIcon('night');
-  assert.match(links.get('icon').href, /\/icons\/icon-192\.png\?v=little-world$/);
-  assert.match(links.get('apple-touch-icon').href, /\/icons\/apple-touch-icon\.png\?v=little-world$/);
+  for (const id of ['letter', 'cat', 'cat-line', 'cat', 'letter']) {
+    api.applyAppIcon(id);
+    assert.equal(links.get('manifest').href, `https://example.test/ai-mobile/${MANIFESTS[id]}`);
+    assert.equal(links.get('icon').href, `https://example.test/ai-mobile/icons/${id}-192.png?v=1`);
+    assert.equal(links.get('apple-touch-icon').href, `https://example.test/ai-mobile/icons/${id}-apple-touch.png?v=1`);
+    assert.equal(links.get('icon').sizes, '192x192');
+    assert.equal(links.get('apple-touch-icon').sizes, '180x180');
+  }
   assert.equal(links.size, 3);
 });
 
@@ -67,26 +66,42 @@ test('icon URLs stay under the deployment directory at the root and on GitHub Pa
     ['https://example.test/ai-mobile/index.html#/me/appearance', 'https://example.test/ai-mobile/'],
   ]) {
     const { api, links } = browser(null, baseURI);
-    api.applyAppIcon('day');
-    assert.equal(links.get('manifest').href, `${expected}manifest-day.webmanifest`);
+    api.applyAppIcon('cat');
+    assert.equal(links.get('manifest').href, `${expected}manifest-cat.webmanifest`);
     assert.ok(links.get('icon').href.startsWith(`${expected}icons/`));
   }
 });
 
-test('both manifests preserve app identity, launch URL and share target, and ship correctly sized PNGs', () => {
-  const manifests = ['manifest.webmanifest', 'manifest-day.webmanifest'].map((name) => JSON.parse(fs.readFileSync(new URL(name, publicDir), 'utf8')));
-  const [{ icons: nightIcons, ...night }, { icons: dayIcons, ...day }] = manifests;
-  assert.deepEqual(day, night);
-  assert.equal(day.id, '/ai-mobile/');
-  for (const icon of [...nightIcons, ...dayIcons]) {
-    const png = fs.readFileSync(new URL(icon.src, publicDir));
-    const [width, height] = icon.sizes.split('x').map(Number);
-    assert.equal(png.subarray(1, 4).toString(), 'PNG');
-    assert.equal(png.readUInt32BE(16), width);
-    assert.equal(png.readUInt32BE(20), height);
+function pngSize(path) {
+  const png = fs.readFileSync(new URL(path.split('?')[0], publicDir));
+  assert.equal(png.subarray(1, 4).toString(), 'PNG');
+  return `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`;
+}
+
+test('every manifest keeps app identity, launch URL and share target, and ships its own correctly sized PNGs', () => {
+  const manifests = Object.values(MANIFESTS).map((name) => JSON.parse(fs.readFileSync(new URL(name, publicDir), 'utf8')));
+  const [{ icons: _first, ...first }] = manifests;
+  assert.equal(first.id, '/ai-mobile/');
+  const seen = new Set();
+  for (const { icons, ...rest } of manifests) {
+    assert.deepEqual(rest, first);
+    assert.ok(icons.some((icon) => icon.purpose === 'maskable'));
+    for (const icon of icons) {
+      assert.equal(pngSize(icon.src), icon.sizes);
+      assert.ok(!seen.has(icon.src));
+      seen.add(icon.src);
+    }
   }
-  assert.ok(dayIcons.some((icon) => icon.purpose === 'maskable'));
-  assert.ok(dayIcons.every((icon) => !nightIcons.some((nightIcon) => nightIcon.src === icon.src)));
+});
+
+test('the picker previews and Apple icons exist at the sizes the page links them with', () => {
+  const { APP_ICONS } = browser().api;
+  assert.equal(APP_ICONS.map((icon) => icon.id).join(), Object.keys(MANIFESTS).join());
+  for (const icon of APP_ICONS) {
+    assert.equal(icon.manifest, MANIFESTS[icon.id]);
+    assert.equal(pngSize(icon.preview), '192x192');
+    assert.equal(pngSize(icon.appleTouch), '180x180');
+  }
 });
 
 const workerSource = fs.readFileSync(new URL('sw.js', publicDir), 'utf8');
@@ -102,10 +117,11 @@ function worker() {
   return { context, listeners };
 }
 
-test('offline shell includes both manifests and every installation icon', () => {
+test('offline shell includes every manifest, installation icon and Apple icon', () => {
   const { context } = worker();
   const shell = vm.runInContext('SHELL', context);
-  for (const name of ['manifest.webmanifest', 'manifest-day.webmanifest']) {
+  for (const id of Object.keys(MANIFESTS)) assert.ok(shell.includes(`./icons/${id}-apple-touch.png?v=1`));
+  for (const name of Object.values(MANIFESTS)) {
     assert.ok(shell.includes(`./${name}`));
     const manifest = JSON.parse(fs.readFileSync(new URL(name, publicDir), 'utf8'));
     for (const icon of manifest.icons) assert.ok(shell.includes(`./${icon.src}`));
@@ -115,17 +131,19 @@ test('offline shell includes both manifests and every installation icon', () => 
   }
 });
 
-test('day manifest is network-first and falls back to the offline cache', async () => {
-  const { context, listeners } = worker();
-  function request() {
-    let response;
-    listeners.fetch({
-      request: { method: 'GET', mode: 'cors', url: 'https://example.test/ai-mobile/manifest-day.webmanifest' },
-      respondWith(value) { response = value; },
-    });
-    return response;
+test('every icon manifest is network-first and falls back to the offline cache', async () => {
+  for (const name of Object.values(MANIFESTS)) {
+    const { context, listeners } = worker();
+    function request() {
+      let response;
+      listeners.fetch({
+        request: { method: 'GET', mode: 'cors', url: `https://example.test/ai-mobile/${name}` },
+        respondWith(value) { response = value; },
+      });
+      return response;
+    }
+    assert.equal(await (await request()).text(), 'fresh manifest');
+    context.fetch = async () => { throw new Error('offline'); };
+    assert.equal(await (await request()).text(), 'cached manifest');
   }
-  assert.equal(await (await request()).text(), 'fresh manifest');
-  context.fetch = async () => { throw new Error('offline'); };
-  assert.equal(await (await request()).text(), 'cached manifest');
 });
