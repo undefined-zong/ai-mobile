@@ -56,7 +56,15 @@ export interface PlayerState {
   fading: boolean;
 }
 
-export type PlayerEvent = { kind: 'track'; song: SongInfo } | { kind: 'seek' } | { kind: 'stop' };
+/** track：换了一首；seek：拖了进度；play：开始出声（放、接着放）；stop：不听了（离开这件事） */
+export type PlayerEvent = { kind: 'track'; song: SongInfo } | { kind: 'seek' } | { kind: 'play' } | { kind: 'stop' };
+
+/** 所有播放器的事件（聚焦首页的背景音乐看别的模块放没放歌，services/focusMusic.ts） */
+const anyListeners = new Set<(p: MusicPlayer, e: PlayerEvent) => void>();
+export function onAnyPlayer(cb: (p: MusicPlayer, e: PlayerEvent) => void): () => void {
+  anyListeners.add(cb);
+  return () => anyListeners.delete(cb);
+}
 
 export interface PlayerOptions {
   /** A scene may require a real service instead of the shared demo fallback. */
@@ -276,6 +284,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
   }
   function emit(e: PlayerEvent) {
     for (const cb of listeners) cb(e);
+    for (const cb of anyListeners) cb(api, e);
   }
 
   // —— 音量：你调的音量 × 压低 × 渐弱 ——
@@ -413,6 +422,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
       player.needsTap = false;
       releaseSession ??= playbackSession();
       setMediaState('playing');
+      emit({ kind: 'play' });
     });
     a.addEventListener('pause', () => {
       if (!isSong(a)) return;
@@ -620,6 +630,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
       audio?.pause();
       player.playing = true;
       startDemoClock();
+      emit({ kind: 'play' });
       return;
     }
     clearInterval(demoTimer);
@@ -805,7 +816,10 @@ export function createMusicPlayer(opts: PlayerOptions) {
     }
     if (player.demo) {
       player.playing = want;
-      if (want) startDemoClock();
+      if (want) {
+        startDemoClock();
+        emit({ kind: 'play' });
+      }
       return;
     }
     const a = el();
@@ -943,7 +957,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
     emit({ kind: 'stop' });
   }
 
-  return {
+  const api = {
     state: player,
     marks,
     markOf,
@@ -970,6 +984,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
     sessionSummary,
     stop,
   };
+  return api;
 }
 
 export type MusicPlayer = ReturnType<typeof createMusicPlayer>;
