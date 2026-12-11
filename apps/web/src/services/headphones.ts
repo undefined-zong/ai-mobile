@@ -1,4 +1,5 @@
 import { reactive } from 'vue';
+import { recordSession } from './audio';
 
 /**
  * 戴没戴耳机（聚焦首页"只在戴着耳机时自动放"用）。网页拿不到"耳机插着"这个开关，按系统报给网页的音频设备名认：
@@ -72,12 +73,16 @@ export async function checkHeadphones(): Promise<HeadphoneState> {
 export async function askToRecognize(): Promise<HeadphoneState> {
   const md = mediaDevices();
   if (typeof md?.getUserMedia !== 'function') return checkHeadphones();
+  // 放着歌时 iPhone 的会话是 playback，开麦克风要先切成 play-and-record，问完换回去
+  const releaseSession = recordSession();
   try {
     const stream = await md.getUserMedia({ audio: true });
     for (const t of stream.getTracks()) t.stop();
   } catch (e) {
     Object.assign(headphones, { state: 'unknown', device: '', reason: `没拿到麦克风权限：${e instanceof Error ? e.message : String(e)}` });
     return headphones.state;
+  } finally {
+    releaseSession();
   }
   return checkHeadphones();
 }

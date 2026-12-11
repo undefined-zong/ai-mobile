@@ -1,3 +1,5 @@
+import { recordSession } from './audio';
+
 export interface VoiceRecording {
   audio: Blob;
   durationMs: number;
@@ -7,12 +9,28 @@ interface Session {
   cancelled: boolean;
   stream?: MediaStream;
   recorder?: MediaRecorder;
+  /** iPhone 的音频会话切成 play-and-record（录完松开，换回原来的） */
+  releaseSession?: () => void;
   result?: Promise<VoiceRecording | null>;
   started: number;
   stopped?: number;
 }
 
-/** 每次按住单独持有录音；取消或离开页面后，迟到的权限授权也会立刻释放麦克风。 */
+function stopTracks(s: Session) {
+  s.stream?.getTracks().forEach((track) => track.stop());
+}
+
+/** 关掉麦克风，并把音频会话还回去（调多次只算一次） */
+function closeSession(s: Session) {
+  stopTracks(s);
+  s.releaseSession?.();
+}
+
+/**
+ * 每次按住单独持有录音；取消或离开页面后，迟到的权限授权也会立刻释放麦克风。
+ * 开麦克风之前先把 iPhone 的音频会话设成 play-and-record：聚焦首页放歌时会话是 playback，
+ * 这时直接开麦克风，iPhone 报 InvalidStateError（AudioSession category is not compatible with audio capture）。
+ */
 export class VoiceRecorder {
   private session: Session | null = null;
 
@@ -23,10 +41,11 @@ export class VoiceRecorder {
     }
     const s: Session = { cancelled: false, started: 0 };
     this.session = s;
+    s.releaseSession = recordSession();
     try {
       s.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (s.cancelled || this.session !== s) {
-        s.stream.getTracks().forEach((track) => track.stop());
+        closeSession(s);
         return false;
       }
       const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm']
@@ -39,12 +58,12 @@ export class VoiceRecorder {
           if (!s.cancelled && event.data.size) chunks.push(event.data);
         };
         recorder.onerror = (event) => {
-          s.stream?.getTracks().forEach((track) => track.stop());
+          closeSession(s);
           if (s.cancelled) resolve(null);
           else reject((event as Event & { error?: Error }).error ?? new Error('录音中断，请重新录音'));
         };
         recorder.onstop = () => {
-          s.stream?.getTracks().forEach((track) => track.stop());
+          closeSession(s);
           const audio = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || mimeType });
           chunks.length = 0;
           resolve(s.cancelled ? null : { audio, durationMs: Math.max(0, (s.stopped ?? Date.now()) - s.started) });
@@ -56,7 +75,7 @@ export class VoiceRecorder {
       s.started = Date.now();
       return true;
     } catch (e) {
-      s.stream?.getTracks().forEach((track) => track.stop());
+      closeSession(s);
       if (this.session === s) this.session = null;
       if (s.cancelled) return false;
       if (e instanceof Error && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) {
@@ -77,10 +96,10 @@ export class VoiceRecorder {
     s.stopped = Date.now();
     try {
       if (s.recorder.state !== 'inactive') s.recorder.stop();
-      s.stream?.getTracks().forEach((track) => track.stop());
+      stopTracks(s);
       return await s.result ?? null;
     } finally {
-      s.stream?.getTracks().forEach((track) => track.stop());
+      closeSession(s);
       if (this.session === s) this.session = null;
     }
   }
@@ -93,7 +112,7 @@ export class VoiceRecorder {
     try {
       if (s.recorder && s.recorder.state !== 'inactive') s.recorder.stop();
     } finally {
-      s.stream?.getTracks().forEach((track) => track.stop());
+      closeSession(s);
     }
   }
 }
