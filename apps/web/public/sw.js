@@ -1,12 +1,13 @@
 // 让浏览器认可"安装到主屏幕"，断网时也能打开。
 // 只处理本站的 GET 请求；发给 AI 服务商的请求（跨域）不经过这里，也不缓存。
 // 换版本号时，激活后删掉旧版本的缓存。
-const CACHE = 'ai-mobile-v9';
+const CACHE = 'ai-mobile-v10';
 // App 图标：三套新的（scripts/app-icons，每套一个 manifest 和四张 PNG）加最早的夜间原版、白底日间，都放进离线壳
-const APP_ICON_IDS = ['letter', 'cat', 'cat-line'];
+// 改了哪套图标就把它的版本号加一，手机才会重新下载
+const APP_ICON_VERSIONS = { letter: 1, cat: 2, 'cat-line': 2 };
 const SHELL = [
   './', './manifest-letter.webmanifest', './manifest-cat.webmanifest', './manifest-cat-line.webmanifest',
-  ...APP_ICON_IDS.flatMap((id) => ['-192', '-512', '-maskable-512', '-apple-touch'].map((size) => `./icons/${id}${size}.png?v=1`)),
+  ...Object.entries(APP_ICON_VERSIONS).flatMap(([id, v]) => ['-192', '-512', '-maskable-512', '-apple-touch'].map((size) => `./icons/${id}${size}.png?v=${v}`)),
   './manifest.webmanifest', './manifest-day.webmanifest',
   './icons/icon-192.png?v=little-world', './icons/icon-512.png?v=little-world',
   './icons/apple-touch-icon.png?v=little-world', './icons/icon-maskable-512.png?v=little-world',
