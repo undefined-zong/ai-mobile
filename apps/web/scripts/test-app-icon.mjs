@@ -33,8 +33,8 @@ const MANIFESTS = {
 };
 const ICON_FILES = {
   letter: ['icons/letter-192.png?v=1', 'icons/letter-apple-touch.png?v=1'],
-  cat: ['icons/cat-192.png?v=1', 'icons/cat-apple-touch.png?v=1'],
-  'cat-line': ['icons/cat-line-192.png?v=1', 'icons/cat-line-apple-touch.png?v=1'],
+  cat: ['icons/cat-192.png?v=2', 'icons/cat-apple-touch.png?v=2'],
+  'cat-line': ['icons/cat-line-192.png?v=2', 'icons/cat-line-apple-touch.png?v=2'],
   night: ['icons/icon-192.png?v=little-world', 'icons/apple-touch-icon.png?v=little-world'],
   day: ['icons/icon-day-192.png?v=cream-sun-v1', 'icons/apple-touch-icon-day.png?v=cream-sun-v1'],
 };
