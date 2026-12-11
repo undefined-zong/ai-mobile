@@ -1,16 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
-  <!-- 白底歪头白猫（只有黑线条）：圆圆的头、小耳朵、黑豆眼、小鼻子连着上翘的嘴、粗描边，整只向左歪 45° -->
+  <!-- 白底歪头白猫（只有黑线条）：圆脸、小耳朵、黑豆眼、小鼻子下面接 ω 小嘴、粗描边，整只向左歪 30°；脸左右完全对称 -->
   <rect width="1024" height="1024" fill="#ffffff"/>
-  <g id="art"><g transform="translate(512 512) scale(1.268) translate(-474 -532) rotate(-45 512 570)">
-    <path d="M232 575 C232 488 250 446 272 424 L280 348 Q284 322 310 336 L404 380 C440 372 476 368 512 368 C548 368 584 372 620 380 L714 336 Q740 322 744 348 L752 424 C774 446 792 488 792 575 C792 700 672 772 512 772 C352 772 232 700 232 575 Z" fill="#ffffff"/>
-    <circle cx="390" cy="556" r="33" fill="#242121"/>
-    <circle cx="634" cy="556" r="33" fill="#242121"/>
-    <path d="M492 566 Q512 559 532 566 Q525 586 512 588 Q499 586 492 566 Z" fill="#242121" stroke="#242121" stroke-width="10" stroke-linejoin="round"/>
-    <g fill="none" stroke="#242121" stroke-width="21" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M512 588 L512 602"/>
-      <path d="M512 602 C506 640 448 644 434 602"/>
-      <path d="M512 602 C518 640 576 644 590 602"/>
-    </g>
-    <path d="M232 575 C232 488 250 446 272 424 L280 348 Q284 322 310 336 L404 380 C440 372 476 368 512 368 C548 368 584 372 620 380 L714 336 Q740 322 744 348 L752 424 C774 446 792 488 792 575 C792 700 672 772 512 772 C352 772 232 700 232 575 Z" fill="none" stroke="#242121" stroke-width="36" stroke-linejoin="round"/>
+  <g id="art"><g transform="translate(512 512) scale(1.295) translate(-501 -569) rotate(-30 512 590)">
+    <path d="M252 590 C252 506 270 466 296 444 L304 360 Q308 332 334 346 L418 392 C450 386 482 383 512 383 C542 383 574 386 606 392 L690 346 Q716 332 720 360 L728 444 C754 466 772 506 772 590 C772 722 660 800 512 800 C364 800 252 722 252 590 Z" fill="#ffffff"/>
+    <circle cx="414" cy="566" r="36" fill="#242121"/>
+    <circle cx="610" cy="566" r="36" fill="#242121"/>
+    <path d="M464 610 A24 24 0 0 0 512 610 A24 24 0 0 0 560 610" fill="none" stroke="#242121" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M494 586 Q512 579 530 586 Q523 603 512 605 Q501 603 494 586 Z" fill="#242121" stroke="#242121" stroke-width="10" stroke-linejoin="round"/>
+    <path d="M252 590 C252 506 270 466 296 444 L304 360 Q308 332 334 346 L418 392 C450 386 482 383 512 383 C542 383 574 386 606 392 L690 346 Q716 332 720 360 L728 444 C754 466 772 506 772 590 C772 722 660 800 512 800 C364 800 252 722 252 590 Z" fill="none" stroke="#242121" stroke-width="36" stroke-linejoin="round"/>
   </g></g>
 </svg>
