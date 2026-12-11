@@ -1,12 +1,17 @@
 // 让浏览器认可"安装到主屏幕"，断网时也能打开。
 // 只处理本站的 GET 请求；发给 AI 服务商的请求（跨域）不经过这里，也不缓存。
 // 换版本号时，激活后删掉旧版本的缓存。
-const CACHE = 'ai-mobile-v8';
-// 三套 App 图标（scripts/app-icons）：每套一个 manifest 和四张 PNG，都放进离线壳
+const CACHE = 'ai-mobile-v9';
+// App 图标：三套新的（scripts/app-icons，每套一个 manifest 和四张 PNG）加最早的夜间原版、白底日间，都放进离线壳
 const APP_ICON_IDS = ['letter', 'cat', 'cat-line'];
 const SHELL = [
-  './', './manifest.webmanifest', './manifest-cat.webmanifest', './manifest-cat-line.webmanifest',
+  './', './manifest-letter.webmanifest', './manifest-cat.webmanifest', './manifest-cat-line.webmanifest',
   ...APP_ICON_IDS.flatMap((id) => ['-192', '-512', '-maskable-512', '-apple-touch'].map((size) => `./icons/${id}${size}.png?v=1`)),
+  './manifest.webmanifest', './manifest-day.webmanifest',
+  './icons/icon-192.png?v=little-world', './icons/icon-512.png?v=little-world',
+  './icons/apple-touch-icon.png?v=little-world', './icons/icon-maskable-512.png?v=little-world',
+  './icons/icon-day-192.png?v=cream-sun-v1', './icons/icon-day-512.png?v=cream-sun-v1',
+  './icons/apple-touch-icon-day.png?v=cream-sun-v1', './icons/icon-maskable-day-512.png?v=cream-sun-v1',
 ];
 
 self.addEventListener('install', (event) => {

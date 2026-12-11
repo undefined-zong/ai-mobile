@@ -1,5 +1,5 @@
 /** App 图标独立于界面日夜模式；每个图标一个 manifest，都用同一个 App 身份。 */
-export type AppIconId = 'letter' | 'cat' | 'cat-line';
+export type AppIconId = 'letter' | 'cat' | 'cat-line' | 'night' | 'day';
 export const APPEARANCE_STORAGE_KEY = 'ai-mobile:appearance';
 export const DEFAULT_APP_ICON: AppIconId = 'letter';
 
@@ -12,13 +12,13 @@ interface AppIcon {
   appleTouch: string;
 }
 
-/** 源文件在 scripts/app-icons/*.svg，改完跑 scripts/render-app-icons.mjs 出 PNG。 */
+/** 前三个的源文件在 scripts/app-icons/*.svg，改完跑 scripts/render-app-icons.mjs 出 PNG；后两个是最早的图标，保留着可选。 */
 export const APP_ICONS = [
   {
     id: 'letter',
     name: '字母 i',
     description: '白底黑字',
-    manifest: 'manifest.webmanifest',
+    manifest: 'manifest-letter.webmanifest',
     preview: 'icons/letter-192.png?v=1',
     appleTouch: 'icons/letter-apple-touch.png?v=1',
   },
@@ -38,9 +38,25 @@ export const APP_ICONS = [
     preview: 'icons/cat-line-192.png?v=1',
     appleTouch: 'icons/cat-line-apple-touch.png?v=1',
   },
+  {
+    id: 'night',
+    name: '夜间原版',
+    description: '紫色拱窗 · 月亮',
+    manifest: 'manifest.webmanifest',
+    preview: 'icons/icon-192.png?v=little-world',
+    appleTouch: 'icons/apple-touch-icon.png?v=little-world',
+  },
+  {
+    id: 'day',
+    name: '白底日间',
+    description: '米杏拱窗 · 太阳',
+    manifest: 'manifest-day.webmanifest',
+    preview: 'icons/icon-day-192.png?v=cream-sun-v1',
+    appleTouch: 'icons/apple-touch-icon-day.png?v=cream-sun-v1',
+  },
 ] as const satisfies readonly AppIcon[];
 
-/** 旧版的 night / day 图标已经换掉，存着旧值的回到默认图标。 */
+/** 存着的值在列表里就用它（选过夜间原版、白底日间的照旧），其余回到默认图标。 */
 export function normalizeAppIcon(value: unknown): AppIconId {
   return APP_ICONS.find((icon) => icon.id === value)?.id ?? DEFAULT_APP_ICON;
 }

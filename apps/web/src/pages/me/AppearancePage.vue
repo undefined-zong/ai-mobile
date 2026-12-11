@@ -6,6 +6,8 @@ import { platform } from '@/pwa';
 import letterIconPreview from '/icons/letter-192.png?inline';
 import catIconPreview from '/icons/cat-192.png?inline';
 import catLineIconPreview from '/icons/cat-line-192.png?inline';
+import nightIconPreview from '/icons/icon-192.png?inline';
+import dayIconPreview from '/icons/icon-day-192.png?inline';
 import Avatar from '@/components/common/Avatar.vue';
 import HScroll from '@/components/common/HScroll.vue';
 import ImagePick from '@/components/common/ImagePick.vue';
@@ -30,7 +32,9 @@ const looks = useAppearanceStore();
 const os = platform();
 // 单文件 Artifact 也能显示选择项；正式 PWA 用可缓存的静态图标。
 const previewIcons: Record<AppIconId, string> | null =
-  import.meta.env.MODE === 'preview' ? { letter: letterIconPreview, cat: catIconPreview, 'cat-line': catLineIconPreview } : null;
+  import.meta.env.MODE === 'preview'
+    ? { letter: letterIconPreview, cat: catIconPreview, 'cat-line': catLineIconPreview, night: nightIconPreview, day: dayIconPreview }
+    : null;
 function chooseAppIcon(id: AppIconId) {
   if (looks.settings.appIcon === id) return;
   const saved = looks.setAppIcon(id);
