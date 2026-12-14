@@ -4,11 +4,11 @@
 
 ```
 src/core/       端点（连接 + 模型）、Base URL 规范化、请求、统一错误 AiError
-src/llm/        文本对话：OpenAI 兼容 / DeepSeek / Claude / Gemini（AI Studio）/ Vertex Agent；消息整理、推理强度、回复修剪
+src/llm/        文本对话：OpenAI 兼容 / DeepSeek / OpenRouter / Claude / Gemini（AI Studio）/ Vertex Agent；消息整理、推理强度、回复修剪
 src/tts/        语音合成：OpenAI 兼容（硅基流动 CosyVoice）/ MiniMax / 火山引擎（含声音复刻）/ Fish Audio / GPT-SoVITS
 src/image/      生图：NovelAI（V5 / V4.5 / V4 / V3，图生图、局部重绘、精准参考、Director Tools）/ OpenAI 兼容 /images/generations；生图风格
 src/embedding/  向量化：OpenAI 兼容 / Gemini / Workers AI；float16 编码、向量空间
-src/channels.ts    渠道表：每个功能能选的渠道（文本：自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek）、对应的协议、默认地址和常用模型
+src/channels.ts    渠道表：每个功能能选的渠道（文本：自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek、OpenRouter）、对应的协议、默认地址和常用模型
 src/agents/     多智能体：按功能路由与备用 API、每日上限、各智能体的提示词与解析、配图流水线、记忆检索
 src/connection.ts  拉取模型列表、测试连接（失败时给完整报错）
 ```

@@ -1,5 +1,5 @@
 import { AGENT_META, isTextRole, type AgentRole, type ApiChannel, type Capability, type ConnectionKind, type CustomFormat, type FeatureApi } from '@app/shared';
-import { DEEPSEEK_DEFAULT_URL, VERTEX_DEFAULT_URL } from './core/endpoint.ts';
+import { DEEPSEEK_DEFAULT_URL, OPENROUTER_DEFAULT_URL, VERTEX_DEFAULT_URL } from './core/endpoint.ts';
 import { NOVELAI_MODELS } from './image/presets.ts';
 
 /**
@@ -67,7 +67,7 @@ export const CHANNELS: Record<ApiChannel, ChannelInfo> = {
     label: 'OpenAI 兼容',
     baseUrl: 'https://api.openai.com/v1',
     urlPlaceholder: 'https://api.openai.com/v1 或中转地址',
-    hint: 'OpenAI 格式（官方、各家中转、OpenRouter、Ollama……）。填 Base URL，也可以粘完整的 …/chat/completions',
+    hint: 'OpenAI 格式（官方、各家中转、Ollama……）。填 Base URL，也可以粘完整的 …/chat/completions',
     models: {},
   },
   gemini: {
@@ -96,6 +96,15 @@ export const CHANNELS: Record<ApiChannel, ChannelInfo> = {
     urlPlaceholder: DEEPSEEK_DEFAULT_URL,
     hint: 'DeepSeek 官方（OpenAI 格式）：思考开关、推理强度、前缀续写按官网',
     models: { chat: ['deepseek-chat', 'deepseek-reasoner'] },
+  },
+  openrouter: {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    baseUrl: OPENROUTER_DEFAULT_URL,
+    urlPlaceholder: OPENROUTER_DEFAULT_URL,
+    hint: 'OpenRouter（OpenAI 格式）：一个 Key 调各家模型，模型名带厂商前缀（anthropic/…、google/…），点"拉取模型列表"选。推理强度按它统一的 reasoning 参数发；Claude 模型可以打开提示词缓存',
+    models: {},
+    keyPlaceholder: 'sk-or-…',
   },
   siliconflow: {
     id: 'siliconflow',
@@ -171,8 +180,8 @@ export function relayHosts(): string[] {
     .map((c) => new URL(c.baseUrl).host.toLowerCase());
 }
 
-/** 文本功能的渠道（按 math-reader 的顺序：自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek） */
-export const TEXT_CHANNELS: readonly ApiChannel[] = ['custom', 'anthropic', 'openai', 'gemini', 'vertex', 'deepseek'];
+/** 文本功能的渠道（按 math-reader 的顺序：自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek，再加 OpenRouter） */
+export const TEXT_CHANNELS: readonly ApiChannel[] = ['custom', 'anthropic', 'openai', 'gemini', 'vertex', 'deepseek', 'openrouter'];
 
 /** 其他功能能选的渠道：自定义（OpenAI 格式）+ 能做这件事的几家 */
 const OTHER_CHANNELS: Partial<Record<Capability, readonly ApiChannel[]>> = {
@@ -188,6 +197,11 @@ export function channelsFor(role: AgentRole): readonly ApiChannel[] {
 }
 
 export const CUSTOM_FORMAT_LABEL: Record<CustomFormat, string> = { gemini: 'Gemini 格式', openai: 'OpenAI 格式', anthropic: 'Claude 格式' };
+
+/** OpenRouter 的提示词缓存开关（只管 Claude 模型）：不写 = 开 */
+export function openrouterCacheOn(api: Pick<FeatureApi, 'extra'>): boolean {
+  return api.extra?.cache !== 'off';
+}
 
 /** 这个功能用这个 API 时按哪种协议发请求 */
 export function kindOf(api: Pick<FeatureApi, 'channel' | 'format'>, role: AgentRole): ConnectionKind {

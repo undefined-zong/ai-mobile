@@ -14,6 +14,16 @@ export function openaiReasoningEffort(effort: ReasoningEffort | undefined): stri
   return effort;
 }
 
+/**
+ * OpenRouter 统一的 reasoning 参数：effort 取 none / minimal / low / medium / high / max，OpenRouter 再换成各家的写法
+ * （Claude、Gemini 换成思考预算）。auto 或不写时交给模型；include 为假时带 exclude（照样思考，只是不返回思考内容）
+ */
+export function openrouterReasoning(effort: ReasoningEffort | undefined, include: boolean): { effort: string; exclude?: true } | undefined {
+  if (!effort || effort === 'auto') return undefined;
+  const level = effort === 'min' ? 'minimal' : effort;
+  return level === 'none' || include ? { effort: level } : { effort: level, exclude: true };
+}
+
 export interface ClaudeThinking {
   /** 请求体里的 thinking */
   thinking?: Record<string, unknown>;

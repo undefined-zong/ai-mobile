@@ -1,12 +1,14 @@
 import type { PromptProcessing } from '@app/shared';
-import { anthropicBase, bearerHeaders, deepseekBase, geminiBase, isDeepSeekOfficial, isFullChatUrl, joinUrl, openaiChatUrl, transportOf, trimUrl, type Endpoint } from '../core/endpoint.ts';
+import { anthropicBase, bearerHeaders, deepseekBase, geminiBase, isDeepSeekOfficial, isFullChatUrl, joinUrl, openaiChatUrl, openrouterBase, transportOf, trimUrl, type Endpoint } from '../core/endpoint.ts';
 import { httpError } from '../core/errors.ts';
 import { request } from '../core/http.ts';
+import { openrouterCacheOn } from '../channels.ts';
+import { dropCacheMarks, markCacheBreakpoints } from './cache.ts';
 import { claudeModelInfo } from './claude.ts';
 import { inlineNames, postProcessMessages, START_PLACEHOLDER, toClaude, toGemini, toOpenAIMessage } from './messages.ts';
 import {
   claudeReserve, claudeThinking, deepseekThinking, geminiHasThinkingConfig, geminiReserve, geminiThinking, openaiReasoningEffort, openaiReserve,
-  THINKING_RESERVE, thinksByName, withReserve,
+  openrouterReasoning, THINKING_RESERVE, thinksByName, withReserve,
 } from './reasoning.ts';
 import { dropField, sendFixing, type RequestFix } from './retry.ts';
 import { readAIStream, readWhole } from './stream.ts';
@@ -88,7 +90,9 @@ export async function openaiCompatible(ep: Endpoint, req: ChatRequest, call: Pro
       return true;
     },
     dropField(body, 'reasoning_effort', /reasoning_effort|reasoning effort/i),
+    dropField(body, 'reasoning', /reasoning/i),
     dropField(body, 'thinking', /thinking/i),
+    dropCacheMarks(messages as Record<string, unknown>[]),
     dropField(body, 'top_k', /top_k/i),
     dropField(body, 'response_format', /response_format|json_object|json mode/i),
     dropField(body, 'seed', /\bseed\b/i),
@@ -139,6 +143,27 @@ export const deepseekChat: ChatProvider = (ep, req, call) => {
       if (think.thinking) body.thinking = think.thinking;
       if (think.effort) body.reasoning_effort = think.effort;
       if (prefill) messages.push({ role: 'assistant', content: prefill, prefix: true });
+    },
+  });
+};
+
+/**
+ * OpenRouter：OpenAI 格式，地址默认 https://openrouter.ai/api/v1，URL 写到 …/chat/completions 的原样用。
+ * - 推理强度用 OpenRouter 统一的 reasoning 参数（它再换成各家的写法），不发 reasoning_effort；不要思考内容时带 exclude；
+ * - Claude 模型（anthropic/claude-…）要在消息上标 cache_control 才缓存：设置里的缓存开关开着（默认）时按 cache.ts 的规则标；
+ *   其他模型由服务商自动缓存，开关管不到。
+ */
+export const openrouterChat: ChatProvider = (ep, req, call) => {
+  const url = isFullChatUrl(ep.baseUrl) ? trimUrl(ep.baseUrl) : joinUrl(openrouterBase(ep.baseUrl), 'chat/completions');
+  const reasoning = req.minimal ? undefined : openrouterReasoning(req.reasoningEffort, req.includeReasoning ?? call.stream);
+  const cache = openrouterCacheOn(ep) && /claude/i.test(ep.model);
+  return openaiCompatible(ep, req, call, {
+    url,
+    headers: bearerHeaders(ep),
+    tweak: (body, messages) => {
+      delete body.reasoning_effort;
+      if (reasoning) body.reasoning = reasoning;
+      if (cache) markCacheBreakpoints(messages);
     },
   });
 };

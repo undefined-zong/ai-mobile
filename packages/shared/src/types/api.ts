@@ -4,6 +4,7 @@ export type ConnectionKind =
   | 'anthropic'
   | 'gemini'
   | 'deepseek' // DeepSeek 官方（OpenAI 格式；思考开关、推理强度、前缀续写按官网）
+  | 'openrouter' // OpenRouter（OpenAI 格式；推理强度用它统一的 reasoning 参数，Claude 模型可以打开提示词缓存）
   | 'vertex' // Google Gemini Enterprise Agent Platform（原 Vertex AI，math-reader 里叫 Vertex Agent）：Gemini，用服务账号时也能调 DeepSeek 等开源模型
   | 'novelai'
   | 'workers-ai' // Cloudflare Workers AI（只能经 Worker 用）
@@ -17,7 +18,7 @@ export type Capability = 'chat' | 'vision' | 'embedding' | 'tts' | 'stt' | 'imag
 
 /**
  * 渠道：API 设置里每个功能选的"哪一家"。渠道决定请求协议（ConnectionKind）、默认地址和常用模型：
- * - 文本功能（主对话、番外、总结、生图提示词、主动消息、识图）：自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek；
+ * - 文本功能（主对话、番外、总结、生图提示词、主动消息、识图）：自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek、OpenRouter；
  * - 其他功能：自定义（OpenAI 格式，任意地址），以及能做这件事的几家（硅基流动、NovelAI、MiniMax……）。
  */
 export type ApiChannel =
@@ -27,6 +28,7 @@ export type ApiChannel =
   | 'gemini' // Gemini（AI Studio）
   | 'vertex' // Vertex Agent
   | 'deepseek'
+  | 'openrouter' // OpenRouter（OpenAI 格式）：一个 Key 调各家模型
   | 'siliconflow' // 硅基流动（OpenAI 格式）：向量、语音合成、语音识别、生图
   | 'novelai'
   | 'minimax'
@@ -70,6 +72,7 @@ export interface FeatureApi {
    * - volcengine：appId、resourceId（默认 seed-tts-2.0；复刻的音色 S_… 自动用 seed-icl-2.0）
    * - vertex：location（默认 global）、projectId（服务账号 JSON 里有 project_id 时不用填）；只在用服务账号授权时用到
    * - 语音合成（OpenAI 格式）：emotion = 'off' 时不给 CosyVoice 加情绪指令
+   * - openrouter：cache = 'off' 时不给 Claude 模型加提示词缓存标记（不写 = 开）
    */
   extra?: Record<string, string>;
   /** 额外请求头 */
@@ -417,7 +420,7 @@ export const AGENT_META: Record<
   },
 };
 
-/** 文本功能（对话、识图）：渠道是自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek */
+/** 文本功能（对话、识图）：渠道是自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek、OpenRouter */
 export function isTextRole(role: AgentRole): boolean {
   const cap = AGENT_META[role].capability;
   return cap === 'chat' || cap === 'vision';

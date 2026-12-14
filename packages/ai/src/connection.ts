@@ -1,5 +1,5 @@
 import type { Capability, TextObfuscationSettings } from '@app/shared';
-import { anthropicBase, bearerHeaders, deepseekBase, geminiBase, isFullChatUrl, joinUrl, openaiModelsUrl, transportOf, type Endpoint } from './core/endpoint.ts';
+import { anthropicBase, bearerHeaders, deepseekBase, geminiBase, isFullChatUrl, joinUrl, openaiModelsUrl, openrouterBase, transportOf, type Endpoint } from './core/endpoint.ts';
 import { FISH_MODELS, VERTEX_MODELS } from './channels.ts';
 import { AiError, annotateError, errorReport, errorText, httpError } from './core/errors.ts';
 import { readText, request } from './core/http.ts';
@@ -74,9 +74,14 @@ async function fetchModelList(ep: Endpoint, signal?: AbortSignal, capability?: C
       headers: { ...(ep.key ? { 'x-api-key': ep.key } : {}), 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', ...(ep.headers ?? {}) },
       signal,
     });
-  } else if (ep.kind === 'openai' || ep.kind === 'deepseek' || ep.kind === 'anthropic') {
+  } else if (ep.kind === 'openai' || ep.kind === 'deepseek' || ep.kind === 'openrouter' || ep.kind === 'anthropic') {
     // 同 math-reader 的 fetchModels：GET {URL 去掉 /chat/completions}/models，Bearer 鉴权
-    let url = ep.kind === 'deepseek' && !isFullChatUrl(ep.baseUrl) ? joinUrl(deepseekBase(ep.baseUrl), 'models') : openaiModelsUrl(ep.baseUrl);
+    let url =
+      ep.kind === 'deepseek' && !isFullChatUrl(ep.baseUrl)
+        ? joinUrl(deepseekBase(ep.baseUrl), 'models')
+        : ep.kind === 'openrouter' && !isFullChatUrl(ep.baseUrl)
+          ? joinUrl(openrouterBase(ep.baseUrl), 'models')
+          : openaiModelsUrl(ep.baseUrl);
     if (capability === 'stt' && /(^|\.)siliconflow\.(cn|com)$/i.test(hostOf(url))) {
       const filtered = new URL(url);
       filtered.searchParams.set('sub_type', 'speech-to-text');
