@@ -7,7 +7,10 @@ import Live2DAvatar from '@/components/call/Live2DAvatar.vue';
 import Live2DAdjustPanel from '@/components/call/Live2DAdjustPanel.vue';
 import Avatar from '@/components/common/Avatar.vue';
 import PortraitFigure from '@/components/figure/PortraitFigure.vue';
+import { figureLayoutFor, figureSpotLabel } from '@/components/scene/location';
+import FigureAdjuster from '@/components/stage/FigureAdjuster.vue';
 import { portraitAspect } from '@/services/portraits';
+import { useAppStore } from '@/stores/app';
 import SceneBackdrop from '@/components/figure/SceneBackdrop.vue';
 import { useVoiceCall } from '@/composables/useVoiceCall';
 import type { CallInput } from '@/stores/voice';
@@ -57,6 +60,13 @@ const outfit = computed(() => {
   return rhythm.outfitFor(character.value.id, outfitScene(slot.value));
 });
 function toggleVideo() { video.value = !video.value; }
+
+/** 没有 Live2D 时站着的立绘：位置在画面表里（call），叠上这个角色的微调；立绘调试开着时上面有抓手 */
+const app = useAppStore();
+const portraitBox = computed(() => {
+  const l = figureLayoutFor('call', character.value.portraits?.sceneLayouts?.call);
+  return { left: `${l.left}%`, bottom: `${l.bottom}%`, height: `${l.height}%`, aspectRatio: String(portraitAspect(character.value)) };
+});
 
 /** 视频通话里调 Live2D 的位置和大小（components/call/Live2DAdjustPanel.vue）；调的时候她先不跟着手指看 */
 const avatar = ref<InstanceType<typeof Live2DAvatar> | null>(null);
@@ -191,10 +201,11 @@ onBeforeUnmount(() => { clearInterval(sceneTimer); shortScreen.removeEventListen
         <div v-if="video" class="video-stage">
           <Live2DAvatar v-if="character.live2d" ref="avatar" :key="character.live2d.assetId" :follow="!adjusting" :config="character.live2d" :expression="expression" :text="state.sentence" :sentence="state.sentenceId" :level="state.herAudioLevel" :audible="state.her === 'speaking' && state.phase !== 'ended'" :outfit="outfit" :pose="state.pose" :pose-turn="state.poseTurn" />
           <div v-else-if="hasPortraits(character.portraits)" class="portrait-stage">
-            <div class="portrait-box" :style="{ aspectRatio: String(portraitAspect(character)) }">
+            <div class="portrait-box" :style="portraitBox">
               <PortraitFigure :character="character" :expression="expression" :day-outfit="outfit" />
             </div>
             <RouterLink :to="`/me/characters/${character.id}?tab=live2d`" class="portrait-hint">现在是立绘 · 上传 Live2D 模型能动起来</RouterLink>
+            <FigureAdjuster v-if="app.figureTuning" :character="character" spot="call" :label="figureSpotLabel('call')" :frame-style="{ transform: 'translateX(-50%)', maxWidth: '100%', ...portraitBox }" />
           </div>
           <div v-else class="missing-model">
             <Avatar :character="character" :size="100" live />
@@ -301,7 +312,8 @@ onBeforeUnmount(() => { clearInterval(sceneTimer); shortScreen.removeEventListen
 .video .call-feedback { display: flex; flex-direction: column; align-items: center; position: relative; z-index: 1; margin-top: auto; padding: 12px 20px; width: 100%; max-height: 50%; overflow-y: auto; }
 .scene-label { font-size: 12px; color: var(--ink-2); margin-top: 4px; text-align: center; }
 .portrait-stage { position: absolute; inset: 0; }
-.portrait-box { position: absolute; left: 50%; bottom: 0; height: 92%; max-width: 100%; transform: translateX(-50%); filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.35)); }
+/* 摆在哪（left / bottom / height）由 portraitBox 给 */
+.portrait-box { position: absolute; max-width: 100%; transform: translateX(-50%); filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.35)); }
 .portrait-hint { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); font-size: 11.5px; padding: 3px 10px; border-radius: 12px; background: rgba(12, 10, 22, 0.45); color: #fff; white-space: nowrap; }
 .missing-model { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; }
 .missing-model a { padding: 8px 16px; border-radius: 18px; background: var(--accent); color: var(--on-accent); }

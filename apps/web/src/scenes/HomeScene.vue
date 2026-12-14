@@ -129,8 +129,8 @@ function nudgeOf(it: ChoreItem): string {
   if (recipe) return `${hi}先做饭吧，今天计划做${recipe.meal.name}。`;
   return `${hi}先${name}吧，${left > 1 ? `做完还剩 ${left - 1} 件` : '做完今天的就都做完啦'}。`;
 }
-/** 清单只剩一张卡、面板矮了，她站得大一点；正在做时面板高，照旧 */
-const figureLayout = computed(() => (enabled.value && !doing.value ? { left: 70, bottom: 42, height: 42 } : { left: 72, bottom: 47, height: 36 }));
+/** 清单只剩一张卡、面板矮了，她站得大一点；正在做时面板高，照旧（位置在画面表里，两种各记各的微调） */
+const figureKey = computed(() => (enabled.value && !doing.value ? 'home:list' : 'home'));
 /** 这次进来做完了几件（离开时那一段的总结） */
 const doneHere = ref<string[]>([]);
 
@@ -398,7 +398,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SceneShell scene-id="home" backdrop="living" :line="shownLine" :mine="enabled && doing ? shownMine : ''" :typing="!!stream && !streamingText" :layout="figureLayout">
+  <SceneShell scene-id="home" backdrop="living" :line="shownLine" :mine="enabled && doing ? shownMine : ''" :typing="!!stream && !streamingText" :layout-key="figureKey">
     <template #actions>
       <RouterLink :to="settingsLink" class="pill-btn" aria-label="家务设置"><span class="i-lucide-settings-2" /></RouterLink>
     </template>

@@ -7,7 +7,6 @@ import { computed, inject, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Waveform from '@/components/call/Waveform.vue';
 import AssetImg from '@/components/common/AssetImg.vue';
-import FigureAdjustPanel from '@/components/scene/FigureAdjustPanel.vue';
 import { SCENE_LOCATION, SLEEP_FULL_LAYOUT } from '@/components/scene/location';
 import SceneShell from '@/components/scene/SceneShell.vue';
 import SleepAudioDock from '@/components/scene/sleep/SleepAudioDock.vue';
@@ -36,8 +35,8 @@ import { clock, hhmm } from '@/utils/time';
  * - 场景：挑一个睡前的地方（列车、温泉、飞机、林间小屋，随机，或者从背景素材库里选），像约会那样沉浸地陪你睡着
  *   （components/scene/sleep/SleepImmersion.vue，用"哄睡 · 场景"预设）。
  * 三种画面的左下角都是白噪音（可以叠男声 / 女声的呼吸声）和音乐（components/scene/sleep/SleepAudioDock.vue），换画面时声音不断。
- * 立绘在每种画面里怎么摆各记各的（连麦、故事各一条，场景里每个睡前的地方各一条）：右上角"调立绘"对着真正的背景拖，
- * 也能在"立绘设置 → 各场景的位置和大小"里调。
+ * 立绘在每种画面里怎么摆各记各的（卧室、连麦、故事各一条，场景里每个睡前的地方各一条）：在"我的 → 立绘调试"打开后，
+ * 进到那个画面对着真正的背景拖立绘上的抓手。
  * 定时到点她说最后一句晚安、挂断连麦、白噪音和音乐慢慢变小、她也睡着；第二天早上她来电叫醒你（主动消息的"叫醒来电"）。
  * 她说的话都由「陪伴 · 快速」按功能预设写，用"语音合成"的 API 读出来，同一时间只有一段；她说话时白噪音和音乐压低一点。
  * 没接通时写明原因，不出演示台词；语音合成没接通时字幕照常、不出声。
@@ -519,18 +518,12 @@ function onPlace(info: { place: BackgroundPlace; layoutKey: string; name: string
   sceneFigure.value = { key: info.layoutKey, name: info.name };
 }
 
-// —— 立绘：每种画面各记各的位置和大小；右上角"调立绘"对着真正的背景调 ——
+// —— 立绘：每种画面各记各的位置和大小（立绘调试时在画面里拖）；label 给画面表里没登记的地方（自己从素材库选的）用 ——
 const figure = computed(() => {
   if (mode.value === 'mic') return { key: 'sleep:mic', label: '连麦' };
   if (mode.value === 'story') return { key: 'sleep:story', label: '故事' };
-  if (mode.value === 'scene' && sceneFigure.value.key) return { key: sceneFigure.value.key, label: sceneFigure.value.name };
+  if (mode.value === 'scene' && sceneFigure.value.key) return { key: sceneFigure.value.key, label: `场景 · ${sceneFigure.value.name}` };
   return { key: 'sleep', label: '选怎么睡' };
-});
-const adjusting = ref(false);
-/** 看得到立绘、而且她有自己的立绘（占位的小人没有地方存）时才能调；连麦画好了图就是图，没有立绘 */
-const canAdjust = computed(() => mode.value !== 'home' && !night.value && !!her.value.portraits && !(mode.value === 'mic' && !!art.value));
-watch(canAdjust, (ok) => {
-  if (!ok) adjusting.value = false;
 });
 
 // —— 进入、离开一种画面 ——
@@ -683,13 +676,11 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
     :typing="writing && mode === 'home'"
     :layout="mode === 'home' ? { left: 50, bottom: 40, height: 50 } : SLEEP_FULL_LAYOUT"
     :layout-key="figure.key"
+    :layout-label="figure.label"
     :hide-figure="mode === 'mic' && !!art"
     :drawing="mode === 'mic' ? drawingText : null"
   >
     <template #actions>
-      <button v-if="canAdjust" type="button" class="pill-btn" :class="{ off: !adjusting }" :aria-pressed="adjusting" :aria-label="`调立绘的位置和大小：${figure.label}`" data-testid="sleep-figure" @click="adjusting = !adjusting">
-        <span class="i-lucide-move" />
-      </button>
       <template v-if="mode === 'mic' && !night">
         <button
           type="button"
@@ -715,7 +706,7 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
       <!-- 场景：挑地方 + 沉浸画面 -->
       <SleepImmersion
         v-if="mode === 'scene'"
-        v-show="!night && !adjusting"
+        v-show="!night"
         ref="immersion"
         :character="her"
         :chat-id="chatId"
@@ -730,7 +721,7 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
         <template #dock><SleepAudioDock compact /></template>
       </SleepImmersion>
 
-      <div v-else-if="!night" v-show="!adjusting" class="full" :data-testid="`sleep-${mode}`">
+      <div v-else-if="!night" class="full" :data-testid="`sleep-${mode}`">
         <!-- 连麦：画好的图铺满整屏 -->
         <Transition name="art-swap">
           <button v-if="mode === 'mic' && art" :key="art.id" type="button" class="full-art" :aria-label="`看大图：${art.title}`" @click="previewArt">
@@ -832,9 +823,6 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
           </div>
         </div>
       </div>
-
-      <!-- 调立绘：对着这个画面真正的背景拖（这时别的按钮先收起来，看得到整个人） -->
-      <FigureAdjustPanel v-if="adjusting && canAdjust" :character="her" :layout-key="figure.key" :label="figure.label" @close="adjusting = false" />
 
       <!-- 定时到了、说了晚安：暗下来，她说完最后一句就睡着 -->
       <Transition name="fade">

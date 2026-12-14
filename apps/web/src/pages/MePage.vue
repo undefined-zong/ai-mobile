@@ -160,6 +160,8 @@ interface Row {
   value: string;
   to?: string;
   click?: () => void;
+  /** 开关行：右边是开关，点整行也能切；hint 写在标题下面 */
+  toggle?: { on: boolean; set: (on: boolean) => void; hint: string };
 }
 const groups = computed((): { title: string; rows: Row[] }[] => [
   {
@@ -214,6 +216,17 @@ const groups = computed((): { title: string; rows: Row[] }[] => [
       { icon: 'i-lucide-hard-drive', label: '图片缓存', value: assetCache.days ? `保留 ${assetCache.days} 天` : '一直保留', to: '/me/cache' },
       { icon: 'i-lucide-layout-template', label: '主题', value: HOME_THEME_LABEL[app.homeTheme], click: () => (themeOpen.value = true) },
       { icon: 'i-lucide-palette', label: '外观', value: THEME_LABEL[app.themeSetting], to: '/me/appearance' },
+      {
+        icon: 'i-lucide-move',
+        label: '立绘调试',
+        value: '',
+        toggle: {
+          on: app.figureTuning,
+          set: (on) => app.setFigureTuning(on),
+          hint: app.figureTuning ? '各页立绘上有抓手，拖着调位置和大小' : '打开后各页立绘上出现抓手',
+        },
+        click: () => app.setFigureTuning(!app.figureTuning),
+      },
       { icon: 'i-lucide-smartphone', label: '装成 App', value: pwa.standalone ? '已安装' : pwa.canPrompt ? '可以安装' : '', to: '/me/install' },
     ],
   },
@@ -307,8 +320,11 @@ function drawStory() {
       <section v-for="g in groups" :key="g.title" class="mt-4">
         <div class="group-title">{{ g.title }}</div>
         <van-cell-group inset>
-          <van-cell v-for="r in g.rows" :key="r.label" :title="r.label" :value="r.value" is-link :to="r.to" center @click="r.click?.()">
+          <van-cell v-for="r in g.rows" :key="r.label" :title="r.label" v-bind="r.toggle ? { label: r.toggle.hint } : { value: r.value }" :is-link="!r.toggle" :to="r.to" center @click="r.click?.()">
             <template #icon><span :class="r.icon" class="row-icon" /></template>
+            <template v-if="r.toggle" #right-icon>
+              <van-switch :model-value="r.toggle.on" size="22px" :aria-label="r.label" :data-testid="`toggle-${r.label}`" @update:model-value="r.toggle.set" @click.stop />
+            </template>
           </van-cell>
         </van-cell-group>
       </section>

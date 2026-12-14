@@ -348,7 +348,6 @@ const timeText = computed(() => `${String(clock.value.getHours()).padStart(2, '0
     :typing="!solo && herThinking && !shownLine"
     :hide-figure="solo"
     hide-mode
-    :layout="{ left: 66, bottom: 22, height: 60 }"
   >
     <template #backdrop>
       <EscapeBackdrop :view="view" />

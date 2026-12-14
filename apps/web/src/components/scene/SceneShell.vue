@@ -6,7 +6,7 @@ import { computed, inject, nextTick, onBeforeUnmount, ref, watch, type Ref } fro
 import Avatar from '@/components/common/Avatar.vue';
 import RichText from '@/components/common/RichText.vue';
 import StageView from '@/components/stage/StageView.vue';
-import { adjustFigureLayout, backdropAt, backgroundPlaceAt, SCENE_LOCATION, titleAt } from './location';
+import { adjustFigureLayout, backdropAt, backgroundPlaceAt, baseFigureLayout, figureSpotLabel, SCENE_LOCATION, titleAt } from './location';
 import { goBack } from '@/router';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
@@ -27,6 +27,8 @@ import { useRhythmStore } from '@/stores/rhythm';
  *   你刚说的那句冒得比这还高时（面板很高、屏幕矮）停在它上面，两个气泡不叠在一起。
  * mine：你刚说的那句，浮在面板上沿的右边（同陪伴学习、心跳的"你刚说的"）；面板长高、变矮时跟着走。
  * #backdrop 插槽：换掉素材库的背景（出逃的视频、会动的插画），立绘照样站在上面。
+ * 立绘摆在哪：layoutKey 是这个画面的 key（不给就是 sceneId），没给 layout 时按画面表（location.ts 的 SCENE_FIGURE_LAYOUTS）摆，
+ * 再叠上这个角色在这个画面的微调；"我的 → 立绘调试"开着时立绘上出现抓手，按这个 key 存。
  */
 const props = withDefaults(
   defineProps<{
@@ -51,9 +53,12 @@ const props = withDefaults(
     showHotspots?: boolean;
     /** 戳的时候怎么碰（戳戳乐）：见 StageView */
     pokeAs?: { verb: string; tap: string; long: string };
+    /** 立绘框位置；不给时按画面表里 layoutKey 那一条 */
     layout?: { left: number; bottom: number; height: number };
-    /** 立绘微调按哪个 key 取（sceneLayouts）：一个场景有几种画面时各用各的，默认就是 sceneId */
+    /** 这是哪个画面（sceneLayouts 的 key）：一个场景有几种画面时各用各的，默认就是 sceneId */
     layoutKey?: string;
+    /** 画面表里没登记的画面（哄睡里自己选的地方）抓手下面写什么，前面会加上场景名 */
+    layoutLabel?: string;
     title?: string;
     art?: { url: string; title?: string } | null;
     drawing?: string | null;
@@ -100,10 +105,12 @@ const expr = computed(() => props.expression ?? chars.expression[character.value
 /** 节律里她今天在这个场景穿的那套：有立绘时按它挑服装 */
 const rhythm = useRhythmStore();
 const dayOutfit = computed(() => rhythm.outfitFor(character.value.id, props.outfitScene ?? props.sceneId));
-/** 场景给的位置叠上这个角色在这个场景的微调（立绘设置 → 各场景的位置和大小） */
+/** 场景给的位置（没给按画面表）叠上这个角色在这个画面的微调（立绘调试时拖出来的） */
+const figureKey = computed(() => props.layoutKey ?? props.sceneId);
 const layout = computed(() =>
-  adjustFigureLayout(props.layout ?? { left: 50, bottom: 40, height: 50 }, character.value.portraits?.sceneLayouts?.[props.layoutKey ?? props.sceneId]),
+  adjustFigureLayout(props.layout ?? baseFigureLayout(figureKey.value) ?? { left: 50, bottom: 40, height: 50 }, character.value.portraits?.sceneLayouts?.[figureKey.value]),
 );
+const figureLabel = computed(() => figureSpotLabel(figureKey.value, props.sceneId, props.layoutLabel));
 /** 有画好的图时不画立绘（图里就是她） */
 const figureHidden = computed(() => props.hideFigure || !!props.art);
 function openArt() {
@@ -170,6 +177,8 @@ watch(
       :show-hotspots="showHotspots"
       :poke-as="pokeAs"
       :layout="figureHidden ? { left: 50, bottom: 200, height: 1 } : layout"
+      :spot="figureHidden ? null : figureKey"
+      :spot-label="figureLabel"
       @poke="(h, k) => emit('poke', h, k)"
     >
       <template v-if="$slots.backdrop" #backdrop><slot name="backdrop" /></template>

@@ -629,13 +629,11 @@ onBeforeUnmount(() => {
   heartMusic.stop();
   if (chat.streams[chatId.value]) chat.stop(chatId.value);
 });
-
-/** 没画好图时立绘坐在心跳上面 */
-const figureLayout = { left: 50, bottom: 16, height: 70 };
+// 没画好图时立绘坐在心跳上面（位置在画面表里：components/scene/location.ts 的 heart）
 </script>
 
 <template>
-  <SceneShell scene-id="heart" bare pose="sit" :layout="figureLayout" :hide-figure="!!art" :drawing="drawingText">
+  <SceneShell scene-id="heart" bare pose="sit" :hide-figure="!!art" :drawing="drawingText">
     <template #actions>
       <button
         type="button"

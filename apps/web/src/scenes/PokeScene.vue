@@ -330,7 +330,6 @@ onBeforeUnmount(() => {
     pokeable
     :show-hotspots="showZones"
     :poke-as="pokeAs"
-    :layout="{ left: 50, bottom: 14, height: 76 }"
     @poke="poke"
   >
     <template #actions>

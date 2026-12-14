@@ -972,12 +972,12 @@ onBeforeUnmount(() => {
 const view = computed<'split' | 'active'>(() => (phase.value === 'active' ? 'active' : 'split'));
 /** 右上角竖排的音乐、视频：练的时候一直在；开始前、练完只在音乐还响着（或者面板开着）时留着音乐 */
 const showTools = computed(() => view.value === 'active' || musicPlaying.value || musicOpen.value);
-/** 立绘放哪：分屏时在上半屏；练的时候站在右边，计时器在左边一点 */
-const figureLayout = computed(() => (view.value === 'split' ? { left: 50, bottom: 50, height: 46 } : { left: 70, bottom: 16, height: 62 }));
+/** 立绘放哪（位置在画面表里）：分屏时在上半屏；练的时候站在右边，计时器在左边一点。两种画面各记各的微调 */
+const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'exercise'));
 </script>
 
 <template>
-  <SceneShell scene-id="exercise" bare hide-mode outfit="sport" :layout="figureLayout">
+  <SceneShell scene-id="exercise" bare hide-mode outfit="sport" :layout-key="figureKey">
     <template #actions>
       <button type="button" class="pill-btn" :class="{ off: !voiceOn }" :aria-pressed="voiceOn" :aria-label="voiceOn ? `${her.pronoun}的声音：开（点一下关掉）` : `${her.pronoun}的声音：关（点一下打开）`" @click="voiceOn = !voiceOn">
         <span :class="voiceOn ? 'i-lucide-volume-2' : 'i-lucide-volume-x'" />

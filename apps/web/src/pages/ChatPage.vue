@@ -18,7 +18,7 @@ import Wallpaper from '@/components/common/Wallpaper.vue';
 import BackgroundEditor from '@/components/settings/BackgroundEditor.vue';
 import PresetPicker from '@/components/settings/PresetPicker.vue';
 import StageView from '@/components/stage/StageView.vue';
-import { faceFrameFor } from '@/components/scene/location';
+import { faceFrameFor, figureLayoutFor } from '@/components/scene/location';
 import { useHerPlace } from '@/composables/useHerPlace';
 import { usePoke } from '@/composables/usePoke';
 import { useVoiceSend } from '@/composables/useVoiceSend';
@@ -72,8 +72,10 @@ const preset = computed(() => presetFor(character.value));
  */
 const focusLook = computed(() => app.homeTheme === 'focus');
 const backTo = computed(() => (focusLook.value ? app.homePath : '/chats'));
-/** 露出的那一截里脸在哪、多大：立绘设置 → 各场景的位置和大小 → 聚焦主题 · 完整对话上面 */
+/** 露出的那一截里脸在哪、多大：画面表里的 focus:chat，叠上这个角色的微调（「我的 → 立绘调试」打开后在这一截里拖） */
 const peekFace = computed(() => faceFrameFor('focus:chat', character.value?.portraits?.sceneLayouts?.['focus:chat']));
+/** 剧场模式的立绘位置（画面表里的 chat），叠上这个角色的微调 */
+const stageLayout = computed(() => figureLayoutFor('chat', character.value?.portraits?.sceneLayouts?.chat));
 let grab: { y: number; id: number } | null = null;
 function grabDown(e: PointerEvent) {
   grab = { y: e.clientY, id: e.pointerId };
@@ -593,7 +595,11 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
     <!-- IM 模式 -->
     <template v-if="mode === 'im'">
       <template v-if="focusLook">
-        <button type="button" class="peek" :aria-label="`回到${character.name}`" @click="goBack(backTo)">
+        <!-- 立绘调试开着时这一截不当按钮（抓手在里面），点了不回去 -->
+        <div v-if="app.figureTuning" class="peek">
+          <StageView :character="character" :expression="expression" :day-outfit="stageOutfit" :backdrop="stageBackdrop" :location="stageLoc" :rain="stageRain" :face-frame="peekFace" spot="focus:chat" />
+        </div>
+        <button v-else type="button" class="peek" :aria-label="`回到${character.name}`" @click="goBack(backTo)">
           <StageView :character="character" :expression="expression" :day-outfit="stageOutfit" :backdrop="stageBackdrop" :location="stageLoc" :rain="stageRain" :face-frame="peekFace" />
         </button>
         <div class="peek-space" aria-hidden="true" />
@@ -706,7 +712,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
     </template>
 
     <!-- 剧场模式 -->
-    <StageView v-else :character="character" :expression="expression" :day-outfit="stageOutfit" :backdrop="stageBackdrop" :location="stageLoc" :rain="stageRain" pokeable @poke="onPoke">
+    <StageView v-else :character="character" :expression="expression" :day-outfit="stageOutfit" :backdrop="stageBackdrop" :location="stageLoc" :rain="stageRain" :layout="stageLayout" spot="chat" pokeable @poke="onPoke">
       <div class="stage-top">
         <button class="chip-btn" aria-label="返回" @click="goBack(backTo)"><span class="i-lucide-chevron-left text-[20px]" /></button>
         <RouterLink v-if="placeKnown" :to="mapLink" class="chip-btn loc-chip !px-3 num"

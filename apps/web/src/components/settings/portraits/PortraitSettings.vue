@@ -14,7 +14,6 @@ import LabelPicker from './LabelPicker.vue';
 import PortraitEditSheet from './PortraitEditSheet.vue';
 import PortraitFrameEditor from './PortraitFrameEditor.vue';
 import PortraitLabels from './PortraitLabels.vue';
-import SceneLayoutEditor from './SceneLayoutEditor.vue';
 import SpriteGenerator from './SpriteGenerator.vue';
 import PortraitFigure from '@/components/figure/PortraitFigure.vue';
 import StageView from '@/components/stage/StageView.vue';
@@ -228,14 +227,13 @@ async function clearAll() {
         <summary>表情、动作、服装</summary>
         <PortraitLabels :character="character" />
       </details>
-      <details class="ps-more" data-testid="scene-layouts">
-        <summary>各场景的位置和大小</summary>
-        <SceneLayoutEditor :character="character" />
-      </details>
       <details class="ps-more">
         <summary>头像框和戳戳乐热区</summary>
         <PortraitFrameEditor :character="character" />
       </details>
+      <p class="ps-where" data-testid="figure-tuning-hint">
+        各个画面里站在哪、多大：到「我的 → 立绘调试」打开，再进那个画面直接拖立绘上的抓手，每个画面各记各的。
+      </p>
       <button type="button" class="ps-clear" @click="clearAll">删掉全部立绘</button>
     </template>
     <template v-else>
@@ -390,6 +388,12 @@ async function clearAll() {
 }
 .ps-more[open] summary {
   margin-bottom: 12px;
+}
+.ps-where {
+  margin: 14px 4px 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
 }
 .ps-clear {
   display: block;

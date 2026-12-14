@@ -41,6 +41,17 @@ function readHomeTheme(): HomeTheme {
   return 'classic';
 }
 
+/** 立绘调试：打开后有立绘的画面都出调整抓手（StageView），只存在这台设备上 */
+const FIGURE_TUNING_KEY = 'ai-mobile:figure-tuning';
+
+function readFigureTuning(): boolean {
+  try {
+    return localStorage.getItem(FIGURE_TUNING_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export interface Banner {
   id: number;
   characterId: string;
@@ -115,6 +126,18 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  /** 立绘调试开着时，各页的立绘上出现抓手，拖了就存进这个角色在这个画面的位置（PortraitSet.sceneLayouts） */
+  const figureTuning = ref(readFigureTuning());
+  function setFigureTuning(on: boolean) {
+    figureTuning.value = on;
+    try {
+      if (on) localStorage.setItem(FIGURE_TUNING_KEY, '1');
+      else localStorage.removeItem(FIGURE_TUNING_KEY);
+    } catch {
+      // 忽略
+    }
+  }
+
   /** "一起"和"回忆"页当前陪着你的角色；启动时换成最近聊过的那个（main.ts） */
   const activeCharacterId = ref('suwan');
   /** 正在看的聊天（聊天页打开时设置）：主动消息发到这条聊天时不弹横幅、直接算已读 */
@@ -142,6 +165,8 @@ export const useAppStore = defineStore('app', () => {
     homePath,
     mapPath,
     setHomeTheme,
+    figureTuning,
+    setFigureTuning,
     activeCharacterId,
     viewingChatId,
     banner,

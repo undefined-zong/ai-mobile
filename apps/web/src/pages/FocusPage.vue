@@ -33,7 +33,7 @@ import { hhmm } from '@/utils/time';
 
 /**
  * 聚焦主题的首页：打开就是她，不是一张列表。
- * - 整屏是她此刻在的地方（背景按她的地点、时段、天气）和她（立绘位置在「立绘设置 → 各场景的位置和大小 → 聚焦主题 · 首页」里调），能戳；
+ * - 整屏是她此刻在的地方（背景按她的地点、时段、天气）和她（立绘位置在「我的 → 立绘调试」打开后在这一页直接拖），能戳；
  * - 下面是她刚说的那句和卡片、配图（一起上下滚动，点「完整对话」看聊天记录），她给的选项，直接回她的输入栏；输入栏最前面的「一起」就地挑一件事去做；
  * - 左边一列去别处（地图、回忆、我的），右边一列她们的动态和找她（社媒、电话、视频、平行时空），最下面是音乐，两列顶端对齐；
  * - 音乐：每个角色一个播放器（services/focusMusic.ts），记着每个歌单放到哪首；Ta开着"打开就放"时进首页就放Ta的首页歌单
@@ -270,7 +270,7 @@ async function openTogether() {
   <div class="focus-page" data-page="focus">
     <template v-if="her">
       <div class="stage-wrap" @pointerdown="pressDown" @pointerup="stageUp" @pointercancel="press = null">
-        <StageView :character="her" :expression="expression" :day-outfit="outfit" :backdrop="backdrop" :location="loc" :rain="rain" :layout="layout" pokeable @poke="onPoke" />
+        <StageView :character="her" :expression="expression" :day-outfit="outfit" :backdrop="backdrop" :location="loc" :rain="rain" :layout="layout" spot="focus" pokeable @poke="onPoke" />
       </div>
 
       <!-- 上面：换人、她在哪、那边的天气 -->
