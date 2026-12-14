@@ -1,5 +1,5 @@
 import { characterMoneyText, characterPronoun } from '@app/shared';
-import { assembleTaskPrompt, backgroundLibraryPrompt, getScene, missingScenes, OUTFIT_KINDS, solarTermNote, substituteMacros, WORLD_ACTIVITY_SCENES, type RhythmContext, type RhythmDay, type RhythmSlot, type RhythmTask, type World } from '@app/shared';
+import { assembleTaskPrompt, backgroundLibraryPrompt, getScene, missingScenes, OUTFIT_KINDS, rhythmRepeats, solarTermNote, substituteMacros, WORLD_ACTIVITY_SCENES, type RhythmContext, type RhythmDay, type RhythmRepeat, type RhythmSlot, type RhythmTask, type World } from '@app/shared';
 import type { ChatMessage } from '../llm/types.ts';
 import type { TaskPreset } from './taskPreset.ts';
 
@@ -69,8 +69,43 @@ export function refineWorldFills(world: World, character: { pronoun?: string }):
   };
 }
 
-/** Rebuilt at execution time: cloud dates and recent days never depend on an open PWA. */
-export function planDayInput(context: RhythmContext, date: string, recent: RhythmDay[]): RhythmPromptInput {
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+/** 最近排过的一天，一行：手头的事、作息（睡觉的不写）、三餐、穿着、小事 */
+function recentDayLine(day: RhythmDay, label: string): string {
+  const outfits = Object.values(day.outfits).map((o) => o?.name).filter(Boolean).join('、');
+  return [
+    `- ${label}`,
+    day.task ? `手头的事：${day.task}` : '',
+    `作息：${day.schedule.filter((s) => !/睡/.test(s.status)).map((s) => `${s.from} ${s.status}`).join('，')}`,
+    `三餐：${[day.meals.breakfast, day.meals.lunch, day.meals.dinner].map((m) => m || '—').join(' / ')}`,
+    outfits ? `穿：${outfits}` : '',
+    day.events?.length ? `小事：${day.events.join('；')}` : '',
+  ].filter(Boolean).join(' · ');
+}
+
+const REPEAT_KIND: Record<RhythmRepeat['kind'], string> = { task: '手头的事', status: '作息里的', event: '小事' };
+
+/**
+ * "最近几天排过的"那一块：最近几天每天一行（手头的事、小事也在里面，不然「节律」看不出昨天已经在做这件事了），
+ * 重新排今天时先放今天原来那一版，最后列出最近一直重复的
+ */
+export function recentFill(recent: RhythmDay[], replacing?: RhythmDay | null, template?: RhythmContext['template'] | null): string {
+  const label = (d: RhythmDay) => `${d.date.slice(5)} ${WEEKDAYS[new Date(`${d.date}T12:00:00`).getDay()]}`;
+  const repeats = rhythmRepeats(recent, template);
+  return [
+    replacing ? `今天原来排的（这次是重新排，别再排成这样）：\n${recentDayLine(replacing, '今天')}` : '',
+    recent.length ? `最近几天排过的（从近到远）：\n${recent.map((d) => recentDayLine(d, label(d))).join('\n')}` : '',
+    repeats.length ? `最近一直重复的（睡觉吃饭、上课上班这类每天都有的照常；下面这些今天别原样照抄，要么写出推进到哪一步、做完收尾，要么换一件）：\n${repeats
+      .map((r) => `- ${REPEAT_KIND[r.kind]}"${r.text}"：最近排过的 ${recent.length} 天里有 ${r.days} 天${r.streak >= 2 ? `，已经连着 ${r.streak} 天` : ''}`).join('\n')}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+/**
+ * Rebuilt at execution time: cloud dates and recent days never depend on an open PWA.
+ * replacing：重新排今天时今天原来那一版（让「节律」别再排成一样的）
+ */
+export function planDayInput(context: RhythmContext, date: string, recent: RhythmDay[], replacing?: RhythmDay | null): RhythmPromptInput {
   const { character: c, userName, settings, template: t, world: w, people } = context;
   const vary = settings.mode === 'daily' ? settings.vary : { schedule: false, meals: false, outfits: false };
   const sub = (text: string) => substituteMacros(text, { char: c.name, user: userName, pronoun: c.pronoun }).trim();
@@ -89,10 +124,10 @@ export function planDayInput(context: RhythmContext, date: string, recent: Rhyth
       rhythmWorld: [`${w.name}：${w.blurb}`, '地点（id：名字 · 室内或室外 · 能一起做的事 · 一句话）：',
         ...w.locations.map((l) => `- ${l.id}：${l.name} · ${l.indoor ? '室内' : '室外'} · ${l.activities.map((a) => a.label).join('、') || '—'}${l.blurb ? ` · ${l.blurb}` : ''}`),
         people.length ? `身边的人：\n${people.map((p) => `- ${p.name}（${p.relation}）${p.note ? `：${p.note}` : ''}`).join('\n')}` : ''].filter(Boolean).join('\n'),
-      rhythmTemplate: [`作息模板：\n${schedule(t.schedule)}`, `三餐习惯：早饭${t.meals.breakfast || '—'}；午饭${t.meals.lunch || '—'}；晚饭${t.meals.dinner || '—'}`, t.task ? `最近手头的事：${t.task}` : ''].filter(Boolean).join('\n'),
+      rhythmTemplate: [`作息模板：\n${schedule(t.schedule)}`, `三餐习惯：早饭${t.meals.breakfast || '—'}；午饭${t.meals.lunch || '—'}；晚饭${t.meals.dinner || '—'}`, t.task ? `手头的事（建世界时写的起点，不是每天都做它）：${t.task}` : ''].filter(Boolean).join('\n'),
       rhythmWardrobe: vary.outfits || settings.mode === 'fixed' ? (t.wardrobe.length ? `衣柜：\n${t.wardrobe.map((o) => `- [${OUTFIT_KINDS[o.kind]}] ${o.name}：${o.tags}`).join('\n')}` : '衣柜：还是空的') : '',
-      rhythmToday: `今天：${date} ${['周日', '周一', '周二', '周三', '周四', '周五', '周六'][weekday]}（${weekday === 0 || weekday === 6 ? '周末' : '工作日'}）${term ? ` · ${term}` : ''}`,
-      rhythmRecent: recent.length ? `最近几天：\n${recent.map((day) => `- ${day.date}：${day.schedule.filter((s) => !/睡/.test(s.status)).map((s) => `${s.from} ${s.status}`).join('，')}；穿 ${Object.values(day.outfits).map((o) => o?.name).filter(Boolean).join('、')}；晚饭${day.meals.dinner}`).join('\n')}` : '',
+      rhythmToday: `今天：${date} ${WEEKDAYS[weekday]}（${weekday === 0 || weekday === 6 ? '周末' : '工作日'}）${term ? ` · ${term}` : ''}`,
+      rhythmRecent: recentFill(recent, replacing, t),
       rhythmPromises: context.promises,
       rhythmAsk: `这次要排的：${asks.join('、')}${vary.schedule ? '' : '（作息按模板，不用写）'}`,
     },

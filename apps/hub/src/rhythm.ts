@@ -36,7 +36,7 @@ async function planDay(env: Env, row: ContextRow, credentials: ProactiveCredenti
   if (!claim) return;
   let used = 0;
   try {
-    const previous = await env.DB.prepare(`SELECT data FROM rhythm_days WHERE character_id = ? AND date < ? AND date >= ? AND data IS NOT NULL ORDER BY date DESC LIMIT 3`)
+    const previous = await env.DB.prepare(`SELECT data FROM rhythm_days WHERE character_id = ? AND date < ? AND date >= ? AND data IS NOT NULL ORDER BY date DESC LIMIT 7`)
       .bind(id, date, shiftDate(date, -7)).all<{ data: string }>();
     const recent = previous.results.map((d) => JSON.parse(d.data) as RhythmDay);
     const route = credentials.routes.find((r) => r.role === 'rhythm');
