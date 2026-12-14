@@ -1,19 +1,37 @@
 <script setup lang="ts">
 import { CHANNELS, channelsFor, CUSTOM_FORMAT_LABEL, errorReport, errorText, kindOf, listModels, needsKey, newFeatureApi, openrouterCacheOn, testConnection, viaHub, type VoiceSpec } from '@app/ai';
-import { AGENT_META, isTextRole, type AgentRole, type ApiChannel, type CustomFormat, type FeatureApi, type PromptProcessing } from '@app/shared';
+import { AGENT_META, channelKeyId, isTextRole, type AgentRole, type ApiChannel, type CustomFormat, type FeatureApi, type PromptProcessing } from '@app/shared';
 import { computed, ref, watch } from 'vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
 import OpenRouterRouting from '@/components/settings/OpenRouterRouting.vue';
-import { useAiStore } from '@/stores/ai';
+import { useAiStore, type KeyDraft } from '@/stores/ai';
 
 /**
  * 一个功能的 API：选渠道 → 地址 → Key → 模型（可以拉取列表）→ 测试连接。
  * 测试失败、拉取失败都把完整报错（请求地址、状态码、服务端原文）显示出来。
- * api、key 都是草稿，保存由外面决定。
+ * api 是草稿，Key 按渠道 + 地址记在 keys 草稿里（换渠道就显示那个渠道存过的 Key），保存由外面决定。
  */
-const props = defineProps<{ role: AgentRole; backup?: boolean; testVoice?: VoiceSpec }>();
+const props = defineProps<{ role: AgentRole; backup?: boolean; testVoice?: VoiceSpec; keys: KeyDraft }>();
 const api = defineModel<FeatureApi | null>('api', { required: true });
-const key = defineModel<string>('apiKey', { required: true });
+
+/** 这个渠道 + 地址的 Key 存在哪个键下 */
+const keyId = computed(() => (api.value ? channelKeyId(api.value) : ''));
+const key = computed({
+  get: () => (keyId.value ? props.keys.get(keyId.value) : ''),
+  set: (v: string) => {
+    if (keyId.value) props.keys.set(keyId.value, v);
+  },
+});
+// 同一个渠道改了地址：新地址存过 Key 就换成那个；没存过的带上刚才的 Key（改中转地址时不用重填）。
+// 换渠道不带：换成那个渠道自己的 Key，没存过就是空的
+watch(
+  () => [api.value?.channel, keyId.value] as const,
+  ([channel, id], [prevChannel, prevId]) => {
+    if (!id || !prevId || id === prevId || channel !== prevChannel || props.keys.has(id)) return;
+    const prev = props.keys.get(prevId);
+    if (prev) props.keys.set(id, prev);
+  },
+);
 
 const ai = useAiStore();
 const cap = computed(() => AGENT_META[props.role].capability);
@@ -255,7 +273,7 @@ watch(
         />
         <button type="button" class="eye" :aria-label="showKey ? '隐藏 Key' : '显示 Key'" @click="showKey = !showKey"><span :class="showKey ? 'i-lucide-eye-off' : 'i-lucide-eye'" /></button>
       </div>
-      <p class="hint">Key 保存在本机；云端主动消息或每日节律使用的 Key 会加密保存到你连接的 Worker。</p>
+      <p class="hint">Key 按渠道和地址保存在本机：别的功能选同一个渠道、同一个地址时自动用这个 Key，换渠道就换成那个渠道的 Key；改了这里，用它的功能都跟着换。云端主动消息或每日节律使用的 Key 会加密保存到你连接的 Worker。</p>
 
       <template v-if="api.channel === 'minimax'">
         <label class="field-label" :for="`${uid}-group`">GroupId（老账号需要，新账号可以不填）</label>

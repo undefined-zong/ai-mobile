@@ -19,6 +19,7 @@ import {
 import {
   AGENT_META,
   apiKeyId,
+  channelKeyId,
   followOf,
   followOptions,
   isTextRole,
@@ -32,7 +33,7 @@ import {
   type TextObfuscationSettings,
 } from '@app/shared';
 import { defineStore } from 'pinia';
-import { showToast } from 'vant';
+import { showDialog, showToast } from 'vant';
 import { markRaw, reactive, ref } from 'vue';
 import { autoSave, getEntries, getOne, write } from '@/db/idb';
 import { defaultRoutes } from '@/mock/api';
@@ -142,12 +143,14 @@ function legacyMigrate(
 ): { routes: AgentRoute[]; keys: Record<string, string> } {
   const keys: Record<string, string> = {};
   const byId = (id: string | null | undefined) => conns.find((c) => c.id === id && !c.deleted);
-  const toApi = (role: AgentRole, connId: string | null | undefined, model: string | undefined, backup: boolean): FeatureApi | null => {
+  const toApi = (role: AgentRole, connId: string | null | undefined, model: string | undefined): FeatureApi | null => {
     const c = byId(connId);
     if (!c) return null;
     const ch = legacyChannel(c, role);
     if (!ch) return null;
-    if (oldKeys[c.id]) keys[apiKeyId(role, backup)] = oldKeys[c.id] as string;
+    // Key 按渠道 + 地址存：同一个渠道、同一个地址先搬到的算数
+    const id = channelKeyId({ channel: ch.channel, baseUrl: c.baseUrl });
+    if (oldKeys[c.id] && !(id in keys)) keys[id] = oldKeys[c.id] as string;
     return {
       channel: ch.channel,
       ...(ch.format ? { format: ch.format } : {}),
@@ -199,16 +202,74 @@ function legacyMigrate(
       const pair = role === 'main' ? mainPair : pairOf(r);
       const same = role !== 'main' && (!pair || JSON.stringify(pair) === JSON.stringify(mainPair));
       if (same) return { ...base, follow: role === 'imagePrompt' ? 'companion' : 'main', api: null, backup: null };
-      const api = pair ? toApi(role, pair.own.connectionId, pair.own.model, false) : null;
-      const backup = pair?.backup ? toApi(role, pair.backup.connectionId, pair.backup.model, true) : null;
+      const api = pair ? toApi(role, pair.own.connectionId, pair.own.model) : null;
+      const backup = pair?.backup ? toApi(role, pair.backup.connectionId, pair.backup.model) : null;
       return { ...base, follow: null, api, backup };
     }
     if (!r?.connectionId) return base;
-    const api = toApi(role, r.connectionId, r.model, false) ?? base.api;
-    const backup = r.fallbackConnectionId ? toApi(role, r.fallbackConnectionId, r.fallbackModel || r.model, true) : null;
+    const api = toApi(role, r.connectionId, r.model) ?? base.api;
+    const backup = r.fallbackConnectionId ? toApi(role, r.fallbackConnectionId, r.fallbackModel || r.model) : null;
     return { ...base, api, backup };
   });
   return { routes: completeRoutes(out), keys };
+}
+
+const ROLE_KEY = /^api:([A-Za-z]+)(:backup)?$/;
+
+/** 一个功能的自己的 API 或备用 API */
+interface KeySlot {
+  role: AgentRole;
+  backup: boolean;
+}
+const slotLabel = (s: KeySlot) => `${AGENT_META[s.role].label}${s.backup ? '的备用 API' : ''}`;
+
+/**
+ * 以前 Key 按功能存（api:main、api:main:backup，换渠道还是那一个）：改成按渠道 + 地址存（channelKeyId）。
+ * 在用的设置先搬（按功能的顺序，主对话最前；自己的 API 先于备用），跟随别的功能时留下的旧设置最后搬；
+ * 同一个渠道、同一个地址已经有 Key 时不覆盖，在用的功能 Key 不一样时记下来，告诉你改用了谁的
+ */
+function migrateRoleKeys(
+  routes: AgentRoute[],
+  stored: Record<string, string>,
+): { keys: Record<string, string>; drop: string[]; conflicts: { loser: KeySlot; winner: KeySlot }[] } {
+  const keys: Record<string, string> = {};
+  const owner: Record<string, KeySlot> = {};
+  const conflicts: { loser: KeySlot; winner: KeySlot }[] = [];
+  const drop = Object.keys(stored).filter((k) => {
+    const m = ROLE_KEY.exec(k);
+    return !!m && (m[1] as string) in AGENT_META;
+  });
+  if (!drop.length) return { keys, drop, conflicts };
+  const inUse = (r: AgentRoute) => !followOf(r);
+  const slots = [...routes.filter(inUse), ...routes.filter((r) => !inUse(r))].flatMap((r) => [
+    { r, backup: false },
+    { r, backup: true },
+  ]);
+  for (const { r, backup } of slots) {
+    const key = stored[apiKeyId(r.role, backup)];
+    const api = backup ? r.backup : r.api;
+    if (!key || !api) continue;
+    const id = channelKeyId(api);
+    const have = keys[id] ?? stored[id];
+    const winner = owner[id];
+    if (have === undefined) {
+      keys[id] = key;
+      owner[id] = { role: r.role, backup };
+    } else if (have !== key && inUse(r) && winner) {
+      conflicts.push({ loser: { role: r.role, backup }, winner });
+    }
+  }
+  return { keys, drop, conflicts };
+}
+
+/** 设置页里还没保存的 Key（按渠道 + 地址的键，见 channelKeyId）：没改过的读已经保存的 */
+export interface KeyDraft {
+  get(id: string): string;
+  /** 这个渠道 + 地址有没有 Key（改过的、保存过的；改成空的也算有） */
+  has(id: string): boolean;
+  set(id: string, key: string): void;
+  /** 把这些键上改过的写进去（只写用到的：改地址时一路经过的半截地址不写） */
+  commit(ids: string[]): void;
 }
 
 /** 设置页显示的"上次调用失败"：一句话 + 完整报错 */
@@ -220,9 +281,10 @@ export interface CallError {
 
 /**
  * API 设置（按功能分）：
- * - 每个功能（主对话、番外、向量化、语音合成、生图……）自己选渠道、填地址、Key、模型，可以再设一个备用 API；
+ * - 每个功能（主对话、番外、向量化、语音合成、生图……）自己选渠道、填地址、模型，可以再设一个备用 API；
  * - 主对话以外的文本功能可以跟随主对话；
  * - 设置存在 settings 表（以后随同步走）；Key 单独存在 secrets 表，只在这台设备上，永远不进同步数据；
+ *   Key 按渠道 + 地址存（channelKeyId）：选同一个渠道、同一个地址的功能共用一个 Key，换渠道就换成那个渠道的 Key；
  * - 功能能用时真的调用，不能用时界面继续用演示模型；调用失败的完整报错记在 lastErrors，设置页能看到。
  */
 export const useAiStore = defineStore('ai', () => {
@@ -265,6 +327,7 @@ export const useAiStore = defineStore('ai', () => {
     routes: () => routes.value,
     textObfuscation: () => textObfuscation,
     keyOf: (id) => keys[id] || null,
+    keyFor: (api) => keyFor(api),
     // 服务商不让浏览器直连（或设置里打开了"经云端 Hub 转发"）：请求经自己的 Hub 转发
     transportFor: (api) => (viaHub(api) ? useHubStore().relay : undefined),
   };
@@ -310,6 +373,26 @@ export const useAiStore = defineStore('ai', () => {
     if (Array.isArray(saved)) {
       routes.value = completeRoutes(saved);
       for (const [k, v] of Object.entries(stored)) if (k.startsWith('api:')) keys[k] = v;
+      // 以前 Key 按功能存：搬到按渠道存，旧的删掉（只做一次：搬完就没有按功能存的了）
+      const moved = migrateRoleKeys(routes.value, stored);
+      if (moved.drop.length) {
+        for (const k of moved.drop) delete keys[k];
+        Object.assign(keys, moved.keys);
+        await write(
+          'secrets',
+          Object.entries(moved.keys).map(([key, value]) => ({ key, value })),
+          moved.drop,
+        );
+        if (moved.conflicts.length) {
+          void showDialog({
+            title: 'Key 改成按渠道保存了',
+            message: `同一个渠道、同一个地址现在只存一个 Key，所有功能共用。下面这些原来填的 Key 和别的功能不一样，现在改用了括号里那个的：\n${moved.conflicts
+              .map((c) => `${slotLabel(c.loser)}（${slotLabel(c.winner)}）`)
+              .join('\n')}\n不对的话到"我的 → API 设置"里重新填。`,
+            messageAlign: 'left',
+          });
+        }
+      }
       // 主动消息以前默认每天 10 万 token 上限：还是这个默认值的去掉（自己改过的不动），只做一次
       if (!(await getOne<boolean>('settings', 'proactiveBudgetCleared'))) {
         const p = routeOf('proactive');
@@ -364,6 +447,7 @@ export const useAiStore = defineStore('ai', () => {
     return routeOf(system.router.source(role));
   }
 
+  /** 按 secrets 表的键读 Key（渠道的键见 channelKeyId） */
   function keyOf(id: string): string | null {
     return keys[id] || null;
   }
@@ -372,6 +456,36 @@ export const useAiStore = defineStore('ai', () => {
     const k = key?.trim();
     if (k) keys[id] = k;
     else delete keys[id];
+  }
+
+  /** 这个 API 用的 Key：按渠道 + 地址存的那个，所有功能共用 */
+  function keyFor(api: FeatureApi | null | undefined): string | null {
+    return api ? keyOf(channelKeyId(api)) : null;
+  }
+
+  /** 填上这个渠道 + 地址的 Key（空的删掉）：用同一个渠道、同一个地址的功能都跟着换 */
+  function setKeyFor(api: FeatureApi, key: string | null) {
+    setKey(channelKeyId(api), key);
+  }
+
+  /** 一个功能实际用的 Key（跟随别的功能时是那个功能的）；backup 是备用 API 的 */
+  function routeKey(role: AgentRole, backup = false): string | null {
+    const r = effectiveRoute(role);
+    return keyFor(backup ? r?.backup : r?.api);
+  }
+
+  function keyDraft(): KeyDraft {
+    const edits = reactive<Record<string, string>>({});
+    return {
+      get: (id) => (id in edits ? (edits[id] as string) : keyOf(id) ?? ''),
+      has: (id) => (id in edits ? true : !!keyOf(id)),
+      set: (id, key) => {
+        edits[id] = key;
+      },
+      commit: (ids) => {
+        for (const id of new Set(ids)) if (id in edits) setKey(id, edits[id] as string);
+      },
+    };
   }
 
   function saveRoute(r: AgentRoute) {
@@ -431,6 +545,10 @@ export const useAiStore = defineStore('ai', () => {
     effectiveRoute,
     keyOf,
     setKey,
+    keyFor,
+    setKeyFor,
+    routeKey,
+    keyDraft,
     saveRoute,
     setOutputFilters,
     status,

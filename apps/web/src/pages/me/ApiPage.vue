@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { apiLabel, channelsFor, compileFilter, DEFAULT_IMAGE_STYLE, DEFAULT_OUTPUT_FILTERS, encodeVector, errorReport, kindOf, newFeatureApi, NOVELAI_SAMPLERS, NOVELAI_SCHEDULES, type VoiceSpec } from '@app/ai';
-import { AGENT_META, apiKeyId, followOf, followOptions, isTextRole, type AgentRole, type AgentRoute, type FeatureApi, type FollowTarget, type ReasoningEffort } from '@app/shared';
+import { AGENT_META, channelKeyId, followOf, followOptions, isTextRole, type AgentRole, type AgentRoute, type FeatureApi, type FollowTarget, type ReasoningEffort } from '@app/shared';
 import { showToast } from 'vant';
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
 import Segmented from '@/components/common/Segmented.vue';
@@ -18,7 +18,8 @@ import { hhmm } from '@/utils/time';
 
 /**
  * API 设置（按功能分，不按渠道分）：
- * - 每个功能自己选渠道、填地址、Key、模型，可以再设一个失败时改用的备用 API；
+ * - 每个功能自己选渠道、填地址、模型，可以再设一个失败时改用的备用 API；
+ * - Key 按渠道 + 地址存：选同一个渠道、同一个地址的功能共用一个 Key，换渠道时自动换成那个渠道的 Key；
  * - 文本功能（主对话、番外、总结、生图提示词、主动消息、识图）的渠道：自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek、OpenRouter；
  *   主对话以外的默认跟随主对话；
  * - 其他功能（向量化、语音合成、语音识别、生图）的渠道：自定义（OpenAI 格式）和能做这件事的几家；
@@ -85,7 +86,8 @@ function failedTest(role: AgentRole): FeatureApi | null {
 
 // —— 一个功能的设置（草稿，保存时写回）——
 const draft = ref<AgentRoute | null>(null);
-const keys = reactive({ api: '', backup: '' });
+/** 这次改的 Key（按渠道 + 地址）：保存时写回去，关掉不存 */
+const keys = shallowRef(ai.keyDraft());
 const sheetOpen = computed({ get: () => !!draft.value, set: (v) => !v && (draft.value = null) });
 const draftRole = computed(() => draft.value?.role ?? 'main');
 /** 正在改的功能跟随谁；单独设置时为空 */
@@ -104,8 +106,7 @@ function openFeature(role: AgentRole) {
   const r = clone(ai.routeOf(role));
   if (role === 'image' && !r.imageStyle) r.imageStyle = clone(DEFAULT_IMAGE_STYLE);
   draft.value = r;
-  keys.api = ai.keyOf(apiKeyId(role)) ?? '';
-  keys.backup = ai.keyOf(apiKeyId(role, true)) ?? '';
+  keys.value = ai.keyDraft();
 }
 // 从别处直接跳到某个功能的设置（例如聊天里"生成配图"没接通时 → ?feature=image）；已经在这一页时换个功能也跟着换
 const route = useRoute();
@@ -124,7 +125,7 @@ const followModel = computed({
     delete draft.value.sameAsMain;
   },
 });
-/** 照搬别的功能的设置（同一类渠道的）：渠道、地址、模型、Key 一起 */
+/** 照搬别的功能的设置（同一类渠道的）：渠道、地址、模型一起；Key 按渠道 + 地址存，跟着就有 */
 const copySources = computed(() => {
   const role = draftRole.value;
   const allowed = channelsFor(role);
@@ -140,7 +141,6 @@ function copyFrom(src: AgentRole) {
   // 同一类功能整个照搬；不同类的（向量化 → 语音合成）只搬渠道、地址、Key，模型换成这个功能的常用模型
   const sameKind = isTextRole(src) ? isTextRole(d.role) : AGENT_META[src].capability === AGENT_META[d.role].capability;
   d.api = sameKind ? { ...clone(a), lastTest: undefined } : { ...newFeatureApi(a.channel, d.role), baseUrl: a.baseUrl, ...(a.headers ? { headers: clone(a.headers) } : {}) };
-  keys.api = ai.keyOf(apiKeyId(src)) ?? '';
   showToast(sameKind ? `已照搬${AGENT_META[src].label}的设置` : `已照搬${AGENT_META[src].label}的地址和 Key`);
 }
 const backupOn = computed({
@@ -149,7 +149,6 @@ const backupOn = computed({
     const d = draft.value;
     if (!d) return;
     d.backup = on ? newFeatureApi(d.api?.channel ?? channelsFor(d.role)[0] ?? 'custom', d.role) : null;
-    if (!on) keys.backup = '';
   },
 });
 /** 测语音合成时用的音色：第一个设了音色的角色，否则用服务商的系统音色 */
@@ -202,8 +201,8 @@ function saveFeature() {
   if (d.api) d.api.model = d.api.model.trim();
   if (d.backup) d.backup.model = d.backup.model.trim();
   ai.saveRoute(d);
-  ai.setKey(apiKeyId(d.role), d.api ? keys.api : null);
-  ai.setKey(apiKeyId(d.role, true), d.backup ? keys.backup : null);
+  // 只写这个功能现在用的渠道 + 地址的 Key；换渠道前的那个渠道的 Key 留着，换回去还在
+  keys.value.commit([d.api, d.backup].filter((a): a is FeatureApi => !!a).map(channelKeyId));
   draft.value = null;
   showToast('已保存');
 }
@@ -288,7 +287,7 @@ async function runReindex() {
 
 <template>
   <div class="page" data-page="api">
-    <PageHeader title="API 设置" subtitle="按功能设置：每个功能自己选渠道、填地址和 Key" fallback="/me">
+    <PageHeader title="API 设置" subtitle="按功能选渠道和模型；Key 按渠道保存" fallback="/me">
       <template #right>
         <RouterLink to="/me/requests" class="text-[14px] text-accent-ink px-2" aria-label="请求记录">请求记录</RouterLink>
       </template>
@@ -347,7 +346,7 @@ async function runReindex() {
           <span class="i-lucide-chevron-right text-ink-3" />
         </button>
       </div>
-      <p class="note">默认去掉漏出来的思考内容：&lt;think&gt;…&lt;/think&gt;、只剩结束标签的半截思考、&lt;!-- consider: … --&gt; 注释（同 SleepTogether）。Key 保存在本机；云端主动消息和每日节律所用的 Key 会加密保存到你连接的 Worker。</p>
+      <p class="note">默认去掉漏出来的思考内容：&lt;think&gt;…&lt;/think&gt;、只剩结束标签的半截思考、&lt;!-- consider: … --&gt; 注释（同 SleepTogether）。Key 按渠道和地址保存在本机，选同一个渠道、同一个地址的功能共用；云端主动消息和每日节律所用的 Key 会加密保存到你连接的 Worker。</p>
     </div>
 
     <!-- 一个功能的设置 -->
@@ -377,7 +376,7 @@ async function runReindex() {
               <button v-for="s in copySources" :key="s.role" type="button" class="opt" @click="copyFrom(s.role)">{{ AGENT_META[s.role].label }} · {{ apiLabel(s.api, s.role) }}</button>
             </div>
           </template>
-          <ApiForm v-model:api="draft.api" v-model:api-key="keys.api" :role="draft.role" :test-voice="testVoice" />
+          <ApiForm v-model:api="draft.api" :keys="keys" :role="draft.role" :test-voice="testVoice" />
 
           <div v-if="draft.api" class="backup-box">
             <div class="flex items-center justify-between gap-3">
@@ -387,7 +386,7 @@ async function runReindex() {
               </div>
               <van-switch v-model="backupOn" class="shrink-0" size="22px" />
             </div>
-            <ApiForm v-if="draft.backup" v-model:api="draft.backup" v-model:api-key="keys.backup" :role="draft.role" backup :test-voice="testVoice" />
+            <ApiForm v-if="draft.backup" v-model:api="draft.backup" :keys="keys" :role="draft.role" backup :test-voice="testVoice" />
           </div>
         </template>
 

@@ -103,7 +103,7 @@ export interface OpenRouterRouting {
 
 /**
  * 一个功能用的 API：渠道 + 地址 + 模型。
- * Key 不在这里：单独存在这台设备的 secrets 表（键见 apiKeyId），永远不进同步数据。
+ * Key 不在这里：按渠道 + 地址单独存在这台设备的 secrets 表（键见 channelKeyId），永远不进同步数据。
  */
 export interface FeatureApi {
   channel: ApiChannel;
@@ -139,9 +139,28 @@ export interface FeatureApi {
   lastTest?: { ok: boolean; at: number; latencyMs?: number; message: string; detail?: string };
 }
 
-/** 一个功能的 Key 在 secrets 表里的键：自己的 API 是 api:main，备用 API 是 api:main:backup */
+/**
+ * 一个功能的 API 槽位的名字：自己的 API 是 api:main，备用 API 是 api:main:backup。
+ * 交给云端 Hub 的 Key 按它来放（credentials.keys），本机以前也按它存 Key（现在按渠道存，见 channelKeyId）
+ */
 export function apiKeyId(role: AgentRole, backup = false): string {
   return `api:${role}${backup ? ':backup' : ''}`;
+}
+
+/** 地址里的主机名（带端口），小写；没写 http(s):// 也认，路径、查询、用户名都不算 */
+function hostOf(baseUrl: string): string {
+  const rest = baseUrl.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  const authority = rest.split(/[/?#]/, 1)[0] ?? '';
+  return authority.slice(authority.lastIndexOf('@') + 1).toLowerCase();
+}
+
+/**
+ * 一个渠道的 Key 在 secrets 表里的键：按渠道 + 地址的主机名存，例如 api:anthropic@api.anthropic.com。
+ * 所有功能（自己的 API、备用 API）选同一个渠道、同一个地址时用同一个 Key；换渠道就换成那个渠道存过的 Key。
+ * 同一个渠道填不同的中转地址各存各的
+ */
+export function channelKeyId(api: Pick<FeatureApi, 'channel' | 'baseUrl'>): string {
+  return `api:${api.channel}@${hostOf(api.baseUrl)}`;
 }
 
 /** 生图风格（生图智能体用）：固定的前后缀和负面词、采样器，同 SleepTogether / SillyTavern 的生图设置 */
