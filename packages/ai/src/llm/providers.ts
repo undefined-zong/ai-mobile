@@ -4,6 +4,7 @@ import { httpError } from '../core/errors.ts';
 import { request } from '../core/http.ts';
 import { openrouterCacheOn } from '../channels.ts';
 import { dropCacheMarks, markCacheBreakpoints } from './cache.ts';
+import { mergeProvider, openrouterProvider, openrouterServedBy } from './openrouter.ts';
 import { claudeModelInfo } from './claude.ts';
 import { inlineNames, postProcessMessages, START_PLACEHOLDER, toClaude, toGemini, toOpenAIMessage } from './messages.ts';
 import {
@@ -42,6 +43,8 @@ export interface OpenAIDialect {
   tweak?: (body: Record<string, unknown>, messages: Record<string, unknown>[]) => void;
   /** 输出上限之外给思考留的余量；不写时按模型名和推理强度算（openaiReserve） */
   reserve?: number;
+  /** 从响应（流里的每一段）里读出这次实际由哪家供应商回的（OpenRouter 的 provider） */
+  servedByOf?: (data: Json) => string | undefined;
 }
 
 /**
@@ -112,7 +115,7 @@ export async function openaiCompatible(ep: Endpoint, req: ChatRequest, call: Pro
   const { response, errText } = await sendFixing(`${url}|${String(body.model)}`, maxTokens, call.onState, send, fixes);
   if (!response.ok) throw httpError(ep.name, response.status, errText ?? '', response);
   const textOf = (j: Json) => j.choices?.[0]?.message?.content ?? null;
-  const opts = { onDelta: call.onDelta, onState: call.onState, signal: call.signal, textOf };
+  const opts = { onDelta: call.onDelta, onState: call.onState, signal: call.signal, textOf, servedByOf: d.servedByOf };
   if (call.stream) return readAIStream(response, { ...opts, deltaOf: (e: Json) => e.choices?.[0]?.delta?.content });
   return readWhole(response, ep.name, opts);
 }
@@ -151,19 +154,30 @@ export const deepseekChat: ChatProvider = (ep, req, call) => {
  * OpenRouter：OpenAI 格式，地址默认 https://openrouter.ai/api/v1，URL 写到 …/chat/completions 的原样用。
  * - 推理强度用 OpenRouter 统一的 reasoning 参数（它再换成各家的写法），不发 reasoning_effort；不要思考内容时带 exclude；
  * - Claude 模型（anthropic/claude-…）要在消息上标 cache_control 才缓存：设置里的缓存开关开着（默认）时按 cache.ts 的规则标；
- *   其他模型由服务商自动缓存，开关管不到。
+ *   其他模型由服务商自动缓存，开关管不到；
+ * - 供应商路由（设置页选的几家、排序、数据政策……）写进 provider 字段，额外请求参数里手写的 provider 按字段盖上去。
+ *   最简请求（被拒后重发、备用 API）也带：只用哪几家、不留数据这些是硬要求，不能为了兼容悄悄放开；
+ * - 响应里的 provider 记下来：这次实际由哪家供应商回的。
  */
 export const openrouterChat: ChatProvider = (ep, req, call) => {
   const url = isFullChatUrl(ep.baseUrl) ? trimUrl(ep.baseUrl) : joinUrl(openrouterBase(ep.baseUrl), 'chat/completions');
   const reasoning = req.minimal ? undefined : openrouterReasoning(req.reasoningEffort, req.includeReasoning ?? call.stream);
   const cache = openrouterCacheOn(ep) && /claude/i.test(ep.model);
-  return openaiCompatible(ep, req, call, {
+  const own = openrouterProvider(ep.openrouter, ep.model);
+  // 额外请求参数里的 provider 是对象时不整个盖掉设置，交给 tweak 按字段合并
+  const typed = ep.includeBody?.provider;
+  const merge = !!typed && typeof typed === 'object' && !Array.isArray(typed);
+  const includeBody = merge ? Object.fromEntries(Object.entries(ep.includeBody ?? {}).filter(([k]) => k !== 'provider')) : ep.includeBody;
+  return openaiCompatible({ ...ep, includeBody }, req, call, {
     url,
     headers: bearerHeaders(ep),
+    servedByOf: openrouterServedBy,
     tweak: (body, messages) => {
       delete body.reasoning_effort;
       if (reasoning) body.reasoning = reasoning;
       if (cache) markCacheBreakpoints(messages);
+      const provider = mergeProvider(body.provider, own, merge ? typed : undefined);
+      if (provider) body.provider = provider;
     },
   });
 };

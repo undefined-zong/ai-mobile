@@ -24,6 +24,15 @@ export { fromOpenAIBody, normalizeTurns, postProcessMessages, START_PLACEHOLDER,
 export { claudeModelInfo, type ClaudeModelInfo } from './llm/claude.ts';
 export { claudeThinking, deepseekThinking, geminiThinking, openaiReasoningEffort } from './llm/reasoning.ts';
 export { isVertexOpenModel, parseServiceAccount, vertexOpenModelId, type ServiceAccount } from './llm/vertex.ts';
+export {
+  listOpenRouterEndpoints,
+  mergeProvider,
+  openrouterModelRouting,
+  openrouterProvider,
+  openrouterServedBy,
+  type OpenRouterEndpoint,
+  type OpenRouterModelEndpoints,
+} from './llm/openrouter.ts';
 export { applyFilters, compileFilter, compileFilters, DEFAULT_OUTPUT_FILTERS } from './llm/filter.ts';
 export { outputTokenCaps } from './llm/retry.ts';
 

@@ -101,6 +101,7 @@ export function endpointOfApi(
       promptProcessing: api.promptProcessing,
       includeBody: api.includeBody,
       excludeBody: api.excludeBody,
+      ...(api.openrouter ? { openrouter: api.openrouter } : {}),
     },
   };
 }

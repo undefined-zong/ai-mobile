@@ -89,4 +89,6 @@ export interface ChatResult {
   finishReason: string | null;
   /** 这次结果是不是边生成边收到的 */
   streamed: boolean;
+  /** 实际由哪家供应商回的（OpenRouter 响应里的 provider；别家不返回，为空） */
+  servedBy?: string;
 }

@@ -17,6 +17,8 @@ export interface ReadStreamOptions extends ChatCallbacks {
   deltaOf?: (event: any) => string | null | undefined;
   /** 整个响应只有一个 JSON（服务端忽略了流式参数）时取全文 */
   textOf?: (data: any) => string | null | undefined;
+  /** 这次实际由哪家供应商回的（OpenRouter 每一段都带 provider）；取到就记进结果的 servedBy */
+  servedByOf?: (data: any) => string | undefined;
   signal?: AbortSignal;
 }
 
@@ -33,7 +35,7 @@ export interface ReadStreamOptions extends ChatCallbacks {
  * 第一段正文出现时报告 streaming；思考内容和长正文在一秒内全部到达时报告 buffered（中转或代理把流攒到最后才发）。
  */
 export async function readAIStream(response: Response, opts: ReadStreamOptions = {}): Promise<ChatResult> {
-  const { onDelta, onState, deltaOf, textOf, signal } = opts;
+  const { onDelta, onState, deltaOf, textOf, servedByOf, signal } = opts;
   onState?.('connected');
   if (!response.body) return fromWholeBody(await response.text(), opts);
 
@@ -51,13 +53,15 @@ export async function readAIStream(response: Response, opts: ReadStreamOptions =
   let lastTextAt = 0;
   let usage: Usage | null = null;
   let finishReason: string | null = null;
+  let servedBy: string | undefined;
 
   const handleEvent = (event: any) => {
     if (!event || typeof event !== 'object') return;
+    servedBy = servedByOf?.(event) ?? servedBy;
     // 生成中途出错时服务端在流里发 error 事件（例如 Claude 的 overloaded_error）
     if (event.error) {
       const msg = typeof event.error === 'string' ? event.error : event.error.message || JSON.stringify(event.error);
-      throw new AiError('http', `生成途中出错：${msg}`, { retryable: true, detail: JSON.stringify(event) });
+      throw new AiError('http', `生成途中出错${servedBy ? `（供应商 ${servedBy}）` : ''}：${msg}`, { retryable: true, detail: JSON.stringify(event) });
     }
     usage = mergeUsage(usage, usageOf(event));
     finishReason = finishReasonOf(event) ?? finishReason;
@@ -216,7 +220,8 @@ export async function readAIStream(response: Response, opts: ReadStreamOptions =
   if (format === 'json' && values <= 1) {
     // 整个响应只有一个 JSON：服务端忽略了流式参数，按普通响应取全文
     onState?.('unstreamed');
-    if (shownText) return { text: shownText, thinking: shownThinking, usage, finishReason, streamed: false };
+    const by = servedBy ? { servedBy } : {};
+    if (shownText) return { text: shownText, thinking: shownThinking, usage, finishReason, streamed: false, ...by };
     const whole = lastValue ? textOf?.(lastValue) || responseText(lastValue) : '';
     const s = splitThinkTag(whole);
     return {
@@ -225,10 +230,11 @@ export async function readAIStream(response: Response, opts: ReadStreamOptions =
       usage,
       finishReason,
       streamed: false,
+      ...by,
     };
   }
   if (text.length > 3000 && lastTextAt - firstAt < 1000) onState?.('buffered');
-  return { text: shownText, thinking: shownThinking, usage, finishReason, streamed: true };
+  return { text: shownText, thinking: shownThinking, usage, finishReason, streamed: true, ...(servedBy ? { servedBy } : {}) };
 }
 
 /**
@@ -252,12 +258,14 @@ export async function readWhole(response: Response, provider: string, opts: Read
   const whole = opts.textOf?.(data) || responseText(data);
   const s = splitThinkTag(whole);
   const d = data as Record<string, unknown>;
+  const servedBy = opts.servedByOf?.(data);
   return {
     text: s.text,
     thinking: [responseThinking(data), s.thinking].filter(Boolean).join('\n\n'),
     usage: usageOf(d),
     finishReason: finishReasonOf(d),
     streamed: false,
+    ...(servedBy ? { servedBy } : {}),
   };
 }
 
@@ -272,11 +280,13 @@ function fromWholeBody(body: string, opts: ReadStreamOptions): ChatResult {
   opts.onState?.('unstreamed');
   const whole = data ? opts.textOf?.(data) || responseText(data) : '';
   const s = splitThinkTag(whole);
+  const servedBy = data ? opts.servedByOf?.(data) : undefined;
   return {
     text: s.text,
     thinking: [responseThinking(data), s.thinking].filter(Boolean).join('\n\n'),
     usage: data && typeof data === 'object' ? usageOf(data as Record<string, unknown>) : null,
     finishReason: data && typeof data === 'object' ? finishReasonOf(data as Record<string, unknown>) : null,
     streamed: false,
+    ...(servedBy ? { servedBy } : {}),
   };
 }
