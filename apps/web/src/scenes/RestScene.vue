@@ -50,6 +50,7 @@ import { clock as linkClock } from '@/utils/time';
  * - 一个人（?solo=1）：不记进任何聊天，随时能"叫上谁一起"；和她一起：她也在做同样的事（午睡也躺下、一分钟后睡着；
  *   静坐坐在呼吸圈旁边），开始、换了画面、到点各说一句，也能打字跟她说；午睡、静坐时她不主动说话，输入框收起来。
  *   也能点输入框左边的"连麦"说话、她用自己的声音回（rest-call）。聊天里记"来到…"（ScenePage），离开时记这一段歇了什么。
+ *   她的话在上面的气泡里，长了在气泡里滚动、不盖住面板（capLine）；你刚说的一句浮在面板上沿右边冒一会儿（SceneShell 的 mine）。
  *   她说的话用"休息"这一项 API（默认跟随「陪伴 · 快速」）和"休息"功能预设。
  * - 从邀请卡（[rest:午睡]）或地图上的地点（"散散步""泡温泉"）进来时先选上那一种；开着计时器、静坐时屏幕常亮；午睡、泡澡时按节律穿睡衣。
  */
@@ -145,6 +146,7 @@ function backToSetup() {
   logTime();
   phase.value = 'setup';
   line.value = '';
+  clearMine();
   doneNote.value = '';
   talkOpen.value = false;
   clearTimeout(remarkTimer);
@@ -253,12 +255,26 @@ const musicPlaying = computed(() => restMusic.state.playing && !restMusic.state.
 onBeforeUnmount(() => {
   cancelAnimationFrame(breathRaf);
   clearTimeout(remarkTimer);
+  clearTimeout(mineTimer);
   ambience.stop();
   restMusic.stop();
 });
 
 // —— 她说话 ——
 const line = ref('');
+/** 你刚说的那句：浮在面板上沿右边冒一会儿（同做家务、陪伴学习）；连着麦时换成你最近说的那句 */
+const MINE_MS = 25_000;
+const myLine = ref('');
+let mineTimer = 0;
+function sayMine(t: string) {
+  myLine.value = t;
+  clearTimeout(mineTimer);
+  mineTimer = window.setTimeout(() => (myLine.value = ''), MINE_MS);
+}
+function clearMine() {
+  myLine.value = '';
+  clearTimeout(mineTimer);
+}
 const typing = ref(false);
 const failed = ref('');
 const notConnected = ref('');
@@ -333,6 +349,7 @@ async function sendTalk() {
     clearTimeout(remarkTimer);
     talk.value = '';
     lastTalkAt = Date.now();
+    sayMine(text);
     void link.say(text);
     return;
   }
@@ -340,6 +357,7 @@ async function sendTalk() {
   clearTimeout(remarkTimer);
   talk.value = '';
   lastTalkAt = Date.now();
+  sayMine(text);
   typing.value = true;
   failed.value = '';
   const r = await chat.sceneReply(id, { task: 'rest-chat', input: sceneInput(), userText: text, cue: `休息 · ${activity.value.name}`, allowedTags: ['expr'], agent: 'rest' });
@@ -405,6 +423,8 @@ watch(chatId, () => {
 /** 连着麦时画面上显示她正在说的那句 */
 const lastSpoken = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
 const shownLine = computed(() => (link.state.on && lastSpoken.value) || line.value);
+const lastYou = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'you')?.text ?? '');
+const shownMine = computed(() => (link.state.on && lastYou.value) || myLine.value);
 const herThinking = computed(() => typing.value || link.state.her === 'thinking');
 onBeforeUnmount(() => {
   link.dispose();
@@ -466,6 +486,7 @@ function goSolo() {
   clearTimeout(remarkTimer);
   void link.hangUp();
   line.value = '';
+  clearMine();
   failed.value = '';
   notConnected.value = '';
   talkOpen.value = false;
@@ -524,7 +545,9 @@ const clockText = computed(() => {
     :outfit-scene="activity.outfit === 'pajama' ? 'sleep' : undefined"
     :expression="expression"
     :line="solo ? undefined : shownLine"
+    :mine="solo || phase === 'setup' ? undefined : shownMine"
     :typing="!solo && herThinking && !shownLine"
+    cap-line
     :hide-figure="solo"
     :hide-mode="solo"
     :layout="layout"
