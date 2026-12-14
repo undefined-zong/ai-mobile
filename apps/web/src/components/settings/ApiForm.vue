@@ -3,6 +3,7 @@ import { CHANNELS, channelsFor, CUSTOM_FORMAT_LABEL, errorReport, errorText, kin
 import { AGENT_META, isTextRole, type AgentRole, type ApiChannel, type CustomFormat, type FeatureApi, type PromptProcessing } from '@app/shared';
 import { computed, ref, watch } from 'vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
+import OpenRouterRouting from '@/components/settings/OpenRouterRouting.vue';
 import { useAiStore } from '@/stores/ai';
 
 /**
@@ -114,6 +115,13 @@ function removeModel(m: string) {
   if (!a) return;
   a.models = a.models.filter((x) => x !== m);
   if (a.model === m) a.model = '';
+  // OpenRouter 按模型记的供应商选择跟着去掉
+  if (a.openrouter?.models?.[m]) {
+    const { [m]: _gone, ...rest } = a.openrouter.models;
+    const next = { ...a.openrouter, models: Object.keys(rest).length ? rest : undefined };
+    if (!next.models) delete next.models;
+    a.openrouter = Object.keys(next).length ? next : undefined;
+  }
 }
 
 // —— 高级（仅 OpenAI 格式的对话）：额外参数写 JSON，去掉的参数用逗号隔开 ——
@@ -186,9 +194,9 @@ async function runTest() {
   }
 }
 
-// 换了地址、Key、模型，上次的测试结果就不作数了
+// 换了地址、Key、模型、OpenRouter 的供应商设置，上次的测试结果就不作数了
 watch(
-  () => [api.value?.channel, api.value?.format, api.value?.baseUrl, api.value?.model, api.value?.viaHub, key.value],
+  () => [api.value?.channel, api.value?.format, api.value?.baseUrl, api.value?.model, api.value?.viaHub, key.value, JSON.stringify(api.value?.openrouter ?? null)],
   (now, before) => {
     if (before && api.value?.lastTest && JSON.stringify(now) !== JSON.stringify(before)) api.value.lastTest = undefined;
   },
@@ -297,6 +305,8 @@ watch(
       </div>
       <ErrorDetails v-if="fetchError" :detail="fetchError" title="拉取模型列表失败" />
 
+      <OpenRouterRouting v-if="api.channel === 'openrouter' && text" v-model:api="api" :role="role" :backup="backup" :api-key="key" />
+
       <template v-if="showAdvanced">
         <button type="button" class="adv-toggle" @click="advancedOpen = !advancedOpen">
           <span>高级：消息整理、请求参数</span>
@@ -320,6 +330,7 @@ watch(
           <label class="field-label" :for="`${uid}-include`">额外请求参数（JSON，并进每次的请求体）</label>
           <textarea :id="`${uid}-include`" v-model="includeDraft" class="textarea mono" rows="3" placeholder='{"top_k": 40}' spellcheck="false" @change="applyInclude" @blur="applyInclude" />
           <p v-if="includeError" class="text-[12px] text-bad mt-1 mb-0">{{ includeError }}</p>
+          <p v-if="api.channel === 'openrouter'" class="hint">这里写 {"provider": {…}} 会按字段并进上面"供应商"里选的设置（上面没有的字段，如 only、options，也能这样加）</p>
           <label class="field-label" :for="`${uid}-exclude`">去掉的请求参数（逗号隔开，例如中转不认的字段）</label>
           <input :id="`${uid}-exclude`" v-model="excludeDraft" class="input" placeholder="presence_penalty, frequency_penalty" autocomplete="off" spellcheck="false" @change="applyExclude" @blur="applyExclude" />
         </template>

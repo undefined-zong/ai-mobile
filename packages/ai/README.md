@@ -4,7 +4,7 @@
 
 ```
 src/core/       端点（连接 + 模型）、Base URL 规范化、请求、统一错误 AiError
-src/llm/        文本对话：OpenAI 兼容 / DeepSeek / OpenRouter / Claude / Gemini（AI Studio）/ Vertex Agent；消息整理、推理强度、回复修剪
+src/llm/        文本对话：OpenAI 兼容 / DeepSeek / OpenRouter（供应商路由、拉取模型的供应商列表）/ Claude / Gemini（AI Studio）/ Vertex Agent；消息整理、推理强度、回复修剪
 src/tts/        语音合成：OpenAI 兼容（硅基流动 CosyVoice）/ MiniMax / 火山引擎（含声音复刻）/ Fish Audio / GPT-SoVITS
 src/image/      生图：NovelAI（V5 / V4.5 / V4 / V3，图生图、局部重绘、精准参考、Director Tools）/ OpenAI 兼容 /images/generations；生图风格
 src/embedding/  向量化：OpenAI 兼容 / Gemini / Workers AI；float16 编码、向量空间

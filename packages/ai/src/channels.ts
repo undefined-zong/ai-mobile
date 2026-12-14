@@ -102,7 +102,7 @@ export const CHANNELS: Record<ApiChannel, ChannelInfo> = {
     label: 'OpenRouter',
     baseUrl: OPENROUTER_DEFAULT_URL,
     urlPlaceholder: OPENROUTER_DEFAULT_URL,
-    hint: 'OpenRouter（OpenAI 格式）：一个 Key 调各家模型，模型名带厂商前缀（anthropic/…、google/…），点"拉取模型列表"选。推理强度按它统一的 reasoning 参数发；Claude 模型可以打开提示词缓存',
+    hint: 'OpenRouter（OpenAI 格式）：一个 Key 调各家模型，模型名带厂商前缀（anthropic/…、google/…），点"拉取模型列表"选。选好模型后在下面"供应商"里挑这个模型走哪几家（优先顺序、只用选中的、排除、排序、数据政策、量化、最高价）；推理强度按它统一的 reasoning 参数发；Claude 模型可以打开提示词缓存',
     models: {},
     keyPlaceholder: 'sk-or-…',
   },

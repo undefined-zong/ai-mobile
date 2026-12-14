@@ -137,7 +137,8 @@ export async function testConnection(ep: Endpoint, capability: Capability, opts:
         try {
           const req = obfuscateChatRequest({ messages: [{ role: 'user', content: '测试连接：请只回复一个字"在"。' }], maxTokens: 64, temperature: 0 }, opts.textObfuscation);
           const r = await chatOnce(ep, req, { stream: false, signal: opts.signal });
-          return done(true, `回复：${r.text.trim().slice(0, 40)}`);
+          // OpenRouter：写上这次实际是哪家供应商回的，选了供应商能看出来有没有按选的走
+          return done(true, `回复：${r.text.trim().slice(0, 40)}${r.servedBy ? ` · 供应商：${r.servedBy}` : ''}`);
         } catch (e) {
           // 会思考的模型可能把 64 个 token 都用在思考上：接口是通的
           if (e instanceof AiError && e.code === 'empty') return done(true, '连接正常（回复为空：可能是会思考的模型，测试时给的输出上限太小）');

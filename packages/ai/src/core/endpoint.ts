@@ -1,4 +1,4 @@
-import type { ConnectionKind, PromptProcessing } from '@app/shared';
+import type { ConnectionKind, OpenRouterRouting, PromptProcessing } from '@app/shared';
 import { defaultTransport, type Transport } from './http.ts';
 
 /**
@@ -23,6 +23,8 @@ export interface Endpoint {
   promptProcessing?: PromptProcessing;
   includeBody?: Record<string, unknown>;
   excludeBody?: string[];
+  /** 仅 OpenRouter：供应商路由（FeatureApi.openrouter） */
+  openrouter?: OpenRouterRouting;
   /** 默认全局 fetch；经 Worker 转发时换掉 */
   transport?: Transport;
 }

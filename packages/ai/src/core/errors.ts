@@ -92,6 +92,20 @@ export function shouldFailover(e: unknown): boolean {
   return true;
 }
 
+/**
+ * OpenRouter 的报错在 error.metadata 里写了是哪家供应商出的错（provider_name）和那家的原话（raw）：
+ * "Provider returned error" 后面补上这两样，选供应商时知道是哪家不行
+ */
+function withUpstream(message: string, metadata: unknown): string {
+  if (!metadata || typeof metadata !== 'object') return message;
+  const md = metadata as Record<string, unknown>;
+  const name = typeof md.provider_name === 'string' ? md.provider_name.trim() : '';
+  const rawText = typeof md.raw === 'string' ? md.raw : md.raw && typeof md.raw === 'object' ? JSON.stringify(md.raw) : '';
+  const raw = rawText ? extractErrorMessage(rawText).slice(0, 300) : '';
+  const extra = [name ? `供应商 ${name}` : '', raw && raw !== message ? raw : ''].filter(Boolean).join('：');
+  return extra ? `${message}（${extra}）` : message;
+}
+
 /** 服务商错误正文里最有用的那句话：各家的写法不同，依次找 */
 export function extractErrorMessage(body: string): string {
   const text = body.trim();
@@ -102,7 +116,7 @@ export function extractErrorMessage(body: string): string {
     if (typeof err === 'string') return err;
     if (err && typeof err === 'object') {
       const m = (err as Record<string, unknown>).message;
-      if (typeof m === 'string' && m) return m;
+      if (typeof m === 'string' && m) return withUpstream(m, (err as Record<string, unknown>).metadata);
     }
     // MiniMax：{ base_resp: { status_code, status_msg } }
     const base = data.base_resp as Record<string, unknown> | undefined;

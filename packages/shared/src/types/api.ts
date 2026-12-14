@@ -54,6 +54,54 @@ export type PromptProcessing = 'none' | 'merge' | 'semi' | 'strict' | 'single';
 export type ReasoningEffort = 'auto' | 'none' | 'min' | 'low' | 'medium' | 'high' | 'max';
 
 /**
+ * OpenRouter 的排序（provider.sort）：price 最便宜、throughput 吞吐最高、latency 首字最快、
+ * exacto 按 OpenRouter 测的工具调用准确度挑。设了就不再负载均衡；排了优先顺序时不起作用
+ */
+export type OpenRouterSort = 'price' | 'throughput' | 'latency' | 'exacto';
+
+/**
+ * OpenRouter 上一个模型的供应商选择。供应商写 endpoint 的 tag（anthropic、google-vertex/global、deepinfra/turbo……），
+ * 从"拉取供应商"得到，也可以手填
+ */
+export interface OpenRouterModelRouting {
+  /** 优先顺序（provider.order）：先用第一家，不可用再试下一家 */
+  order?: string[];
+  /** 只用 order 里的（provider.allow_fallbacks = false）：都不可用时直接报错，不换别家 */
+  noFallback?: boolean;
+  /** 不用这几家（provider.ignore） */
+  ignore?: string[];
+  /** 只用这些量化精度（provider.quantizations：fp8、bf16……） */
+  quantizations?: string[];
+  /** 最高单价，美元 / 百万 token（provider.max_price 的 prompt、completion）：比这贵的供应商不用 */
+  maxPrompt?: number;
+  maxCompletion?: number;
+}
+
+/**
+ * OpenRouter 的供应商路由，发请求时写进请求体的 provider 字段（字段和取值同 OpenRouter 的 provider routing）。
+ * 同一个模型 OpenRouter 上常有好几家在跑（Claude：Anthropic、Amazon Bedrock、Google Vertex；DeepSeek：DeepSeek、DeepInfra、Together……），
+ * 价格、速度、量化精度、稳不稳都不一样。什么都不设 = 交给 OpenRouter 分流（价格优先，避开最近出故障的）。
+ */
+export interface OpenRouterRouting {
+  /** 按模型分别记的供应商选择（键是模型名）：每个模型在哪几家跑都不一样，换模型各用各的 */
+  models?: Record<string, OpenRouterModelRouting>;
+  /** 排序（provider.sort） */
+  sort?: OpenRouterSort;
+  /** 只用支持这次请求全部参数的供应商（provider.require_parameters）；不开时供应商不支持的参数直接忽略 */
+  requireParameters?: boolean;
+  /** 不用会保存数据、可能拿去训练的供应商（provider.data_collection = deny） */
+  denyDataCollection?: boolean;
+  /** 只用零数据保留的端点（provider.zdr） */
+  zdr?: boolean;
+  /** 只用机密计算（TEE）端点（provider.tee） */
+  tee?: boolean;
+  /** 首字延迟尽量不超过几秒（provider.preferred_max_latency，按中位数）：超过的排到后面，照样能用 */
+  maxLatency?: number;
+  /** 吞吐尽量不低于每秒几个 token（provider.preferred_min_throughput，按中位数）：低于的排到后面，照样能用 */
+  minThroughput?: number;
+}
+
+/**
  * 一个功能用的 API：渠道 + 地址 + 模型。
  * Key 不在这里：单独存在这台设备的 secrets 表（键见 apiKeyId），永远不进同步数据。
  */
@@ -83,6 +131,8 @@ export interface FeatureApi {
   includeBody?: Record<string, unknown>;
   /** 仅 OpenAI 格式的对话：从请求体里去掉的字段（同 SillyTavern 的 Exclude Body Parameters） */
   excludeBody?: string[];
+  /** 仅 OpenRouter：供应商路由（选哪几家、按什么排、数据政策……）；不写 = 交给 OpenRouter */
+  openrouter?: OpenRouterRouting;
   /** 请求经自己的云端 Hub 转发（服务商不让浏览器直连时用）；不写按渠道默认（渠道表的 noBrowserCors） */
   viaHub?: boolean;
   /** 上次"测试连接"的结果；失败时 detail 是完整报错 */
