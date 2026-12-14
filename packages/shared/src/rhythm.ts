@@ -241,6 +241,82 @@ export function checkSchedule(raw: RhythmSlot[], ctx: { template: RhythmTemplate
   return { schedule, fixes: [...new Set(fixes)] };
 }
 
+// —— 最近几天重复了什么：排今天时告诉「节律」，免得天天照抄同一件事（模板里那句"手头的事"一抄一个月） ——
+
+/** 比较用：去掉空白和标点，英文转小写 */
+function plainText(s: string): string {
+  return s.toLowerCase().replace(/[\s\p{P}\p{S}]/gu, '');
+}
+
+function bigrams(s: string): Set<string> {
+  const t = plainText(s);
+  const out = new Set<string>();
+  if (t.length === 1) out.add(t);
+  for (let i = 0; i < t.length - 1; i++) out.add(t.slice(i, i + 2));
+  return out;
+}
+
+/**
+ * 两句说的是不是同一件事："刻木牌""继续刻木牌""刻木牌（第二块）"算一件，"刻木牌""给木牌上漆"不算。
+ * 按相邻两个字比：短的那句六成以上的两字词在长的那句里
+ */
+export function sameThing(a: string, b: string): boolean {
+  const x = bigrams(a);
+  const y = bigrams(b);
+  if (!x.size || !y.size) return false;
+  let n = 0;
+  for (const g of x) if (y.has(g)) n += 1;
+  return n / Math.min(x.size, y.size) >= 0.6;
+}
+
+export interface RhythmRepeat {
+  /** task 手头的事 / status 作息里的事 / event 小事 */
+  kind: 'task' | 'status' | 'event';
+  /** 最近一次的说法 */
+  text: string;
+  /** 最近排过的几天里有几天 */
+  days: number;
+  /** 从最近排过的那天往前，日子挨着、连着几天都是它 */
+  streak: number;
+}
+
+/** 作息里本来每天都有的：睡觉、吃饭、程序补的空当；这些天天一样是正常的 */
+function routineSlot(s: RhythmSlot): boolean {
+  return !!s.fixed || /睡/.test(s.status) || mealOfStatus(s.status, s.from) !== null || /^(?:忙)?自己的事$/.test(s.status.trim());
+}
+
+/**
+ * 最近几天（从近到远）里重复的：手头的事、小事两天以上，作息里同一件事三天以上
+ * （睡觉、吃饭、标了固定的事、模板里固定的事不算）。按出现的天数从多到少。
+ */
+export function rhythmRepeats(recent: RhythmDay[], template?: Pick<RhythmTemplate, 'schedule'> | null): RhythmRepeat[] {
+  const fixed = (template?.schedule ?? []).filter((s) => s.fixed).map((s) => s.status);
+  const perDay: Record<RhythmRepeat['kind'], string[][]> = {
+    task: recent.map((d) => (d.task?.trim() ? [d.task.trim()] : [])),
+    status: recent.map((d) => d.schedule.filter((s) => !routineSlot(s) && !fixed.some((f) => sameThing(f, s.status))).map((s) => s.status.trim())),
+    event: recent.map((d) => (d.events ?? []).map((e) => e.trim()).filter(Boolean)),
+  };
+  const min: Record<RhythmRepeat['kind'], number> = { task: 2, status: 3, event: 2 };
+  const out: RhythmRepeat[] = [];
+  for (const kind of ['task', 'status', 'event'] as const) {
+    const groups: { text: string; days: Set<number> }[] = [];
+    perDay[kind].forEach((items, i) => {
+      for (const item of items) {
+        const g = groups.find((x) => sameThing(x.text, item));
+        if (g) g.days.add(i);
+        else groups.push({ text: item, days: new Set([i]) });
+      }
+    });
+    for (const g of groups) {
+      if (g.days.size < min[kind]) continue;
+      let streak = 0;
+      while (g.days.has(streak) && (streak === 0 || recent[streak]!.date === shiftDate(recent[streak - 1]!.date, -1))) streak += 1;
+      out.push({ kind, text: g.text, days: g.days.size, streak });
+    }
+  }
+  return out.sort((a, b) => b.days - a.days);
+}
+
 // —— 读「节律」写回来的 JSON ——
 
 type Obj = Record<string, unknown>;

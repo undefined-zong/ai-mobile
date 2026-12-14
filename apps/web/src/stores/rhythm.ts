@@ -401,9 +401,12 @@ export const useRhythmStore = defineStore('rhythm', () => {
     const c = useCharacterStore().byId(characterId);
     if (!c) return { ok: false, reason: '找不到这个角色' };
     const context = clone(cloudContext(characterId)!);
+    // 重新排时把今天原来那一版也给「节律」看（按模板的那份和模板一样，不用再给）
+    const current = days[k];
+    const replacing = opts.force && current && (current.source === 'model' || current.edited) ? clone(current) : null;
     busy[characterId] = 'plan';
     try {
-      const input = planDayInput(context, date, recentDays(characterId, 3));
+      const input = planDayInput(context, date, recentDays(characterId, 7), replacing);
       const r = await callRhythm(characterId, 'plan-day', input.fills, parsePlanDay, input.outfitMode);
       if (!r.ok) {
         errors[characterId] = { at: Date.now(), reason: r.reason, detail: r.detail };

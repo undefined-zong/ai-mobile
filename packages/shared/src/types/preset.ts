@@ -291,7 +291,7 @@ export const TASK_MARKERS: Record<'theater' | 'summary' | 'image' | 'rhythm' | '
     rhythmTemplate: '作息模板（固定的事不能挪）和三餐习惯',
     rhythmWardrobe: '衣柜',
     rhythmToday: '今天（日期、星期、节气、天气）',
-    rhythmRecent: '最近几天的作息和穿着',
+    rhythmRecent: '最近几天排过的（作息、手头的事、三餐、穿着、小事）',
     rhythmPromises: '最近的约定和待跟进',
     rhythmAsk: '这次要排的',
   },
