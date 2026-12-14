@@ -144,8 +144,9 @@ export interface PortraitSet {
    */
   framing?: string;
   /**
-   * 每个场景里立绘的位置和大小微调（场景 id → 调整）：x / y 是在场景默认位置上左右、上下挪多少（占画面的百分比，正数往右、往上），
-   * scale 是放大倍数（1 = 场景默认大小）。没写的场景按场景默认摆
+   * 每个画面里立绘的位置和大小微调（画面 key → 调整，key 见 web 的 components/scene/location.ts 的 SCENE_FIGURE_LAYOUTS）：
+   * x / y 是在画面默认位置上左右、上下挪多少（占画面的百分比，正数往右、往上），scale 是放大倍数（1 = 默认大小）。
+   * 在"我的 → 立绘调试"打开后，直接拖各页立绘上的抓手调出来的。没写的画面按默认摆
    */
   sceneLayouts?: Partial<Record<string, SceneFigureAdjust>>;
 }

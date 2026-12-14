@@ -823,12 +823,11 @@ onBeforeUnmount(() => {
   mealMusic.stop();
 });
 
-/** 立绘放哪：分屏时在上半屏；共同吃饭没图时坐在下面（像隔着桌子坐你对面）；各吃各的没图时在上半屏右边 */
-const figureLayout = computed(() => {
-  if (view.value === 'split') return { left: 50, bottom: 50, height: 46 };
-  if (view.value === 'together') return { left: 50, bottom: 24, height: 62 };
-  return { left: 72, bottom: 50, height: 40 };
-});
+/**
+ * 立绘放哪（位置在画面表里）：分屏时在上半屏；共同吃饭没图时坐在下面（像隔着桌子坐你对面）；各吃各的没图时在上半屏右边。
+ * 三种画面各记各的微调（meal / meal:split / meal:solo）
+ */
+const figureKey = computed(() => (view.value === 'together' ? 'meal' : `meal:${view.value}`));
 const figureHidden = computed(() => {
   if (view.value === 'together') return !!tableArt.value;
   if (view.value === 'solo') return !!sideArt.value;
@@ -837,7 +836,7 @@ const figureHidden = computed(() => {
 </script>
 
 <template>
-  <SceneShell scene-id="meal" bare :pose="phase === 'eat' ? 'eat' : 'sit'" :layout="figureLayout" :hide-figure="figureHidden" :drawing="drawingText">
+  <SceneShell scene-id="meal" bare :pose="phase === 'eat' ? 'eat' : 'sit'" :layout-key="figureKey" :hide-figure="figureHidden" :drawing="drawingText">
     <template #actions>
       <button
         type="button"

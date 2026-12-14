@@ -1,6 +1,6 @@
 /**
  * 哄睡 · 场景里现成的四个睡前的地方（设计文档 §9.4）：family 是背景素材库里的系列 id。
- * 单独放一个文件：挑地方的画面（SleepImmersion.vue）要用，立绘设置里"各场景的位置和大小"也要按它列出每个地方（components/scene/location.ts）。
+ * 单独放一个文件：挑地方的画面（SleepImmersion.vue）要用，立绘的画面表（components/scene/location.ts）也要按它给每个地方登记一条。
  */
 export interface SleepPresetPlace {
   id: string;

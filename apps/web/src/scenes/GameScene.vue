@@ -120,7 +120,6 @@ onBeforeUnmount(() => {
     pose="sit"
     :line="herLine"
     :typing="!!game && replying && !herLine"
-    :layout="{ left: 78, bottom: 56, height: 30 }"
     :title="game?.label"
     :fill="!!game?.fill"
     :hide-figure="!!game?.fill"

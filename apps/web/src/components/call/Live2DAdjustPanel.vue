@@ -6,7 +6,7 @@ import { FRAMING_LIMITS, normalizeFraming, setFraming, type Framing } from '@/li
 /**
  * 视频通话里直接调 Live2D 的位置和大小：一根手指（或鼠标）拖着挪，两根手指捏着缩放，电脑上滚轮缩放，也能拉滑块。
  * 对着通话的真背景和字幕调，比在角色设定的小预览里准。改的是角色上的 live2d.framing，和「角色设定 → Live2D」是同一份。
- * 打开时盖一层透明的拖动层，下面的按钮先点不到，点"好了"收起。做法同场景里的调立绘（scene/FigureAdjustPanel.vue）。
+ * 打开时盖一层透明的拖动层，下面的按钮先点不到，点"好了"收起。
  */
 const props = defineProps<{ character: Character; /** 人物画面（画布）此刻在屏幕上的位置：拖多远按它的宽高算 */ stage: () => DOMRect | undefined }>();
 const emit = defineEmits<{ (e: 'close'): void }>();

@@ -3,15 +3,19 @@ import { worldOf, type BackgroundPlace, type Character, type DayOutfit, type Pok
 import { computed, ref } from 'vue';
 import PortraitFigure from '@/components/figure/PortraitFigure.vue';
 import SceneBackdrop from '@/components/figure/SceneBackdrop.vue';
-import type { FaceFrame } from '@/components/scene/location';
+import { figureSpotLabel, type FaceFrame } from '@/components/scene/location';
+import FigureAdjuster from './FigureAdjuster.vue';
 import { faceOf, hotspotsOf, portraitAspect } from '@/services/portraits';
+import { useAppStore } from '@/stores/app';
 
 /**
  * 舞台：背景 + 立绘（表情交叉淡化）+ 戳戳乐热区 + 覆盖层插槽（对话框、顶部按钮）。
  * 立绘框高度按 layout，宽度按立绘的宽高比（没有立绘时是占位立绘的 600:1000）；热区坐标相对立绘框（0-1）。
  * outfit / pose 是场景要的服装、姿势，dayOutfit 是节律里今天穿的那套：有立绘时按它们挑一张（PortraitFigure）。
  * 给了 faceFrame 时不按 layout 摆，按她的头像框把脸放到画面里（聚焦主题完整对话上面露出的那一截）：
- * x / y 是脸的中心在画面里的位置，size 是脸（头像框）占画面高度的多少；立绘设置里拖头像框、调这个画面都跟着变。
+ * x / y 是脸的中心在画面里的位置，size 是脸（头像框）占画面高度的多少；立绘设置里拖头像框、立绘调试里挪这个画面都跟着变。
+ * spot：这是哪个画面（components/scene/location.ts 的 SCENE_FIGURE_LAYOUTS 的 key）。"我的 → 立绘调试"开着时，
+ * 立绘上出现抓手（FigureAdjuster），拖出来的位置记在这个角色的这个画面上；layout / faceFrame 由调用的地方叠好微调再传进来。
  */
 const props = withDefaults(
   defineProps<{
@@ -35,6 +39,10 @@ const props = withDefaults(
     /** 立绘框位置：水平中心 %、距底部 %、高度 % */
     layout?: { left: number; bottom: number; height: number };
     faceFrame?: FaceFrame | null;
+    /** 这是哪个画面：立绘调试时按它存位置；不给就不出抓手（立绘设置里的预览） */
+    spot?: string | null;
+    /** 抓手下面写的画面名；不给按 spot 在画面表里找 */
+    spotLabel?: string;
   }>(),
   {
     outfit: 'daily',
@@ -47,17 +55,19 @@ const props = withDefaults(
     pokeAs: () => ({ verb: '戳', tap: 'i-lucide-heart', long: 'i-lucide-hand-heart' }),
     layout: () => ({ left: 50, bottom: 14, height: 76 }),
     faceFrame: null,
+    spot: null,
   },
 );
 const emit = defineEmits<{ (e: 'poke', hotspot: PokeHotspot, kind: 'tap' | 'long'): void }>();
 
 const root = ref<HTMLElement | null>(null);
+const app = useAppStore();
 const backgroundContext = computed(() => {
   const world = worldOf(props.character.id);
   return [world.name, world.blurb, props.character.card.scenario, props.character.card.description, props.backgroundContext].filter(Boolean).join('\n');
 });
 const pokeHotspots = computed(() => hotspotsOf(props.character));
-const boxStyle = computed(() => {
+const boxStyle = computed((): Record<string, string> => {
   const aspect = portraitAspect(props.character);
   const ff = props.faceFrame;
   if (ff) {
@@ -80,6 +90,9 @@ const boxStyle = computed(() => {
     aspectRatio: String(aspect),
   };
 });
+
+/** 立绘调试的虚线框：和立绘框摆得一样（立绘框的居中、限宽写在 class 上，这里补齐） */
+const frameStyle = computed<Record<string, string>>(() => ({ transform: 'translateX(-50%)', maxWidth: '96%', ...boxStyle.value }));
 
 function shapeStyle(h: PokeHotspot) {
   if (h.shape.kind === 'rect') {
@@ -181,6 +194,7 @@ function cancel() {
       <span class="heart" :class="f.kind === 'long' ? pokeAs.long : pokeAs.tap" :style="{ left: `${f.x}px`, top: `${f.y}px` }" />
     </template>
     <slot />
+    <FigureAdjuster v-if="app.figureTuning && spot" :character="character" :spot="spot" :label="spotLabel ?? figureSpotLabel(spot)" :frame-style="frameStyle" />
   </div>
 </template>
 

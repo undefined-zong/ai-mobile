@@ -638,7 +638,7 @@ onBeforeUnmount(() => {
     outfit="date"
     expression="smile"
     :line="`${raining ? '下雨了…' : '天气真好！'}去${recommended.name}好不好？`"
-    :layout="{ left: 78, bottom: 56, height: 32 }"
+    layout-key="date:pick"
     class="date-shell"
   >
     <template #overlay>
@@ -688,7 +688,6 @@ onBeforeUnmount(() => {
     :background-location="spot"
     :rain="raining && !spot.indoor"
     outfit="date"
-    :layout="{ left: 50, bottom: 22, height: 66 }"
     :hide-figure="!!art || (phase === 'date' && titleOpen)"
     :drawing="drawingText"
     class="date-shell"

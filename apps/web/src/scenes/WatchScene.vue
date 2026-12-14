@@ -833,7 +833,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SceneShell class="watch-shell" scene-id="watch" :hide-figure="phase === 'watching'" :title="phase === 'watching' ? `《${shownTitle}》` : undefined" pose="sit" :line="phase === 'ended' ? herReview : ''" :typing="replying && phase === 'ended'" :layout="{ left: 78, bottom: 56, height: 30 }">
+  <SceneShell class="watch-shell" scene-id="watch" :hide-figure="phase === 'watching'" :title="phase === 'watching' ? `《${shownTitle}》` : undefined" pose="sit" :line="phase === 'ended' ? herReview : ''" :typing="replying && phase === 'ended'">
     <template #overlay>
       <div v-if="phase === 'watching'" ref="screenEl" class="screen" :class="{ theater: inTheater }" data-testid="watch-screen">
         <div class="box" :class="{ rot: theaterRotated }" :style="boxStyle">

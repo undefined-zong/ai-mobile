@@ -855,8 +855,7 @@ M4–M6 在 M3 之后互不依赖，可以按你的优先级调换（例如先�
   - 挑单张：选中的地方下面一排是这个系列的每一张图，默认"自动"；点一张就固定用它——地点上多一个 `backgroundAsset`（素材 id，`BackgroundPlace` 的新字段），`pickBackground` 见到它就直接用这一张，不再按时段和灯光挑。每个地方固定的是哪张各自记在本机（`ai-mobile:sleep:scene` 的 `shots`）。
   - 沉浸画面：「陪伴 · 快速」+ **"哄睡 · 场景"**预设（`feature-sleep-scene.json`，用途 `sleep-scene`）：开场 `sleep-scene-start`、每一段 `sleep-scene-turn`、结束 `sleep-scene-end`。边生成边按行翻页，（旁白）和「台词」各一拍；台词用她的声音低声读，读完自己翻到下一句（可以关自动）；每段结尾 `[choice:…|…|…]` 三个安静的选项，也可以自己说。点"睡了"她说最后一段（不给选项），再点晚安，和定时到点一样暗下来（她不再另说一句晚安）。
 - **立绘的位置和大小**：每种画面各记一条微调（`PortraitSet.sceneLayouts`）：卧室 `sleep`、连麦 `sleep:mic`、故事 `sleep:story`、场景里每个地方 `sleep:scene:<地方 id>`（现成的四个是 `train` / `onsen` / `plane` / `cabin`，自己选的是系列 id；`components/scene/sleep/places.ts`）。
-  - 在画面里调：全屏画面右上角的"调立绘"打开 `components/scene/FigureAdjustPanel.vue`——透明的一层接住拖动（挪位置）和滚轮（大小），下面三个滑块，对着真正的背景调；这时这种画面自己的按钮先收起来。连麦画好了图就是图，没有立绘可调；占位的小人（没有立绘设置）没有地方存，不出这个按钮。
-  - 在立绘设置里调：`SCENE_FIGURE_LAYOUTS` 里列了卧室、连麦、故事和现成的四个地方（预览铺那个地方的背景：条目上的 `place` / `tod`）；自己选的地方只能在画面里调。两处写的是同一份数据（`setSceneFigureAdjust`）。
+  - 调法同别的画面（§10.1 立绘调试）："我的 → 立绘调试"打开后进到那个画面拖立绘上的抓手。自己选的地方不在画面表里，`SleepScene` 把"场景 · 地方名"交给外壳（`layoutLabel`）写在抓手下面；连麦画好了图就是图，没有立绘、不出抓手。
 - **白噪音**（`services/ambience.ts`）：本机用 Web Audio 合成，不联网、不用 API、没有版权问题。第一次播放时把每种声音算成一段十几秒的循环（22.05 kHz，首尾等功率交叉淡化，接缝听不出来），四个滑块调各自的增益；她说话时压低（duck）。
   - **呼吸声**：男声 / 女声两种，带通的噪声跟着气流走（吸气轻而亮、停一下、呼气沉一点慢慢散掉），男声低一些慢一些（4.8 秒一次）、女声轻一些亮一些（4.2 秒一次）；循环是呼吸的整数倍，接缝落在两次呼吸之间。单独一个音量，可以只开它（白噪音那层静着），也可以叠着。两层怎么开在 `services/sleepAudio.ts`（混音和音量记在本机，开没开不记）。
 - **音乐**（`components/scene/PlaylistMusic.vue`，共同的家、健身、陪伴学习、一起吃饭也用它，各自带几个歌单）：网易云（同 §9.5 的 Worker）。播放器是 `services/musicPlayer.ts` 的 `sleepMusic`：和一起听歌各用一个实例（`createMusicPlayer`；共同的家是 `choreMusic`、健身是 `fitMusic`、陪伴学习是 `studyMusic`、一起吃饭是 `mealMusic`），播放列表分开存（`ai-mobile:sleep:music:v1`），不取歌词。
@@ -1458,6 +1457,11 @@ M4–M6 在 M3 之后互不依赖，可以按你的优先级调换（例如先�
   - 一张都没有时画占位立绘。
 - **导入**：多选或整个文件夹。文件名按 `{服装}_{动作}_{表情}`、`{动作}_{表情}`、`{表情}` 读，名字照文件名（结尾编号是变体；角色名、一批都带着的前缀不算；只有一段又认不出的不猜）；第一次分出表情 / 动作 / 服装时默认取图最多的（表情有叫"平静"一类的先用它）。没标的图显示"未标表情"，编辑页能翻页、叠参考图对齐（每张图自己的缩放、平移）。
 - **立绘框**：宽高比按第一张图，图底边居中放进框；头像框（脸的中心、边长）裁头像和表情缩略图，戳戳乐热区默认按头像框摆，可以拖。
+- **每个画面里站在哪、多大**（`components/scene/location.ts`、`components/stage/FigureAdjuster.vue`）：
+  - 画面表 `SCENE_FIGURE_LAYOUTS`：每个有立绘的画面一条（key、名字、平时的立绘框位置 `layout`，按头像框摆的写 `face`）。一个页面有几种画面、位置差得远时各占一条：约会 `date:pick` / `date`，健身 `exercise:split` / `exercise`，吃饭 `meal:split` / `meal` / `meal:solo`，学习 `study:split` / `study` / `study:solo`，共同的家 `home:list` / `home`，休息四种，哄睡见 §9.4；不是场景的画面：聊天剧场 `chat`、聚焦首页 `focus`、完整对话上面那一截 `focus:chat`、视频通话没有 Live2D 时的 `call`。旧数据里的 key（`date`、`exercise`、`meal`、`study`、`home`……）还是原来那种画面。
+  - `SceneShell` 拿 `layoutKey`（不给就是 `sceneId`），没给 `layout` 时按表里那条摆；再叠上这个角色在这个画面的微调（`PortraitSet.sceneLayouts[key]`：左右、上下挪多少占画面的百分比，放大倍数）。
+  - **立绘调试**（"我的"里的开关，`useAppStore().figureTuning`，存在本机 `ai-mobile:figure-tuning`）：开着时每个画面的立绘上出 `FigureAdjuster`——`StageView` 给了 `spot`（画面 key）就出，视频通话自己摆。虚线框是立绘框（调过的是实线），一排抓手放在脸上（按头像框算，拖出画面时收在边上）：第一个拖着挪，第二个往右上拖变大、往左下拖变小（180px 大一倍；电脑上滚轮），第三个恢复默认；下面写画面名和大小。边拖边存（`setSceneFigureAdjust`，收在左右 ±60、上下 ±80、40%–250% 里，挪回原样就删掉这一条），跟着角色同步。抓手压在画面所有按钮和面板上面（z-index 60），只有抓手接手指；抓手上的按下、松开、点击不往外传（聚焦首页左右划换页、完整对话上面那一截点了回去都不会被带着触发；那一截开着调试时不当按钮）。占位小人第一次挪时建一套空的立绘设置来记。
+  - 角色编辑页的立绘设置里不再调位置（原来的"各场景的位置和大小"预览去掉了），只留一行说明去"我的 → 立绘调试"。
 - **兼容 ST 表情文件夹**：直接导，表情名照文件名（joy、sadness……）；ST 的 28 个分类标签按下表认成情绪，用来对程序的时刻、猜语音语气：
 
 | 本 App 表情 | ST 标签 |
@@ -1856,6 +1860,7 @@ CREATE TABLE usage (date TEXT, agent TEXT, tokens INTEGER, PRIMARY KEY (date, ag
   - 剧场聊天、各陪伴场景、通话和 CG 占位共用选图；已有世界按地点名称和描述细分，新建世界可以指定素材系列；
   - "我的 → 外观 → 场景素材库" 可搜索全部素材、按分类和时段筛选，以及预览地点匹配。导入方法、缺失时段的回退和来源见 [背景素材库](BACKGROUNDS.md)；
   - 在"角色 → 立绘"里导入立绘后各处自动换成立绘（§10.1）。
+  - 各个画面里立绘站在哪、多大：在"我的 → 立绘调试"打开后，到那个画面直接拖立绘上的抓手（§10.1）。
 - **服务接口**：在 `services/types.ts`，界面只依赖接口。对话、语音合成、向量化、生图的实现在 `services/ai.ts`（交给 `packages/ai` 的多智能体）：智能体有可用连接时真的调用，否则退回假实现（`services/mock/*`），假模型会流式吐控制标签，演示换表情、发歌、要配图、来电。语音识别、音乐、天气、地图、同步、推送仍是假实现。
 - **预览**：`pnpm build:preview` 用内存路由 + 单文件打包，生成可发布的预览页（`scripts/make-artifact.mjs`）。预览页连不了外站的模型：主对话没设 API 时，预览页把它设成本页的一个 OpenAI 格式地址，发往这个地址的对话请求在页面里转给 Artifact 自带的 Claude（`services/previewClaude.ts`，sample 能力；只搬运消息，system 并进相邻的 user，结尾的预填去掉，不加文字）。
 
