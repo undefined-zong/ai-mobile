@@ -11,7 +11,7 @@ import { canSpeak } from '../tts/client.ts';
 import { canTranscribe } from '../stt/client.ts';
 
 /**
- * 功能路由：API 设置按功能分，每个功能自己选渠道、填地址、Key、模型，可以再设一个备用 API。
+ * 功能路由：API 设置按功能分，每个功能自己选渠道、填地址、模型，可以再设一个备用 API（Key 在 App 里按渠道存，见 AgentConfig.keyFor）。
  * 主对话以外的文本功能可以跟随主对话或「陪伴 · 快速」（用那个功能的 API 和备用 API）；「陪伴 · 快速」只能跟随主对话。
  * 路由把设置解析成要试的端点（自己的 API，再备用 API），按顺序调用：失败且值得换时改用备用（同 math-reader 的 callAI）。
  * 设置从哪里来由调用方决定：App 里是本机的设置，以后的 Worker 里是 D1。
@@ -21,8 +21,13 @@ export interface AgentConfig {
   routes(): AgentRoute[];
   /** 按调用读取全局混淆设置；本机和云端使用同一处理入口。 */
   textObfuscation?(): TextObfuscationSettings | undefined;
-  /** 这台设备上保存的 Key（键见 apiKeyId）；没有返回 null */
+  /** 按 API 槽位（键见 apiKeyId）读 Key；没有返回 null。云端 Hub 收到的 Key 按槽位放，用这个 */
   keyOf(id: string): string | null;
+  /**
+   * 按渠道读 Key（App 里 Key 按渠道 + 地址存，见 channelKeyId）：给了就用它，不再按槽位读。
+   * source 是真正提供 API 设置的功能，backup 是不是备用 API
+   */
+  keyFor?(api: FeatureApi, source: AgentRole, backup: boolean): string | null;
   /** 这个 API 的请求怎么发出去（例如经云端 Hub 转发）；不给或返回 undefined 时直连 */
   transportFor?(api: FeatureApi): Transport | undefined;
 }
@@ -170,7 +175,8 @@ export class AgentRouter {
     const out: Attempt[] = [];
     let firstProblem: AiError | null = null;
     for (const item of list) {
-      const e = endpointOfApi(item.api, role, this.config.keyOf(apiKeyId(source, item.fallback)), {
+      const key = this.config.keyFor ? this.config.keyFor(item.api, source, item.fallback) : this.config.keyOf(apiKeyId(source, item.fallback));
+      const e = endpointOfApi(item.api, role, key, {
         backup: item.fallback,
         model: item.fallback ? undefined : override.model || undefined,
       });

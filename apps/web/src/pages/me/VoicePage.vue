@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { apiLabel, compileFilter, DEFAULT_TTS_TEXT, errorReport, kindOf, prepareTtsText, splitSentences, volcengineClone, volcengineCloneStatus } from '@app/ai';
-import { apiKeyId, type Character, type CharacterVoice, type TtsTextOptions } from '@app/shared';
+import { type Character, type CharacterVoice, type TtsTextOptions } from '@app/shared';
 import { computed, ref } from 'vue';
 import Waveform from '@/components/call/Waveform.vue';
 import Avatar from '@/components/common/Avatar.vue';
@@ -94,7 +94,7 @@ const cloneError = ref('');
 function cloneEndpoint() {
   const a = ttsApi.value;
   if (!a) throw new Error('先在"API 设置 → 语音合成"里选火山引擎');
-  const key = ai.keyOf(apiKeyId('tts'));
+  const key = ai.keyFor(a);
   if (!key) throw new Error('先在"API 设置 → 语音合成"里填 Access Token');
   const ep = ai.endpointOf(a, 'tts', key);
   if ('reason' in ep) throw new Error(ep.reason);

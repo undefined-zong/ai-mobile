@@ -85,7 +85,7 @@ Google 的 Gemini Enterprise Agent Platform（原 Vertex AI），math-reader 里
 
 ## 多智能体（`agents/`）
 
-- **路由**：按功能分。每个功能（`AgentRoute`）有自己的 API（`FeatureApi`：渠道 + 地址 + 模型）和可选的备用 API，Key 在调用方那里按 `apiKeyId(role)` 存（`api:main`、`api:main:backup`）。主对话以外的文本功能可以 `sameAsMain`，用主对话的 API 和备用 API。`status(role)` 说明为什么不能用（没设置、没填地址、没选模型、没填 Key、渠道做不了这件事），App 据此决定真调用还是用演示模型。本机、局域网地址和自建 GPT-SoVITS 不填 Key 也能用。失败且值得换时改用备用并回调 `onFailover`；取消和超预算不换。
+- **路由**：按功能分。每个功能（`AgentRoute`）有自己的 API（`FeatureApi`：渠道 + 地址 + 模型）和可选的备用 API，Key 在调用方那里存：App 按渠道 + 地址存（`channelKeyId(api)`，例如 `api:anthropic@api.anthropic.com`，所有功能共用），通过 `AgentConfig.keyFor` 给路由；云端 Hub 收到的按槽位放（`apiKeyId(role)`：`api:main`、`api:main:backup`），通过 `keyOf` 读。主对话以外的文本功能可以 `sameAsMain`，用主对话的 API 和备用 API。`status(role)` 说明为什么不能用（没设置、没填地址、没选模型、没填 Key、渠道做不了这件事），App 据此决定真调用还是用演示模型。本机、局域网地址和自建 GPT-SoVITS 不填 Key 也能用。失败且值得换时改用备用并回调 `onFailover`；取消和超预算不换。
 - **AgentSystem**：`chat` / `json`（解析失败把原输出和提醒发回去再要一次）/ `speak` / `draw` / `embed`。功能设置里的参数只补请求没写的；每日 token 上限；语音只换同一种协议的备用 API（音色 id 只在同一家有效）；`onCall` 报告每次调用成功还是失败（App 在设置页显示最近一次失败的完整报错）。
 - **完整报错**（`core/errors.ts` 的 `errorReport`）：一句话的原因，加上 API 和模型、请求方法和地址（`key=` 换成 `***`）、状态码和说明、响应头、服务商返回的完整正文（JSON 排版）、底层错误和原因链；网络错误附上常见原因；备用 API 也失败时两边的报错都列出来。`request()` 记下每个响应是哪个请求发的，`httpError(…, res)` 据此带上地址和响应头。
 - **智能体**：番外（`sidestory.ts`，你不在时她那边发生的事，可以引出主动消息 `hook` 和配图 `cg`）、生图提示词（`imagePrompt.ts`，外观 tags 由程序放最前面）、总结 / 记忆（`summary.ts`，设计文档 §4.2 的 JSON，好感变化截到 ±3）、立绘（`sprite.ts`，按立绘预设写外观 tags、给新表情写 tags）。

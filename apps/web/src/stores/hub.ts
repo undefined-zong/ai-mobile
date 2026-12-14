@@ -421,7 +421,8 @@ export const useHubStore = defineStore('hub', () => {
     const source = chain.at(-1) ?? role;
     const credentials: ProactiveCredentials = clone({
       routes: ai.routes.filter((r) => chain.includes(r.role)),
-      keys: Object.fromEntries([apiKeyId(source), apiKeyId(source, true)].map((id) => [id, ai.keyOf(id) ?? ''])),
+      // 云端按槽位（api:功能、api:功能:backup）找 Key；本机按渠道存，这里换成槽位交过去
+      keys: { [apiKeyId(source)]: ai.routeKey(source) ?? '', [apiKeyId(source, true)]: ai.routeKey(source, true) ?? '' },
       outputFilters: ai.outputFilters,
       textObfuscation: ai.textObfuscation,
     });
@@ -1245,22 +1246,22 @@ export const useHubStore = defineStore('hub', () => {
     watch(() => config.preview, () => { void save(); });
     let debounce: ReturnType<typeof setTimeout>;
     watch(() => [contexts(), rhythmContexts(), socialContexts(), communityContexts(), plannerContexts(), parallelContexts(), parallelPlanCloudContexts(), healthContexts(), diaryContexts(), ledgerContexts(), useAiStore().routes, useAiStore().outputFilters, useAiStore().textObfuscation,
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('planner'))),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('planner'), true)),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('proactive'))),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('proactive'), true)),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('rhythm'))),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('rhythm'), true)),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('social'))),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('social'), true)),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('parallel'))),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('parallel'), true)),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('diary'))),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('diary'), true)),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('economy'))),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('economy'), true)),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('health'))),
-      useAiStore().keyOf(apiKeyId(useAiStore().system.router.source('health'), true)), useServicesStore().cloudMapsKey, useChatStore().streams], () => {
+      useAiStore().routeKey('planner'),
+      useAiStore().routeKey('planner', true),
+      useAiStore().routeKey('proactive'),
+      useAiStore().routeKey('proactive', true),
+      useAiStore().routeKey('rhythm'),
+      useAiStore().routeKey('rhythm', true),
+      useAiStore().routeKey('social'),
+      useAiStore().routeKey('social', true),
+      useAiStore().routeKey('parallel'),
+      useAiStore().routeKey('parallel', true),
+      useAiStore().routeKey('diary'),
+      useAiStore().routeKey('diary', true),
+      useAiStore().routeKey('economy'),
+      useAiStore().routeKey('economy', true),
+      useAiStore().routeKey('health'),
+      useAiStore().routeKey('health', true), useServicesStore().cloudMapsKey, useChatStore().streams], () => {
       clearTimeout(debounce); debounce = setTimeout(() => void syncNow(), 500);
     }, { deep: true });
   }

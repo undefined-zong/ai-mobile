@@ -5,7 +5,7 @@
  * 只搬运消息：system 并进相邻的 user，结尾的 assistant 预填去掉（sample 要求最后一条是 user），不加任何文字。
  * 正式版不调用这里。
  */
-import { apiKeyId } from '@app/shared';
+import type { FeatureApi } from '@app/shared';
 import { useAiStore } from '@/stores/ai';
 
 const BASE = 'https://claude.preview/v1';
@@ -113,6 +113,7 @@ export function usePreviewClaudeForMain(): void {
   const ai = useAiStore();
   const main = ai.routeOf('main');
   if (!main || main.api) return;
-  ai.saveRoute({ ...main, api: { channel: 'openai', baseUrl: BASE, model: MODEL, models: [MODEL] } });
-  ai.setKey(apiKeyId('main'), 'preview');
+  const api: FeatureApi = { channel: 'openai', baseUrl: BASE, model: MODEL, models: [MODEL] };
+  ai.saveRoute({ ...main, api });
+  ai.setKeyFor(api, 'preview');
 }
