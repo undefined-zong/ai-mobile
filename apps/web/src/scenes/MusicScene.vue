@@ -56,6 +56,7 @@ import { clock, listTime } from '@/utils/time';
  * - 歌词逐行滚动（带译文），点一行跳过去；
  * - 她按歌词发"弹幕"：每首歌开始时「陪伴 · 快速」按"一起听歌"预设的"批量写弹幕"一次写好几句，唱到那一行时从右往左飘过唱片（FlyingDanmaku），也记进聊天；
  * - 边听边跟她说一句，她回一句（可能用 [music:歌名-歌手] 推荐下一首，点一下就放），回的话也飘过去；
+ *   你说的那句浮在面板上沿右边冒一会儿（SceneShell 的 mine）；她上面那句长了在气泡里滚动，不盖住面板（capLine）；
  * - 右上角一列：音量（音乐的音量记在网易云的设置里，开着白噪音时一起调）、白噪音（本机合成，和歌叠着放，services/ambience.ts）、
  *   这首歌的弹幕（从聊天记录里按歌名找，以前听这首时她说的也在）；
  * - 去聊天、打电话时歌还在放；离开这件事时停。
@@ -248,11 +249,22 @@ const talk = ref('');
 const talking = ref(false);
 const talkError = ref('');
 const suggestion = ref<{ title: string; artist: string } | null>(null);
+/** 你刚说的那句：浮在面板上沿右边冒一会儿（SceneShell 的 mine，同做家务、休息） */
+const MINE_MS = 25_000;
+const myLine = ref('');
+let mineTimer = 0;
+function sayMine(t: string) {
+  myLine.value = t;
+  clearTimeout(mineTimer);
+  mineTimer = window.setTimeout(() => (myLine.value = ''), MINE_MS);
+}
+onBeforeUnmount(() => clearTimeout(mineTimer));
 async function sendTalk() {
   const text = talk.value.trim();
   const s = song.value;
   if (!text || talking.value || !chatId.value) return;
   talk.value = '';
+  sayMine(text);
   talking.value = true;
   talkError.value = '';
   herLine.value = '';
@@ -620,7 +632,7 @@ const subtitle = computed(() => {
 </script>
 
 <template>
-  <SceneShell class="music-shell" scene-id="music" hide-figure :hide-mode="solo" :title="solo ? '听音乐' : undefined" :line="solo ? undefined : line" :typing="!solo && talking">
+  <SceneShell class="music-shell" scene-id="music" hide-figure :hide-mode="solo" :title="solo ? '听音乐' : undefined" :line="solo ? undefined : line" :mine="solo ? undefined : myLine" :typing="!solo && talking" cap-line>
     <template #actions>
       <button class="pill-btn" aria-label="搜歌" @click="openSearch"><span class="i-lucide-search" /></button>
     </template>
@@ -968,9 +980,10 @@ const subtitle = computed(() => {
   border-color: var(--accent-line);
   color: var(--accent-ink);
 }
-/* 她的那句话给右上角一列让出位置（按钮宽 38，两边各留 10） */
+/* 她的那句话、你刚说的那句给右上角一列让出位置（按钮宽 38，两边各留 10）；矮屏上面板高，你那句会升到这一列旁边 */
 .music-shell {
   --companion-right: 58px;
+  --mine-right: 58px;
 }
 .side-tools {
   position: absolute;
