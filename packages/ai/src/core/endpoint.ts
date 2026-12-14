@@ -91,6 +91,18 @@ export function isDeepSeekOfficial(url: string): boolean {
   }
 }
 
+export const OPENROUTER_DEFAULT_URL = 'https://openrouter.ai/api/v1';
+
+/**
+ * OpenRouter 的 Base URL：官方是 https://openrouter.ai/api/v1。只填了 openrouter.ai 的域名时补 /api/v1（不是别家的 /v1）；
+ * 其余同 OpenAI 兼容（也容忍粘过来的 …/chat/completions）
+ */
+export function openrouterBase(url: string): string {
+  const u = trimUrl(trimUrl(url || OPENROUTER_DEFAULT_URL).replace(OPENAI_SUFFIX, ''));
+  if (originOnly(u) && /^https?:\/\/(?:www\.)?openrouter\.ai$/i.test(u)) return `${u}/api/v1`;
+  return openaiBase(u);
+}
+
 /** Gemini Enterprise Agent Platform（原 Vertex AI）express 模式的全球地址，同 math-reader 的 Vertex Agent 默认地址 */
 export const VERTEX_DEFAULT_URL = 'https://aiplatform.googleapis.com/v1/publishers/google';
 

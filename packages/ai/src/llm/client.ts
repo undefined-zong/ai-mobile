@@ -1,7 +1,7 @@
 import type { ConnectionKind } from '@app/shared';
 import { isDeepSeekOfficial, type Endpoint } from '../core/endpoint.ts';
 import { AiError, errorText, isAbortError } from '../core/errors.ts';
-import { anthropicChat, deepseekChat, geminiChat, openaiChat, type ChatProvider } from './providers.ts';
+import { anthropicChat, deepseekChat, geminiChat, openaiChat, openrouterChat, type ChatProvider } from './providers.ts';
 import { THINKING_RESERVE } from './reasoning.ts';
 import { vertexChat } from './vertex.ts';
 import type { ChatOptions, ChatRequest, ChatResult } from './types.ts';
@@ -9,6 +9,7 @@ import type { ChatOptions, ChatRequest, ChatResult } from './types.ts';
 const CHAT_PROVIDERS: Partial<Record<ConnectionKind, ChatProvider>> = {
   openai: openaiChat,
   deepseek: deepseekChat,
+  openrouter: openrouterChat,
   anthropic: anthropicChat,
   gemini: geminiChat,
   vertex: vertexChat,

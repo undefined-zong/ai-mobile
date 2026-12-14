@@ -19,7 +19,7 @@ import { hhmm } from '@/utils/time';
 /**
  * API 设置（按功能分，不按渠道分）：
  * - 每个功能自己选渠道、填地址、Key、模型，可以再设一个失败时改用的备用 API；
- * - 文本功能（主对话、番外、总结、生图提示词、主动消息、识图）的渠道：自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek；
+ * - 文本功能（主对话、番外、总结、生图提示词、主动消息、识图）的渠道：自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek、OpenRouter；
  *   主对话以外的默认跟随主对话；
  * - 其他功能（向量化、语音合成、语音识别、生图）的渠道：自定义（OpenAI 格式）和能做这件事的几家；
  * - 测试连接、拉取模型、调用失败都显示完整报错。
@@ -32,7 +32,7 @@ const GROUPS: { title: string; roles: AgentRole[]; note: string }[] = [
   {
     title: '文字',
     roles: ['main', 'secondary', 'companion', 'decor', 'date', 'rest', 'heart', 'sidestory', 'novel', 'summary', 'consolidate', 'imagePrompt', 'rhythm', 'health', 'economy', 'planner', 'academics', 'mind', 'parallel', 'device', 'proactive', 'social', 'diary', 'assistant', 'vision'],
-    note: '渠道可选自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek。「陪伴 · 快速」写一起做事时的短句，选便宜、快的模型；生图提示词、节律、约会、休息和心跳的控制指令默认跟随它（约会、休息可以改成单独设置，不和它共用）。心跳里打字聊天默认跟随主对话，可以改成单独设置，不和主对话共用。其余功能可以跟随主对话或「陪伴 · 快速」，也可以单独设置。',
+    note: '渠道可选自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek、OpenRouter。「陪伴 · 快速」写一起做事时的短句，选便宜、快的模型；生图提示词、节律、约会、休息和心跳的控制指令默认跟随它（约会、休息可以改成单独设置，不和它共用）。心跳里打字聊天默认跟随主对话，可以改成单独设置，不和主对话共用。其余功能可以跟随主对话或「陪伴 · 快速」，也可以单独设置。',
   },
   { title: '语音', roles: ['tts', 'stt'], note: '语音合成可选自定义（OpenAI 格式 /audio/speech）、硅基流动、MiniMax、火山引擎、Fish Audio、GPT-SoVITS；音色在"我的 → 语音"里按角色设置。' },
   { title: '图片', roles: ['image'], note: '生图可选自定义（OpenAI 格式 /images/generations）、NovelAI（含公益站）、硅基流动。' },

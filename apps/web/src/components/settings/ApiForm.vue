@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CHANNELS, channelsFor, CUSTOM_FORMAT_LABEL, errorReport, errorText, kindOf, listModels, needsKey, newFeatureApi, testConnection, viaHub, type VoiceSpec } from '@app/ai';
+import { CHANNELS, channelsFor, CUSTOM_FORMAT_LABEL, errorReport, errorText, kindOf, listModels, needsKey, newFeatureApi, openrouterCacheOn, testConnection, viaHub, type VoiceSpec } from '@app/ai';
 import { AGENT_META, isTextRole, type AgentRole, type ApiChannel, type CustomFormat, type FeatureApi, type PromptProcessing } from '@app/shared';
 import { computed, ref, watch } from 'vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
@@ -52,6 +52,12 @@ function setExtra(field: string, value: string) {
 const cosyEmotion = computed({
   get: () => api.value?.extra?.emotion === 'on',
   set: (on: boolean) => setExtra('emotion', on ? 'on' : ''),
+});
+
+/** OpenRouter 的提示词缓存默认开：关掉时存 cache = 'off' */
+const cacheOn = computed({
+  get: () => !!api.value && openrouterCacheOn(api.value),
+  set: (on: boolean) => setExtra('cache', on ? '' : 'off'),
 });
 
 /** 经云端 Hub 转发：和渠道默认一样时不存，渠道默认以后改了也跟着变 */
@@ -115,7 +121,7 @@ const advancedOpen = ref(false);
 const includeDraft = ref('');
 const excludeDraft = ref('');
 const includeError = ref('');
-const showAdvanced = computed(() => text.value && (kind.value === 'openai' || kind.value === 'deepseek'));
+const showAdvanced = computed(() => text.value && (kind.value === 'openai' || kind.value === 'deepseek' || kind.value === 'openrouter'));
 const processingHint = computed(() => PROCESSING.find((p) => p.value === (api.value?.promptProcessing ?? 'none'))?.hint ?? '');
 function resetAdvanced() {
   includeDraft.value = api.value?.includeBody ? JSON.stringify(api.value.includeBody, null, 2) : '';
@@ -259,6 +265,13 @@ watch(
         <label class="field-label" :for="`${uid}-resource`">Resource ID（空着用 seed-tts-2.0；复刻的 S_ 音色自动用 seed-icl-2.0）</label>
         <input :id="`${uid}-resource`" :value="api.extra?.resourceId ?? ''" class="input" placeholder="seed-tts-2.0" autocomplete="off" @input="setExtra('resourceId', ($event.target as HTMLInputElement).value)" />
       </template>
+      <div v-if="api.channel === 'openrouter'" class="flex items-center justify-between gap-3 mt-3">
+        <div>
+          <div class="text-[14px]">提示词缓存（默认开）</div>
+          <div class="text-[12px] text-ink-3">只管 Claude 模型：给系统提示和最近两轮你发的话加缓存标记，5 分钟内再发且前面的内容没变就按缓存价计费（读缓存约原价一成，写缓存约原价 1.25 倍）。不常发的功能（总结、主动消息）可以关掉省写缓存的钱。GPT、Gemini、DeepSeek 这些由服务商自动缓存，这个开关管不到</div>
+        </div>
+        <van-switch v-model="cacheOn" class="shrink-0" size="22px" />
+      </div>
       <div v-if="cap === 'tts' && kind === 'openai'" class="flex items-center justify-between gap-3 mt-3">
         <div>
           <div class="text-[14px]">CosyVoice 情绪指令（默认关）</div>
