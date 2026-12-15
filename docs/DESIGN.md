@@ -1822,7 +1822,7 @@ CREATE TABLE usage (date TEXT, agent TEXT, tokens INTEGER, PRIMARY KEY (date, ag
 | `#/memories?char=&tab=` | 回忆按人分：上面一排头像切换看谁的，下面是关系状态 + 时间线 / 日记 / 相册 / 记忆本 | `pages/MemoriesPage.vue` |
 | `#/me` 及 `#/me/*`、`#/import` | 我的、角色卡、人设（家务系统 `#/me/personas/:id/housework`、健康系统 `#/me/personas/:id/health`）、健康计划（`#/me/health`）、世界书、预设（含正则）、消息设置（`#/me/messages`）、API 与智能体、语音、主动消息、节律（`#/me/rhythm`）、环境与作息、同步、外观、导入 | `pages/MePage.vue`、`pages/me/*` |
 
-- **底部 4 个 Tab**：消息（未读角标）/ 地图 / 回忆（新日记小红点）/ 我的。二级页面不显示 Tab。
+- **页签**：消息（未读角标；聚焦主题时换成她）/ 学业 / 社媒 / 地图 / 回忆（新日记小红点）/ 我的（`layouts/navTabs.ts`）。手机上在底部，二级页面不显示；平板、电脑上是左侧导航栏，二级页面也一直在（见下面"各种屏幕"）。
 - **消息显示**（我的 → 消息设置，§5.6）：只显示最近 N 条时，聊天顶部可展开更早的消息；HTML 渲染开启时，标签按白名单渲染，代码块中的完整 HTML 页面在沙盒 iframe 中运行（`components/chat/HtmlFrame.vue`），未渲染的折叠为代码（`components/chat/CodeBlock.vue`）。
 - **不出戏**：
   - 消息页只放"像真人"的东西：她们在哪、聊天；
@@ -1835,6 +1835,30 @@ CREATE TABLE usage (date TEXT, agent TEXT, tokens INTEGER, PRIMARY KEY (date, ag
 - **电脑也能用**（电脑浏览器、Mac 上装的 PWA；鼠标没有横向滚动）：
   - 横向放不下的一排统一用 `components/common/HScroll.vue`：手机手指横划；电脑上鼠标滚轮上下滚就是左右走（滚到头再交给页面）、按住拖、两头的箭头；选中的自动滚到看得见的地方。不再直接写"隐藏滚动条的 overflow-x"，那样电脑上滚不动；
   - 列表排序用 `composables/useDragSort.ts`：手机长按一行拖（手柄直接拖），电脑鼠标按住拖，拖到边缘自动滚，键盘在手柄上按 ↑ ↓。
+- **各种屏幕**（手机、横过来的手机、iPad（含分屏、台前调度）、Boox 墨水屏、电脑；`src/screen.ts`、`layouts/AppShell.vue`）：
+  - 按 App 能用的宽度分三档，`<html>` 上挂类，组件里看 `screenState`：
+    - 手机（宽 < 600）：一栏铺满，底部页签，和以前一样；
+    - 平板（600–1000：iPad 竖屏、Boox 7–10 寸、横过来的手机）：页签换成左侧导航栏（`layouts/NavRail.vue`，`.has-rail`）；内容居中成一列，最宽 `--read-max`（720px）；
+    - 宽屏（≥ 1000：iPad 横屏、Boox 13 寸、电脑）：消息、我的 再分左右两栏（`.has-split`）——左边列表一直在，右边是点开的聊天 / 设置页，没点开时一句提示（`layouts/SplitEmpty.vue`）。右边第一层（某个聊天、我的下面某一项）的页头不放返回，左边列表就是上一层（`layouts/split.ts`）；更深的照样有返回。
+  - 矮屏（高 < 520，横过来的手机）：`.is-short`，导航栏收紧，底部面板贴着底边、能拉到几乎整屏高。
+  - "我的 → 外观 → 屏幕 → 界面布局"：跟着屏幕（默认）/ 手机宽度（不管屏幕多宽都按手机排，宽屏上居中一条 480px 的列，以前的样子，`.phone-column`）。
+  - 写页面时：
+    - 能滚动的内容区（`.page-scroll`）自己居中：用左右内边距让出来，背景、滚动条还是整个宽度，鼠标在两边空白处也能滚；铺满的网格、地图加 `.full-bleed`；不在滚动区里、自己排的一列加 `.read-col`；
+    - 和整页一样宽的一层（页头、页签条、底部按钮条、场景里浮在画面上的面板）用 `--col-pad` 让出两边，写成 `calc(12px + var(--col-pad, 0px))`，或者加 `.gutter`（16px）。`--col-pad` 是"这一层比那一列宽出来的一半"，在列里面的元素算出来就是 0，手机上没有这个变量；
+    - 底部弹出的面板居中、最宽 `--sheet-max`（560px），离底边留一点、四个角都圆；要宽一点的加 `class="sheet-wide"`（760px），别的宽度在面板上设 `--sheet-w`。面板里面按面板的宽度排就用容器查询（`@container`，捏人是这样），不看窗口；
+    - 组件里按屏幕换排法时用 `screenState`（`wide`、`wider`、`short`、`landscape`、`rail`、`split`、`eink`），给根元素绑类。scoped 样式里不要写 `:global(.has-rail) .x`：会编成不带作用域的 `.has-rail { … }`，整页都跟着变。
+  - 铺满整屏的页面（路由上标了 `immersive`：通话、一起做的事；聚焦主题的首页）不放导航栏、不分栏，画面铺满，上面的字和按钮居中：
+    - 一起做的事：背景、立绘、分屏的画面铺满；计划、她说的话、输入框、按钮条按 `--col-pad` 让到中间；
+    - 通话：内容最宽 560px；横过来的手机分左右两栏，左边她，右边字幕和按钮；
+    - 聚焦主题的首页：矮屏时两侧的按钮从页顶排下来、只留图标，底下的对话框和输入框照样有地方；
+    - 她的世界：平板、电脑横着时底部那张卡变成浮在右下角的一张卡，竖着时还在底部、内容居中；像素小镇按整数倍放大铺满（像素不糊）；王国最宽 760px；
+    - 横过来的 iPhone：刘海、圆角那两条（`--safe-left` / `--safe-right`）不放内容，铺满整屏的页面那两条是黑的。
+  - 墨水屏（Boox 等）：
+    - 自己认：型号（UA 里的；Chrome 把型号藏起来时问 `navigator.userAgentData`）对得上 Boox 各型号，或者 UA 里带 Boox / Onyx / E-ink / 墨案 / Meebook / Bigme / 汉王……，或者媒体查询报 `update: slow` / `monochrome`。认出来的记在本机，下次打开第一帧就按墨水屏排；
+    - "我的 → 外观 → 屏幕 → 墨水屏模式"：自动（默认）/ 开 / 关，下面写着认出来的型号，没认出来就选"开"；
+    - 开着时（`.eink`）：固定白底黑字（`theme/palettes.ts` 的 `EINK_VARS`，点缀色也是黑，`utils/color.ts` 的 `einkAccentPalette`），日夜模式、配色、点缀色不生效；动画、过渡直接到最后一帧（照样发结束事件，弹层照常开关），不用毛玻璃和文字阴影，弹层、提示画一圈实线；
+    - 画出来的动画（呼吸引导、唱片、3D 小屋、Live2D……）一秒最多 10 帧：墨水屏上 `requestAnimationFrame` 统一限速（`screen.ts`）；能省掉的动画看 `reduceMotion()`（系统设了减少动态效果，或者是墨水屏）。
+  - 屏幕方向：装成 App 后 manifest 写 `any`（平板、Boox、电脑横竖都行），手机打开时锁回竖屏（`restoreOrientation()`，安卓认，iPhone 不认也不要紧）；一起观影出放映厅时也按这个恢复。
 - **主题**（参考 math-reader 的主题设置，在"我的 → 外观"）：
   - 模式：跟随系统 / 夜 / 日。开关只切换 `<html data-theme>`，"跟随系统"时不带它；深色优先（`styles/tokens.css`）。
   - 配色有 6 套：暮紫（默认）、素墨、蓝调、森绿、暖橙、樱粉（`theme/palettes.ts`）。
@@ -1843,6 +1867,7 @@ CREATE TABLE usage (date TEXT, agent TEXT, tokens INTEGER, PRIMARY KEY (date, ag
     - 默认的暮紫不注入任何变量，直接用样式表。
   - 点缀色默认跟随当前角色：`AccentScope` 用 JS 算好派生色（`utils/color.ts`）再内联注入，并同步给 Vant 主色。也可以改成"跟随配色"，用配色自带的点缀色。
   - Vant 变量统一映射到主题变量（`styles/vant.css`），所以换配色时 Vant 组件也跟着变。
+  - 墨水屏模式开着时（见上面"各种屏幕"）固定白底黑字，模式、配色、点缀色都等关掉以后才生效。
 - **聊天背景与头像**：
   - 聊天背景：
     - 在外观里设一张通用的；单个聊天在 ⋯ → 聊天背景里另设、关掉，或恢复成跟随通用；

@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import AccentScope from '@/layouts/AccentScope.vue';
+import AppShell from '@/layouts/AppShell.vue';
 import InAppBanner from '@/layouts/InAppBanner.vue';
 import ImageViewer from '@/components/common/ImageViewer.vue';
 import DailyCheckIn from '@/components/parallel/DailyCheckIn.vue';
@@ -50,7 +51,7 @@ const reload = () => window.location.reload();
 <template>
   <AccentScope :accent="accent" class="app-frame">
     <template v-if="startup.ready && databaseState.status !== 'outdated'">
-      <RouterView />
+      <AppShell />
       <InAppBanner />
       <ImageViewer />
       <DailyCheckIn />

@@ -125,7 +125,8 @@ function submit() {
   right: 0;
   bottom: 0;
   z-index: 10;
-  padding: 0 12px calc(var(--safe-bottom) + 12px);
+  /* 平板、电脑：对话框居中一列，不横跨整个屏幕（手机上 --col-pad 是 0） */
+  padding: 0 calc(12px + var(--col-pad, 0px)) calc(var(--safe-bottom) + 12px);
 }
 .box {
   padding: 14px 16px 10px;

@@ -274,8 +274,9 @@ function save() {
 </template>
 
 <style scoped>
-:global(.avatar-pop) { height: 95dvh; max-height: 980px; max-width: 900px; margin-inline: auto; right: 0; }
-.editor { display: flex; flex-direction: column; height: 100%; padding-bottom: var(--safe-bottom); background: var(--surface); color: var(--ink); }
+:global(.avatar-pop) { height: 95dvh; max-height: 980px; max-width: 900px; margin-inline: auto; right: 0; --sheet-w: 900px; }
+/* 左右排还是上下排看面板自己多宽（平板、电脑上面板最宽 900；选了"手机宽度"时只有 480，还是上下排） */
+.editor { display: flex; flex-direction: column; height: 100%; padding-bottom: var(--safe-bottom); background: var(--surface); color: var(--ink); container-type: inline-size; }
 .head { display: flex; align-items: center; gap: 8px; padding: 10px 14px 8px; }
 .head h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -.02em; }
 button, input, label.custom-color { -webkit-tap-highlight-color: transparent; }
@@ -342,6 +343,8 @@ button:disabled { opacity: .35; cursor: default; }
 @media (hover: hover) { .round-button:not(:disabled):hover, .inspiration button:not(:disabled):hover { background: var(--panel-2); }.option-card:hover { border-color: var(--accent-line); } }
 @media (min-width: 700px) {
   :global(.avatar-pop) { height: min(88dvh, 760px); }
+}
+@container (min-width: 680px) {
   .workspace { flex-direction: row; padding: 8px 0 16px; }
   .head { padding: 12px 20px; border-bottom: 1px solid var(--border); }
   .preview { width: 45%; padding: 8px 18px 0; }

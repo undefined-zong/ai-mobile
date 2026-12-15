@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { isFlightPreset, parseControlTags, type MessagePart, type PresetUseId } from '@app/shared';
+import { reduceMotion } from '@/screen';
 import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import PresetPicker from '@/components/settings/PresetPicker.vue';
@@ -109,7 +110,6 @@ const nextWho = computed<Who>(() => againWho.value ?? (turn.value === 'you' ? 'h
 /** 蛇形棋盘：第一行 1→8，第二行 16←9…… */
 const rows = Array.from({ length: SIZE / COLS }, (_, r) => Array.from({ length: COLS }, (_, c) => r * COLS + (r % 2 === 0 ? c + 1 : COLS - c)));
 
-const reduceMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let alive = true;
 /** 这一局的设计请求：不玩了、重新开局、离开时取消 */
@@ -253,7 +253,7 @@ async function herReply(task: string, userText: string | undefined, extra: (stri
 }
 
 function scrollTo(n: number) {
-  boardEl.value?.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ block: 'nearest', behavior: reduceMotion ? 'auto' : 'smooth' });
+  boardEl.value?.querySelector(`[data-n="${n}"]`)?.scrollIntoView({ block: 'nearest', behavior: reduceMotion() ? 'auto' : 'smooth' });
 }
 
 // —— 开局 ——
@@ -292,7 +292,7 @@ async function roll() {
   line.value = '';
   viewing.value = 0;
   effectNote.value = '';
-  for (let i = 0; i < (reduceMotion ? 1 : 7); i += 1) {
+  for (let i = 0; i < (reduceMotion() ? 1 : 7); i += 1) {
     dice.value = 1 + Math.floor(Math.random() * 6);
     await sleep(70);
   }
@@ -303,7 +303,7 @@ async function roll() {
   while (pos[who] < to) {
     pos[who] += 1;
     scrollTo(pos[who]);
-    await sleep(reduceMotion ? 0 : 120);
+    await sleep(reduceMotion() ? 0 : 120);
     if (!alive) return;
   }
   rolling.value = false;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { reduceMotion } from '@/screen';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { LIGHTING, RoomAmbience, type LightingMode } from './ambience';
@@ -124,7 +125,6 @@ export class DecorEngine {
   private twist: number | null = null;
   /** 一根手指调俯仰：从哪儿按下、上一次在多高；走出点按的范围（8px）才开始转，转了这一下就算拖、松手也不算点 */
   private tilt: { x: number; y: number; lastY: number; on: boolean } | null = null;
-  private readonly reduceMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -313,7 +313,7 @@ export class DecorEngine {
 
   /** 新放的东西冒出来 */
   pop(ids: string[]) {
-    if (this.reduceMotion) return;
+    if (reduceMotion()) return;
     const now = this.time;
     ids.forEach((id, i) => {
       const v = this.items.get(id);
@@ -1387,7 +1387,7 @@ export class DecorEngine {
     }
     for (const [id, view] of this.items) {
       const doing = (type: string) => Object.values(this.activities).some(a => a.target === id && a.type === type && a.phase === 'active');
-      updateActivityEffects(view.obj, { tv: this.devices.has(id), cook: doing('cook'), eat: doing('eat'), radio: this.radio.playing }, this.time, this.reduceMotion);
+      updateActivityEffects(view.obj, { tv: this.devices.has(id), cook: doing('cook'), eat: doing('eat'), radio: this.radio.playing }, this.time, reduceMotion());
     }
     if (this.events.anchors) {
       const anchor = (c: Chibi | null) => {

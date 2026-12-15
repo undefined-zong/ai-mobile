@@ -267,6 +267,9 @@ defineExpose({ focus: () => input.value?.focus() });
   -webkit-backdrop-filter: blur(18px);
   border-top: 1px solid var(--glass-line);
   padding-bottom: var(--safe-bottom);
+  /* 平板、电脑：输入栏和上面居中的消息对齐（底色还是整个宽度；手机上是 0） */
+  padding-left: var(--col-pad, 0px);
+  padding-right: var(--col-pad, 0px);
 }
 .bar {
   display: flex;

@@ -23,6 +23,7 @@ import { useHerPlace } from '@/composables/useHerPlace';
 import { usePoke } from '@/composables/usePoke';
 import { useVoiceSend } from '@/composables/useVoiceSend';
 import PageHeader from '@/layouts/PageHeader.vue';
+import { useSplitRoot } from '@/layouts/split';
 import { goBack } from '@/router';
 import { assetUrl } from '@/services/assets';
 import { personaOf, presetFor } from '@/services/prompt';
@@ -72,6 +73,8 @@ const preset = computed(() => presetFor(character.value));
  */
 const focusLook = computed(() => app.homeTheme === 'focus');
 const backTo = computed(() => (focusLook.value ? app.homePath : '/chats'));
+/** 宽屏两栏里：消息列表就在左边，剧场模式左上角不放返回 */
+const splitRoot = useSplitRoot();
 /** 露出的那一截里脸在哪、多大：画面表里的 focus:chat，叠上这个角色的微调（「我的 → 立绘调试」打开后在这一截里拖） */
 const peekFace = computed(() => faceFrameFor('focus:chat', character.value?.portraits?.sceneLayouts?.['focus:chat']));
 /** 剧场模式的立绘位置（画面表里的 chat），叠上这个角色的微调 */
@@ -714,7 +717,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
     <!-- 剧场模式 -->
     <StageView v-else :character="character" :expression="expression" :day-outfit="stageOutfit" :backdrop="stageBackdrop" :location="stageLoc" :rain="stageRain" :layout="stageLayout" spot="chat" pokeable @poke="onPoke">
       <div class="stage-top">
-        <button class="chip-btn" aria-label="返回" @click="goBack(backTo)"><span class="i-lucide-chevron-left text-[20px]" /></button>
+        <button v-if="!splitRoot" class="chip-btn" aria-label="返回" @click="goBack(backTo)"><span class="i-lucide-chevron-left text-[20px]" /></button>
         <RouterLink v-if="placeKnown" :to="mapLink" class="chip-btn loc-chip !px-3 num"
           ><span class="i-lucide-map-pin shrink-0" /><span class="truncate">{{ stageLoc.name }} · {{ timeChip }}</span></RouterLink
         >

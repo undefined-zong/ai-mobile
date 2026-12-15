@@ -16,6 +16,7 @@ import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useWeatherStore } from '@/stores/weather';
+import { screenState } from '@/screen';
 import { hhmm } from '@/utils/time';
 
 /**
@@ -23,6 +24,7 @@ import { hhmm } from '@/utils/time';
  * - 活动是三行格子（一行 4 个），常用的排前面；点一下直接去（镜头先推进到那栋楼），长按换地方；放不下的在"其他"里，也是同样的格子。
  * - 点小镇里的建筑 → 在那里能做什么；点小人 → 和她聊天。
  * - "我的世界"（真实地图）仍是原来的地图页。
+ * - 横着的平板、电脑、横过来的手机：小镇铺满整页，"此刻"和格子成一张卡片浮在右下角（和手机上一样宽）；竖着的平板还在下面，内容居中。
  */
 const route = useRoute();
 const router = useRouter();
@@ -113,6 +115,9 @@ const GRID_N = 12;
 const shown = computed(() => (tiles.value.length <= GRID_N ? tiles.value : tiles.value.slice(0, GRID_N - 1)));
 const others = computed(() => tiles.value.slice(shown.value.length));
 
+/** 横着的大窗口：下半的卡片浮在小镇右下角 */
+const float = computed(() => screenState.rail && screenState.landscape);
+
 const town = ref<InstanceType<typeof TownView>>();
 const busy = ref(false);
 async function go(loc: MapLocation, activity: LocationActivity) {
@@ -158,7 +163,7 @@ watch(
 </script>
 
 <template>
-  <div class="world-page" data-page="world">
+  <div class="world-page" :class="{ 'is-float': float }" data-page="world">
     <div class="town-area">
       <!-- 还没有小世界：正在生成 -->
       <div v-if="building && owner" class="town-building" role="status">
@@ -366,6 +371,24 @@ span.pill {
   border-radius: 20px 20px 0 0;
   background: var(--bg);
   box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.14);
+}
+/* 竖着的平板：卡片还在下面，内容和别的页一样居中限宽 */
+.world-page:not(.is-float) .sheet-card {
+  padding-left: var(--col-pad, 0px);
+  padding-right: var(--col-pad, 0px);
+}
+/* 横着的平板、电脑、横过来的手机：小镇铺满，卡片浮在右下角，太矮时卡片里自己滚 */
+.world-page.is-float .sheet-card {
+  position: absolute;
+  right: 16px;
+  bottom: calc(16px + var(--safe-bottom));
+  width: min(400px, max(330px, 45%), calc(100% - 32px));
+  max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 78px);
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 22px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
 }
 .suggest {
   display: flex;

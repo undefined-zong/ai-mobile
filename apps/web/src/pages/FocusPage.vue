@@ -19,6 +19,7 @@ import { useHerPlace } from '@/composables/useHerPlace';
 import { usePoke } from '@/composables/usePoke';
 import { useTogether, type TogetherTile } from '@/composables/useTogether';
 import { useVoiceSend } from '@/composables/useVoiceSend';
+import { screenState } from '@/screen';
 import { focusSearches, homeMusicOf, loadList } from '@/services/focusMusic';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
@@ -267,7 +268,7 @@ async function openTogether() {
 </script>
 
 <template>
-  <div class="focus-page" data-page="focus">
+  <div class="focus-page" :class="{ 'is-short': screenState.short }" data-page="focus">
     <template v-if="her">
       <div class="stage-wrap" @pointerdown="pressDown" @pointerup="stageUp" @pointercancel="press = null">
         <StageView :character="her" :expression="expression" :day-outfit="outfit" :backdrop="backdrop" :location="loc" :rain="rain" :layout="layout" spot="focus" pokeable @poke="onPoke" />
@@ -710,6 +711,29 @@ async function openTogether() {
 .pop-leave-to {
   opacity: 0;
 }
+/*
+ * 很矮的屏幕（横过来的手机）：两侧的按钮不再单独占一行（不然下面的台词卡、输入栏被挤得没地方），
+ * 只留图标，竖着压在画面两边；台词卡、输入栏两边让出按钮的宽度
+ */
+.focus-page.is-short {
+  grid-template-rows: 0 minmax(0, 1fr);
+}
+.focus-page.is-short .rail {
+  grid-row: 1 / -1;
+  margin-top: calc(var(--safe-top) + 56px);
+  gap: 6px;
+}
+.focus-page.is-short .rail-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.focus-page.is-short .bottom {
+  padding: 0 calc(12px + max(var(--col-pad, 0px), 50px));
+}
 /* 下面一块压在画面上：底下垫一层渐暗，台词卡和输入栏是毛玻璃 */
 .bottom {
   position: relative;
@@ -721,7 +745,8 @@ async function openTogether() {
   flex-direction: column;
   min-height: 0;
   max-height: 100%;
-  padding: 0 12px;
+  /* 平板、电脑：台词卡和输入栏居中一列，不横跨整个屏幕（手机上 --col-pad 是 0） */
+  padding: 0 calc(12px + var(--col-pad, 0px));
   pointer-events: none;
 }
 .bottom::before {

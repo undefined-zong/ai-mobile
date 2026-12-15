@@ -18,6 +18,7 @@ import { useCharacterStore } from '@/stores/characters';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useEnvironmentStore } from '@/stores/environment';
 import { outfitScene } from '@/live2d/outfits';
+import { screenState } from '@/screen';
 import { clock, hhmm } from '@/utils/time';
 
 /**
@@ -79,6 +80,8 @@ const shortScreen = window.matchMedia('(max-height: 700px)');
 const short = ref(shortScreen.matches);
 const onShort = (e: MediaQueryListEvent) => { short.value = e.matches; };
 shortScreen.addEventListener('change', onShort);
+/** 横过来的手机（又横又矮）：按钮挪到右边一栏，左边是她和字幕 */
+const side = computed(() => screenState.short && screenState.landscape);
 
 const captionsOn = ref(true);
 const typed = ref('');
@@ -166,7 +169,7 @@ onBeforeUnmount(() => { clearInterval(sceneTimer); shortScreen.removeEventListen
 </script>
 
 <template>
-  <div class="page call" :class="{ video }" :data-page="video ? 'video-call' : state.phase === 'ringing' ? 'call-incoming' : 'call'" :data-backdrop="backdrop" :data-tod="tod">
+  <div class="page call" :class="{ video, side }" :data-page="video ? 'video-call' : state.phase === 'ringing' ? 'call-incoming' : 'call'" :data-backdrop="backdrop" :data-tod="tod">
     <SceneBackdrop :kind="backdrop" :location="location" :context="backgroundContext" :tod="tod" :dim="video ? 0.18 : 0.45" />
     <div v-if="!video" class="call-blur" />
 
@@ -190,7 +193,7 @@ onBeforeUnmount(() => { clearInterval(sceneTimer); shortScreen.removeEventListen
     </div>
 
     <!-- 呼叫中 / 通话中 -->
-    <div v-else class="content">
+    <div v-else class="content in-call">
       <div class="call-scene">
         <div class="call-title text-[20px] font-700">{{ character.name }}</div>
         <div class="call-duration text-[14px] text-ink-2 num">{{ video ? '视频 · ' : '' }}{{ state.phase === 'dialing' ? '等待对方接听…' : `通话中 ${clock(state.seconds)}` }}</div>
@@ -240,43 +243,46 @@ onBeforeUnmount(() => { clearInterval(sceneTimer); shortScreen.removeEventListen
         </div>
       </div>
 
-      <button v-if="state.needTap && state.input !== 'type'" class="tap" @click="call.tapToListen()">
-        <span class="i-lucide-mic" />浏览器要先点一下才能听你说话：点这里
-      </button>
+      <!-- 按钮这一块：平时和上面排成一列（.call-dock 是 display: contents），横过来的手机挪到右边一栏 -->
+      <div class="call-dock">
+        <button v-if="state.needTap && state.input !== 'type'" class="tap" @click="call.tapToListen()">
+          <span class="i-lucide-mic" />浏览器要先点一下才能听你说话：点这里
+        </button>
 
-      <div v-if="state.phase === 'connected' && state.input === 'type'" class="type-row">
-        <input ref="typeBox" v-model="typed" class="type-box" :placeholder="`和${character.name}说…`" aria-label="打字说话" enterkeyhint="send" @keydown.enter="sendTyped" />
-        <button class="send" :disabled="!typed.trim()" aria-label="发送" @click="sendTyped"><span class="i-lucide-send-horizontal" /></button>
-      </div>
-      <button
-        v-else-if="state.phase === 'connected' && state.input === 'hold'"
-        class="hold"
-        :class="{ on: holding }"
-        :disabled="state.muted"
-        @pointerdown.prevent="holdDown"
-        @pointerup="holdUp"
-        @pointercancel="holdUp"
-        @lostpointercapture="holdUp"
-        @contextmenu.prevent
-      >
-        <span class="i-lucide-mic" />{{ holding ? '松开发送' : '按住说话' }}
-      </button>
+        <div v-if="state.phase === 'connected' && state.input === 'type'" class="type-row">
+          <input ref="typeBox" v-model="typed" class="type-box" :placeholder="`和${character.name}说…`" aria-label="打字说话" enterkeyhint="send" @keydown.enter="sendTyped" />
+          <button class="send" :disabled="!typed.trim()" aria-label="发送" @click="sendTyped"><span class="i-lucide-send-horizontal" /></button>
+        </div>
+        <button
+          v-else-if="state.phase === 'connected' && state.input === 'hold'"
+          class="hold"
+          :class="{ on: holding }"
+          :disabled="state.muted"
+          @pointerdown.prevent="holdDown"
+          @pointerup="holdUp"
+          @pointercancel="holdUp"
+          @lostpointercapture="holdUp"
+          @contextmenu.prevent
+        >
+          <span class="i-lucide-mic" />{{ holding ? '松开发送' : '按住说话' }}
+        </button>
 
-      <div class="ctrls">
-        <button class="ctrl" :class="{ on: video }" aria-label="切换视频通话" data-testid="toggle-video" @click="toggleVideo">
-          <span class="circle"><span :class="video ? 'i-lucide-video' : 'i-lucide-video-off'" /></span>{{ video ? '视频已开' : '开启视频' }}
-        </button>
-        <button class="ctrl" :class="{ on: state.muted }" :disabled="state.input === 'type'" @click="call.setMuted(!state.muted)">
-          <span class="circle"><span :class="state.muted ? 'i-lucide-mic-off' : 'i-lucide-mic'" /></span>静音
-        </button>
-        <button class="ctrl" data-testid="call-input" @click="cycleInput">
-          <span class="circle"><span :class="inputMeta.icon" /></span>{{ inputMeta.label }}
-        </button>
-        <button class="ctrl" :class="{ on: captionsOn }" @click="captionsOn = !captionsOn">
-          <span class="circle"><span class="i-lucide-captions" /></span>字幕
-        </button>
+        <div class="ctrls">
+          <button class="ctrl" :class="{ on: video }" aria-label="切换视频通话" data-testid="toggle-video" @click="toggleVideo">
+            <span class="circle"><span :class="video ? 'i-lucide-video' : 'i-lucide-video-off'" /></span>{{ video ? '视频已开' : '开启视频' }}
+          </button>
+          <button class="ctrl" :class="{ on: state.muted }" :disabled="state.input === 'type'" @click="call.setMuted(!state.muted)">
+            <span class="circle"><span :class="state.muted ? 'i-lucide-mic-off' : 'i-lucide-mic'" /></span>静音
+          </button>
+          <button class="ctrl" data-testid="call-input" @click="cycleInput">
+            <span class="circle"><span :class="inputMeta.icon" /></span>{{ inputMeta.label }}
+          </button>
+          <button class="ctrl" :class="{ on: captionsOn }" @click="captionsOn = !captionsOn">
+            <span class="circle"><span class="i-lucide-captions" /></span>字幕
+          </button>
+        </div>
+        <button class="round decline hangup" aria-label="挂断" data-testid="hangup" @click="hangUp"><span class="i-lucide-phone-off" /></button>
       </div>
-      <button class="round decline hangup" aria-label="挂断" data-testid="hangup" @click="hangUp"><span class="i-lucide-phone-off" /></button>
     </div>
 
     <Live2DAdjustPanel v-if="adjusting && canAdjust" :character="character" :stage="() => avatar?.stage()" @close="adjusting = false" />
@@ -345,8 +351,52 @@ onBeforeUnmount(() => { clearInterval(sceneTimer); shortScreen.removeEventListen
   flex-shrink: 0;
 }
 /* 上面那一块和第一排按钮之间留一条缝（以前靠中间的空白撑开） */
-.call-scene + .tap, .call-scene + .type-row, .call-scene + .hold, .call-scene + .ctrls {
+.call-dock {
+  display: contents;
+}
+.call-dock > :first-child {
   margin-top: 12px;
+}
+/* 平板、电脑：语音通话在中间一列（和手机上差不多宽），提示条、字幕不拉成横贯整屏的一长条；视频的画面还是铺开 */
+.call:not(.video) .content {
+  padding-left: max(20px, calc((100% - 560px) / 2));
+  padding-right: max(20px, calc((100% - 560px) / 2));
+}
+.video .call-feedback {
+  max-width: 640px;
+}
+/* 横过来的手机：左边她、状态、字幕（自己滚），右边一栏按钮，挂断键一直看得见 */
+.call.side .content.in-call {
+  flex-direction: row;
+  align-items: stretch;
+  gap: 20px;
+  padding-left: 20px;
+  padding-right: 20px;
+  padding-bottom: calc(var(--safe-bottom) + 12px);
+}
+.call.side .call-scene {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.call.side.video .call-scene {
+  margin: 0 0 0 -20px;
+}
+.call.side .call-title {
+  margin-top: 10px;
+}
+.call.side .call-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 min(340px, 44%);
+  min-height: 0;
+}
+.call.side .call-dock > :first-child {
+  margin-top: 0;
+}
+.call.side .hangup {
+  margin-top: 14px;
 }
 .hangup {
   margin: 20px auto 0;

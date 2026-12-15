@@ -1407,20 +1407,20 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
 .split-link {
   position: absolute;
   top: calc(var(--safe-top) + 58px);
-  left: 12px;
-  right: 12px;
+  left: calc(12px + var(--col-pad, 0px));
+  right: calc(12px + var(--col-pad, 0px));
 }
 /* 右上角竖排的按钮还在（音乐响着）：给它们让出位置（按钮宽 38，两边各留 10） */
 .split-link.beside-tools {
-  right: 58px;
+  right: max(58px, calc(12px + var(--col-pad, 0px)));
 }
 
 /* —— 开始前 / 练完：上下各一半 —— */
 .plan-card,
 .done-say {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: calc(12px + var(--col-pad, 0px));
+  right: calc(12px + var(--col-pad, 0px));
   bottom: calc(50% + 12px);
 }
 .plan-card {
@@ -1460,8 +1460,8 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
 }
 .split-panel {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: var(--col-pad, 0px);
+  right: var(--col-pad, 0px);
   top: 50%;
   bottom: 0;
   display: flex;
@@ -1676,7 +1676,7 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
 .her-col {
   position: absolute;
   top: calc(var(--safe-top) + 58px);
-  left: 12px;
+  left: calc(12px + var(--col-pad, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1775,8 +1775,8 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
 }
 .move-card {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: calc(12px + var(--col-pad, 0px));
+  right: calc(12px + var(--col-pad, 0px));
   bottom: calc(var(--safe-bottom) + 112px);
   padding: 10px 12px;
   border-radius: 18px;
@@ -1819,8 +1819,8 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
 }
 .stat-strip {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: calc(12px + var(--col-pad, 0px));
+  right: calc(12px + var(--col-pad, 0px));
   bottom: calc(var(--safe-bottom) + 60px);
   display: flex;
   gap: 6px;
@@ -1848,8 +1848,8 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
 }
 .sensor-err {
   position: absolute;
-  left: 14px;
-  right: 14px;
+  left: calc(14px + var(--col-pad, 0px));
+  right: calc(14px + var(--col-pad, 0px));
   bottom: calc(var(--safe-bottom) + 94px);
   margin: 0;
   font-size: 11.5px;
@@ -1880,8 +1880,8 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
 /* 是不是早就练完了 */
 .idle-ask {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: calc(12px + var(--col-pad, 0px));
+  right: calc(12px + var(--col-pad, 0px));
   bottom: calc(var(--safe-bottom) + 110px);
   z-index: 6;
   padding: 12px 14px;
@@ -1893,8 +1893,8 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
 }
 .bottom-bar {
   position: absolute;
-  left: 10px;
-  right: 10px;
+  left: calc(10px + var(--col-pad, 0px));
+  right: calc(10px + var(--col-pad, 0px));
   bottom: calc(var(--safe-bottom) + 10px);
   display: flex;
   align-items: center;
@@ -1977,7 +1977,7 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
   position: absolute;
   z-index: 2;
   top: calc(var(--safe-top) + 56px);
-  left: 10px;
+  left: max(10px, calc(100% - 484px));
   right: 64px;
   max-height: 60%;
   overflow-y: auto;

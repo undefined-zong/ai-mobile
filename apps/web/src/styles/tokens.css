@@ -1,5 +1,6 @@
 /*
- * 布局：手机竖屏单栏；桌面浏览器里居中一条 480px 的"手机列"，两侧是更深的底色。
+ * 布局：按屏幕宽度分三档（src/screen.ts）——手机一栏 + 底部页签；平板左侧导航栏；宽屏再把消息、我的分成左右两栏。
+ * 「外观 → 界面布局 → 手机宽度」时宽屏上居中一条 480px 的"手机列"，两侧是更深的底色（--frame）。
  * 主题：深色"夜"优先，另有浅色"昼"。只改变量，不改类名。
  *   - 跟随系统：<html> 不带 data-theme，用 prefers-color-scheme
  *   - 手动选择：<html data-theme="dark|light">
@@ -57,7 +58,16 @@
   --font-num: ui-rounded, 'SF Pro Rounded', 'HarmonyOS Sans', -apple-system, system-ui, sans-serif;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* 横过来的 iPhone：刘海、圆角在左右两边 */
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
   --tabbar-h: 60px;
+  /* 平板、电脑：左侧导航栏的宽；两栏时左栏的宽；内容居中成一列时最宽多少（layouts/AppShell.vue、base.css） */
+  --rail-w: 76px;
+  --master-w: clamp(300px, 30vw, 380px);
+  --read-max: 720px;
+  /* 宽屏上底部弹出的面板最宽多少（居中） */
+  --sheet-max: 560px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -141,4 +151,6 @@
 :root.is-artifact {
   --safe-top: 0px;
   --safe-bottom: 0px;
+  --safe-left: 0px;
+  --safe-right: 0px;
 }

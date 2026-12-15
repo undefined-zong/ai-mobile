@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { reduceMotion } from '@/screen';
 import { Chibi } from '../decor/chibi';
 import type { Avatar } from '../decor/avatar';
 import type { BrawlEngine, Effect, FighterState } from './engine';
@@ -15,7 +16,6 @@ export class BrawlRenderer {
   private clock = 0;
   private aspect = 1.85;
   private center = 0;
-  private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -93,7 +93,7 @@ export class BrawlRenderer {
     const a = f.attack;
     const action = f.hp <= 0 ? 'down' : f.stun > 0 ? 'hurt' : a ? a.skill.kind === 'strike' || a.skill.kind === 'dash' ? 'strike' : 'cast' : f.guard ? 'guard' : f.y > 0 ? 'jump' : f.moving || f.dash > 0 ? 'run' : 'idle';
     model.battlePose(action, this.clock + index, a ? a.elapsed / (a.skill.windup + a.skill.recovery) : 0);
-    model.root.visible = f.invulnerable <= 0 || Math.floor(this.clock * 28) % 2 === 0 || this.reducedMotion;
+    model.root.visible = f.invulnerable <= 0 || Math.floor(this.clock * 28) % 2 === 0 || reduceMotion();
   }
 
   private energy(color: string, size: number) {
@@ -148,7 +148,7 @@ export class BrawlRenderer {
     this.camera.left = -halfWidth; this.camera.right = halfWidth;
     this.camera.top = halfWidth / this.aspect; this.camera.bottom = -halfWidth / this.aspect;
     this.camera.updateProjectionMatrix();
-    const shake = this.reducedMotion ? 0 : engine.shake / 170;
+    const shake = reduceMotion() ? 0 : engine.shake / 170;
     this.camera.position.x = this.center + Math.sin(this.clock * 130) * shake;
     this.renderer.render(this.scene, this.camera);
   }

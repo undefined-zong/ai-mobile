@@ -5,6 +5,7 @@ import { GestureMotion, type Gesture } from './gesture';
 import { motionEntries, type ModelPackage } from './model';
 import { alphaBounds, fitSilhouette, validBounds, type Bounds } from './framing';
 import { isMadaraRig, selectOutfit, suggestedOutfits, suggestedPoses } from './outfits';
+import { screenState } from '@/screen';
 
 type SDK = typeof import('../vendor/cubism/framework');
 let ready: Promise<SDK> | undefined;
@@ -508,7 +509,8 @@ export class Live2DRenderer {
   private frame = (now: number) => {
     if (this.dead) return;
     try {
-      const dt = this.previous ? Math.min((now - this.previous) / 1000, 0.05) : 1 / 60;
+      // 墨水屏上一秒只有 10 帧左右（screen.ts 限的）：每帧走的时间按实际算，动作、嘴型不会变成慢动作
+      const dt = this.previous ? Math.min((now - this.previous) / 1000, screenState.eink ? 0.25 : 0.05) : 1 / 60;
       this.previous = now;
       this.elapsed += dt;
       this.model.loadParameters();

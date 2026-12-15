@@ -4,7 +4,8 @@ import { computed, reactive, watch } from 'vue';
 import { APPEARANCE_STORAGE_KEY, DEFAULT_APP_ICON, applyAppIcon, readAppIcon, type AppIconId } from '@/appIcon';
 import { invalidateInstallPrompt } from '@/pwa';
 import { useAppStore } from './app';
-import { DEFAULT_PALETTE, paletteVars, seedsOf, type PaletteId } from '@/theme/palettes';
+import { screenState } from '@/screen';
+import { DEFAULT_PALETTE, EINK_VARS, paletteVars, seedsOf, type PaletteId } from '@/theme/palettes';
 import { uid } from '@/utils/id';
 import { compressImage } from '@/utils/image';
 
@@ -146,17 +147,17 @@ export const useAppearanceStore = defineStore('appearance', () => {
     persist();
   }
 
-  // 把配色变量注入到 <html>：默认配色不注入，用 tokens.css
+  // 把配色变量注入到 <html>：默认配色不注入，用 tokens.css；墨水屏模式不管选的哪套，都注入纸白的那一份
   const root = document.documentElement;
   let injected: string[] = [];
   watch(
-    [paletteId, () => app.resolvedTheme],
-    ([id, mode]) => {
+    [paletteId, () => app.resolvedTheme, () => screenState.eink],
+    ([id, mode, eink]) => {
       for (const k of injected) root.style.removeProperty(k);
-      const vars = paletteVars(id, mode);
+      const vars = eink ? EINK_VARS : paletteVars(id, mode);
       injected = vars ? Object.keys(vars) : [];
       if (vars) for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', seedsOf(id, mode).bg);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', eink ? '#ffffff' : seedsOf(id, mode).bg);
     },
     { immediate: true },
   );

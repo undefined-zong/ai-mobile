@@ -304,7 +304,7 @@ async function runConsolidate() {
       <h1 class="m-0 text-[28px] font-700">回忆</h1>
     </header>
     <!-- 看谁的回忆 -->
-    <HScroll :active="character.id" class="gap-2 px-4 pt-1 pb-1" role="tablist" aria-label="看谁的回忆">
+    <HScroll :active="character.id" class="gap-2 gutter pt-1 pb-1" role="tablist" aria-label="看谁的回忆">
       <button
         v-for="c in chars.list"
         :key="c.id"

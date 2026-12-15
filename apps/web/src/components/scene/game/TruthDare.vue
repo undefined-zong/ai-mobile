@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { expressionField, parseControlTags, presetLevels, TRUTH_DARE_LEVEL, type MessagePart, type PresetUseId, type TruthDareTally } from '@app/shared';
+import { reduceMotion } from '@/screen';
 import { showToast } from 'vant';
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -115,7 +116,6 @@ const gameLevel = ref('');
 /** 这一局每一步都打开选的那个尺度的块 */
 const levelFlags = computed(() => (gameLevel.value ? [`${TRUTH_DARE_LEVEL}${gameLevel.value}`] : []));
 
-const reduceMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let alive = true;
 const abort = new AbortController();
@@ -252,7 +252,7 @@ async function start() {
   // 瓶口朝左是你，朝右是她；多转几圈，停得不那么正
   const end = (4 + Math.floor(Math.random() * 3)) * 360 + (who === 'you' ? 270 : 90) + (Math.random() * 24 - 12);
   const el = bottle.value;
-  if (el && !reduceMotion && typeof el.animate === 'function') {
+  if (el && !reduceMotion() && typeof el.animate === 'function') {
     await el
       .animate([{ transform: 'rotate(0deg)' }, { transform: `rotate(${end}deg)` }], { duration: 1900, easing: 'cubic-bezier(0.12, 0.7, 0.18, 1)', fill: 'forwards' })
       .finished.catch(() => undefined);
@@ -261,7 +261,7 @@ async function start() {
   }
   if (!alive) return;
   firstWho.value = who;
-  await sleep(reduceMotion ? 400 : 900);
+  await sleep(reduceMotion() ? 400 : 900);
   if (!alive || phase.value !== 'spin') return;
   chat.push(chatId.value, 'narrator', [{ type: 'text', text: `真心话大冒险${gameLevel.value ? `（${gameLevel.value}）` : ''}开始了，瓶子转到了${nameOf(who)}。` }], { meta: { scene: 'game', cue: '开局' } });
   nextRound(who);

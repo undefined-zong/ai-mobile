@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { getLocation, type Character, type Chat, type Message } from '@app/shared';
 import { computed } from 'vue';
+import { useRoute } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
 import { messagePreview } from '@/utils/messagePreview';
 import { listTime } from '@/utils/time';
@@ -11,10 +12,14 @@ const props = defineProps<{ chat: Chat; character: Character; last?: Message; un
 const where = computed(() => getLocation(props.character.locationId)?.name ?? '');
 
 const preview = computed(() => messagePreview(props.last, props.character));
+
+/** 宽屏两栏：右边正开着的这个聊天，在列表里标出来 */
+const route = useRoute();
+const current = computed(() => route.path === `/chat/${props.chat.id}` || route.path.startsWith(`/chat/${props.chat.id}/`));
 </script>
 
 <template>
-  <RouterLink :to="`/chat/${chat.id}`" class="row press" :data-test="`chat-${chat.id}`">
+  <RouterLink :to="`/chat/${chat.id}`" class="row press" :class="{ 'is-current': current }" :aria-current="current ? 'page' : undefined" :data-test="`chat-${chat.id}`">
     <Avatar :character="character" :size="52" :ring="unread > 0" />
     <div class="flex-1 min-w-0">
       <div class="flex items-center gap-2">
@@ -45,6 +50,14 @@ const preview = computed(() => messagePreview(props.last, props.character));
 }
 .row:active {
   background: var(--panel);
+}
+.row.is-current {
+  background: var(--accent-soft);
+}
+@media (hover: hover) {
+  .row:not(.is-current):hover {
+    background: var(--panel);
+  }
 }
 .where {
   display: inline-flex;

@@ -315,7 +315,7 @@ watch(
     </header>
 
     <!-- 看谁的世界 -->
-    <HScroll :active="worldKey" class="gap-2 px-4 pt-1.5 pb-1" role="tablist" aria-label="看谁的世界">
+    <HScroll :active="worldKey" class="gap-2 gutter pt-1.5 pb-1" role="tablist" aria-label="看谁的世界">
       <button
         v-for="c in worldOwners"
         :key="c.id"
