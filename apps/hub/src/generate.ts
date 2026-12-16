@@ -1,7 +1,7 @@
 import { AgentSystem, fromOpenAIBody } from '@app/ai';
 import {
   anniversaryLine, applyRegexScripts, assemblePrompt, buildChatRequest, estimateTokens, formatEnvironmentBlock, FREE_SCENE,
-  packsFromLorebooks, parseControlTags, proactiveMessageText, stickerParts, studyBlock, studyFlags, studySignals, substituteMacros,
+  packsFromLorebooks, parseControlTags, proactiveMessageText, proactiveTaskText, stickerParts, studyBlock, studyFlags, studySignals, substituteMacros,
   type Message, type MessagePart, type ProactiveContext, type ProactiveCredentials, type StudySignal, type Touchpoint,
 } from '@app/shared';
 
@@ -30,7 +30,7 @@ export function proactiveAssembly(context: ProactiveContext, t: Touchpoint, now:
   const macros = { char: c.name, pronoun: c.pronoun, user: persona.name, now: date, timeZone };
   const hint = substituteMacros(t.hint, macros);
   const time = substituteMacros('{{isodate}} {{time}}', macros);
-  const quiet = `【主动消息】现在是 ${time}（${timeZone}），${persona.name}还没有来找你，由${c.name}先开口。这一次要做的事：${hint}。`;
+  const quiet = proactiveTaskText({ time, timeZone, user: persona.name, char: c.name, hint });
   // 预设里"只改发给 AI 的"正则按深度改（0 = 最后一条），同 App 里发消息时
   const live = history.filter((m) => !m.deleted).map((m) => ({ m, text: proactiveMessageText(m) })).filter((x) => x.text);
   // 学业：按手机上传的学业和聊天记录现算她今天留意到的（填了学业才有这一块）

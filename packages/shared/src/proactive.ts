@@ -45,6 +45,15 @@ export const EVENT_TRIGGERS: ProactiveTriggerId[] = ['app-open', 'app-close', 's
 const PERSONALITY_FACTOR: Record<ProactivePersonality, number> = { clingy: 1.2, balanced: 1, independent: 0.7 };
 const PERSONALITY_LABEL: Record<ProactivePersonality, string> = { clingy: '粘人', balanced: '适中', independent: '独立' };
 
+/**
+ * 主动消息"这一次要做的事"那一条（拼在聊天记录最后；App 里"试一试"和云端用同一句）。
+ * 写明是程序的说明、你没有发新消息：Claude / Gemini 会把聊天记录后面的系统消息当成一条你发的消息，
+ * 不写清楚时角色会去"接"这几句（先回个"？"，再说你发来的是奇怪的代码）
+ */
+export function proactiveTaskText(o: { time: string; timeZone: string; user: string; char: string; hint: string }): string {
+  return `【主动消息】这一条是程序给你的说明，不是${o.user}发来的消息：${o.user}还没有来找你，没有新消息要接。现在是 ${o.time}（${o.timeZone}），由${o.char}先开口。这一次要做的事：${o.hint}。`;
+}
+
 /** 这一次要她做什么（给写主动消息的模型看，计划页也显示这句）；{{user}} 是你的名字 */
 export const PROACTIVE_HINTS: Partial<Record<ProactiveTriggerId, string>> = {
   'wake-call': '打电话叫{{user}}起床',
