@@ -139,3 +139,61 @@
   user-select: text;
   -webkit-user-select: text;
 }
+
+/*
+ * 平板、电脑（.has-rail，src/screen.ts）：底部弹出的面板不铺满整个宽度——居中、最宽 --sheet-max，
+ * 离底边留一点、四个角都圆，像浮在页面上的一张卡。横过来的手机（.is-short）太矮，还是贴着底边。
+ * 要宽一点的（家具目录这类）加 class="sheet-wide"；要别的宽度，在面板上设 --sheet-w。
+ */
+.has-rail .van-popup--bottom {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: min(var(--sheet-w, var(--sheet-max)), calc(100% - 32px));
+  margin: 0 auto;
+}
+.sheet-wide {
+  --sheet-w: 760px;
+}
+.has-rail:not(.is-short) .van-popup--bottom {
+  bottom: max(16px, var(--safe-bottom));
+}
+.has-rail:not(.is-short) .van-popup--bottom.van-popup--round {
+  border-radius: var(--van-popup-round-radius);
+}
+.has-rail:not(.is-short) .van-popup-slide-bottom-enter-from,
+.has-rail:not(.is-short) .van-popup-slide-bottom-leave-active {
+  transform: translate3d(0, calc(100% + 24px), 0);
+}
+.has-rail .van-popup--top {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: min(var(--sheet-max), calc(100% - 32px));
+  margin: 0 auto;
+}
+.is-short .van-popup--bottom {
+  max-height: calc(100% - 12px) !important;
+}
+
+/* 选了"手机宽度"：挂到 body 上的面板也只在中间那条 480px 的手机列里 */
+@media (min-width: 481px) {
+  .phone-column .van-popup--bottom,
+  .phone-column .van-popup--top {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: 480px;
+    margin: 0 auto;
+  }
+}
+
+/* 墨水屏：弹层、对话框画一圈实线（没有阴影也分得清哪是浮在上面的） */
+.eink .van-popup {
+  box-shadow: 0 0 0 1.5px #000000;
+}
+.eink .van-toast {
+  background: #ffffff;
+  color: #000000;
+  box-shadow: 0 0 0 1.5px #000000;
+}

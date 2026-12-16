@@ -66,3 +66,22 @@ export function accentPalette(accent: string, theme: ThemeName): Record<string, 
     '--van-stepper-button-round-theme-color': accent,
   };
 }
+
+/**
+ * 墨水屏的点缀色：一律黑。我发的气泡是浅灰底黑字（大块的黑在墨水屏上刷新最慢、残影最重），
+ * 主按钮黑底白字，开关、选中都是黑。
+ */
+export function einkAccentPalette(): Record<string, string> {
+  const ink = '#111111';
+  return {
+    ...accentPalette(ink, 'light'),
+    '--accent-ink': '#000000',
+    '--accent-soft': 'rgba(0, 0, 0, 0.07)',
+    '--accent-line': '#000000',
+    '--accent-glow': 'rgba(0, 0, 0, 0)',
+    '--on-accent': '#ffffff',
+    '--bubble-me': '#e6e6e6',
+    '--on-bubble-me': '#000000',
+    '--van-button-primary-color': '#ffffff',
+  };
+}

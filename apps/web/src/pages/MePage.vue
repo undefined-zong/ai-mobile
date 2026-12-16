@@ -36,7 +36,12 @@ import { useAssistantStore } from '@/stores/assistant';
 import { wereadConnection } from '@/services/weread';
 
 const router = useRouter();
+const route = useRoute();
 const app = useAppStore();
+/** 宽屏两栏：右边正开着的那一项，在这里标出来 */
+function isCurrent(to: unknown): boolean {
+  return typeof to === 'string' && to.startsWith('/me/') && (route.path === to || route.path.startsWith(`${to}/`));
+}
 const chars = useCharacterStore();
 const chat = useChatStore();
 const lib = useLibraryStore();
@@ -79,7 +84,7 @@ const wereadValue = computed(() => (wereadConnection().ok ? '微信读书：已�
 // —— 社媒：朋友圈（显示最近几条、谁自己发）和社群（每天更新几次、角色发几帖）的设置；从社媒页的"去改"、设置按钮过来时直接打开 ——
 const social = useSocialStore();
 const community = useCommunityStore();
-const socialOpen = ref(['social', 'moments'].includes(String(useRoute().query.open)));
+const socialOpen = ref(['social', 'moments'].includes(String(route.query.open)));
 const socialValue = computed(() => {
   const posting = chars.list.filter((c) => social.characterSettings(c.id).enabled).length;
   return [posting ? `${posting} 个角色发朋友圈` : '朋友圈都不自动发', community.joined.length ? `加入了 ${community.joined.length} 个社群` : '还没加入社群'].join(' · ');
@@ -320,7 +325,7 @@ function drawStory() {
       <section v-for="g in groups" :key="g.title" class="mt-4">
         <div class="group-title">{{ g.title }}</div>
         <van-cell-group inset>
-          <van-cell v-for="r in g.rows" :key="r.label" :title="r.label" v-bind="r.toggle ? { label: r.toggle.hint } : { value: r.value }" :is-link="!r.toggle" :to="r.to" center @click="r.click?.()">
+          <van-cell v-for="r in g.rows" :key="r.label" :title="r.label" v-bind="r.toggle ? { label: r.toggle.hint } : { value: r.value }" :is-link="!r.toggle" :to="r.to" :class="{ 'is-current': isCurrent(r.to) }" center @click="r.click?.()">
             <template #icon><span :class="r.icon" class="row-icon" /></template>
             <template v-if="r.toggle" #right-icon>
               <van-switch :model-value="r.toggle.on" size="22px" :aria-label="r.label" :data-testid="`toggle-${r.label}`" @update:model-value="r.toggle.set" @click.stop />
@@ -422,6 +427,10 @@ function drawStory() {
 </template>
 
 <style scoped>
+/* 宽屏两栏：右边正开着的那一项 */
+.van-cell.is-current {
+  background: var(--accent-soft);
+}
 .theme-opt {
   display: flex;
   align-items: center;

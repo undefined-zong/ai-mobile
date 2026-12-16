@@ -1861,7 +1861,7 @@ const herLatest = computed(() => [...todayNotes.value].reverse().find((n) => n.a
   z-index: 10;
   display: flex;
   gap: 10px;
-  padding: 10px 16px calc(var(--safe-bottom) + 10px);
+  padding: 10px calc(16px + var(--col-pad, 0px)) calc(var(--safe-bottom) + 10px);
   background: var(--glass);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);

@@ -8,6 +8,7 @@ import RichText from '@/components/common/RichText.vue';
 import StageView from '@/components/stage/StageView.vue';
 import { adjustFigureLayout, backdropAt, backgroundPlaceAt, baseFigureLayout, figureSpotLabel, SCENE_LOCATION, titleAt } from './location';
 import { goBack } from '@/router';
+import { screenState } from '@/screen';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
@@ -160,7 +161,7 @@ watch(
 </script>
 
 <template>
-  <div class="page scene-shell" :data-page="`scene-${sceneId}`" :style="{ '--tint': scene.tint }">
+  <div class="page scene-shell" :class="{ 'is-wide': screenState.rail }" :data-page="`scene-${sceneId}`" :style="{ '--tint': scene.tint }">
     <StageView
       :character="character"
       :expression="expr"
@@ -333,9 +334,10 @@ watch(
   position: absolute;
   z-index: 9;
   top: calc(var(--safe-top) + 60px);
-  left: 12px;
+  /* 平板、电脑：和下面的面板一样居中一列（手机上 --col-pad 是 0） */
+  left: calc(12px + var(--col-pad, 0px));
   /* 场景在右上角竖着放了按钮时（戳戳乐的音乐、朗读）给它们让出位置 */
-  right: var(--companion-right, 12px);
+  right: calc(var(--companion-right, 12px) + var(--col-pad, 0px));
   color: inherit;
   text-decoration: none;
   display: flex;
@@ -361,9 +363,10 @@ watch(
 .mine {
   position: absolute;
   z-index: 9;
-  left: 22%;
+  /* 这一列（手机上就是整个宽度）左边 22% 以后 */
+  left: calc(var(--col-pad, 0px) + (100% - 2 * var(--col-pad, 0px)) * 0.22);
   /* 右上角竖着一列按钮长到面板上沿附近时（一起听歌）让出来 */
-  right: var(--mine-right, 12px);
+  right: calc(var(--mine-right, 12px) + var(--col-pad, 0px));
   display: flex;
   justify-content: flex-end;
   animation: rise 0.3s var(--ease) both;
@@ -408,8 +411,9 @@ watch(
 .panel {
   position: absolute;
   z-index: 8;
-  left: 0;
-  right: 0;
+  /* 平板、电脑：面板居中一列，画面露在两边（手机上 --col-pad 是 0，铺满） */
+  left: var(--col-pad, 0px);
+  right: var(--col-pad, 0px);
   bottom: 0;
   max-height: var(--panel-max);
   overflow-y: auto;
@@ -419,5 +423,9 @@ watch(
   border-top: 1px solid var(--glass-line);
   backdrop-filter: blur(22px);
   -webkit-backdrop-filter: blur(22px);
+}
+.is-wide .panel {
+  border-left: 1px solid var(--glass-line);
+  border-right: 1px solid var(--glass-line);
 }
 </style>

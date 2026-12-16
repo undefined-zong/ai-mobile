@@ -21,10 +21,12 @@ import { useAppStore, type ThemeSetting } from '@/stores/app';
 import { useAppearanceStore, type AvatarOwner } from '@/stores/appearance';
 import { useCharacterStore } from '@/stores/characters';
 import { PALETTES, type Palette, type PaletteId } from '@/theme/palettes';
+import { screenState, setEinkSetting, setLayoutMode, type EinkSetting, type LayoutMode } from '@/screen';
 
 /**
  * 外观（参考 math-reader 的主题设置）：日 / 夜 / 跟随系统 + 6 套配色，每套都有白天、夜里两版；
  * 也可以白天、夜里分开选。另有点缀色来源、聊天背景图、自己上传的头像。
+ * 屏幕（src/screen.ts）：界面跟着屏幕宽度排还是固定手机宽度；墨水屏模式（Boox 等）自动 / 开 / 关。
  */
 const app = useAppStore();
 const chars = useCharacterStore();
@@ -80,6 +82,25 @@ async function pickAvatar(owner: AvatarOwner, id: string, file: File) {
   }
 }
 
+// —— 屏幕 ——
+const layout = computed<LayoutMode>({ get: () => screenState.layout, set: (v) => setLayoutMode(v) });
+const eink = computed<EinkSetting>({ get: () => screenState.einkSetting, set: (v) => setEinkSetting(v) });
+/** 这块屏幕（窗口）现在按哪一档排 */
+const layoutNote = computed(() => {
+  if (layout.value === 'phone') return '不管屏幕多宽都按手机排：宽屏上居中一条手机那么宽的列，两边留空（以前的样子）。';
+  if (screenState.wider) return '这块屏幕够宽：左边是导航栏，消息、我的 左右两栏并排（列表一直在，点开的聊天、设置页在右边）。';
+  if (screenState.wide) return '这块屏幕是平板的宽度：左边是导航栏，内容在中间一列。再宽一点（横过来、电脑窗口拉大）消息和聊天会并排。';
+  return '这块屏幕是手机的宽度：一栏铺满，底部是页签。平板、电脑上会换成左边导航栏，消息和聊天并排。';
+});
+const einkNote = computed(() => {
+  const model = screenState.model ? `（${screenState.model}）` : '';
+  if (eink.value === 'on') return '开着：纸白底、黑字，不放动画，不用毛玻璃和阴影，滚动、翻页不留残影。';
+  if (eink.value === 'off') return '关着：按普通屏幕显示。';
+  return screenState.einkDetected
+    ? `自动：认出这台是墨水屏${model}，已经按墨水屏显示（纸白底、黑字、不放动画）。`
+    : `自动：Boox（文石）等墨水屏打开时会自己认出来；这台${model}按普通屏幕显示。墨水屏没认出来就选"开"。`;
+});
+
 const fontScale = ref(100);
 const defaultMode = ref<'im' | 'stage'>('im');
 const reduceMotion = ref(false);
@@ -115,6 +136,32 @@ const reduceMotion = ref(false);
           ]"
         />
       </div>
+      <p v-if="screenState.eink" class="note">墨水屏模式开着：固定白底黑字，这里的模式和下面的配色、点缀色关掉墨水屏模式后生效。</p>
+
+      <div class="group-title">屏幕</div>
+      <div class="pal-label">界面布局</div>
+      <div class="px-4">
+        <Segmented
+          v-model="layout"
+          :options="[
+            { value: 'auto', label: '跟着屏幕', icon: 'i-lucide-monitor-smartphone' },
+            { value: 'phone', label: '手机宽度', icon: 'i-lucide-smartphone' },
+          ]"
+        />
+      </div>
+      <p class="note" data-testid="layout-note">{{ layoutNote }}</p>
+      <div class="pal-label" style="margin-top: 14px">墨水屏模式</div>
+      <div class="px-4">
+        <Segmented
+          v-model="eink"
+          :options="[
+            { value: 'auto', label: '自动' },
+            { value: 'on', label: '开' },
+            { value: 'off', label: '关' },
+          ]"
+        />
+      </div>
+      <p class="note" data-testid="eink-note">{{ einkNote }}</p>
 
       <div class="group-title">App 图标</div>
       <div class="app-icon-options px-4" role="group" aria-label="App 图标" aria-describedby="app-icon-hint">

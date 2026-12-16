@@ -356,6 +356,8 @@ async function talk() {
   --font-serif: var(--royal-serif);
   position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: hidden;
   background: #28352e; color: var(--ink); font-size: 14px; line-height: 1.65;
+  /* 平板、电脑：一本竖着的册子，居中、最宽 760，两边露出同色的底（手机上铺满，和以前一样） */
+  width: 100%; max-width: 760px; margin: 0 auto;
 }
 .kingdom ::selection { background: #b49657; color: #fff7df; }
 .kingdom :is(input, textarea) { caret-color: var(--accent); accent-color: var(--accent); }

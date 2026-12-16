@@ -1578,8 +1578,8 @@ const herPct = computed(() => Math.round(herProgress.value));
 .plan,
 .done-say {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: calc(12px + var(--col-pad, 0px));
+  right: calc(12px + var(--col-pad, 0px));
   bottom: calc(50% + 12px);
 }
 .plan {
@@ -1625,8 +1625,8 @@ const herPct = computed(() => Math.round(herProgress.value));
 }
 .split-panel {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: var(--col-pad, 0px);
+  right: var(--col-pad, 0px);
   top: 50%;
   bottom: 0;
   display: flex;
@@ -1805,7 +1805,7 @@ const herPct = computed(() => Math.round(herProgress.value));
 }
 .her-col {
   top: calc(var(--safe-top) + 58px);
-  left: 12px;
+  left: calc(12px + var(--col-pad, 0px));
   align-items: flex-start;
 }
 .v-together .her-col :deep(.bubble) {
@@ -1815,7 +1815,7 @@ const herPct = computed(() => Math.round(herProgress.value));
   max-height: min(9.6em, calc(50vh - 250px));
 }
 .me-col {
-  right: 12px;
+  right: calc(12px + var(--col-pad, 0px));
   bottom: calc(var(--safe-bottom) + 62px);
   align-items: flex-end;
 }
@@ -1938,8 +1938,8 @@ const herPct = computed(() => Math.round(herProgress.value));
 /* —— 最下面一排：和顶栏一样的玻璃小圆角 —— */
 .bottom-bar {
   position: absolute;
-  left: 10px;
-  right: 10px;
+  left: calc(10px + var(--col-pad, 0px));
+  right: calc(10px + var(--col-pad, 0px));
   bottom: calc(var(--safe-bottom) + 10px);
   display: flex;
   align-items: center;
@@ -2019,7 +2019,7 @@ const herPct = computed(() => Math.round(herProgress.value));
 }
 .noise-pop {
   position: absolute;
-  left: 10px;
+  left: calc(10px + var(--col-pad, 0px));
   bottom: calc(var(--safe-bottom) + 56px);
   width: min(320px, calc(100% - 20px));
   padding: 12px;
@@ -2033,8 +2033,8 @@ const herPct = computed(() => Math.round(herProgress.value));
 }
 .music-pop {
   position: absolute;
-  left: 10px;
-  right: 10px;
+  left: calc(10px + var(--col-pad, 0px));
+  right: calc(10px + var(--col-pad, 0px));
   bottom: calc(var(--safe-bottom) + 56px);
   max-height: 60%;
   overflow-y: auto;

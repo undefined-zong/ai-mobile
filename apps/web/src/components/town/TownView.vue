@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Character, MapLocation, TimeOfDay, TownDesign, World } from '@app/shared';
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { reduceMotion } from '@/screen';
 import { useRhythmStore } from '@/stores/rhythm';
 import { drawRain, drawSprite, drawWaterShimmer, renderStatic, spriteTint, type StaticLayer } from './art';
 import { buildLayout, FLAT_SHAPES, TILE, type Plot } from './layout';
@@ -14,6 +15,8 @@ import { spriteLookOf, type SpriteLook } from './sprite';
  * - 点建筑 → select-location；点小人 → select-character。
  * - flyTo(地点)：镜头推进到那栋楼（一键直达时用），推进完再跳转。
  * 地名、气泡是 DOM 叠在画布上，文字始终清楚。
+ * - 屏幕比地图大（iPad、电脑、Boox 横屏）：按整数倍放大到铺满，像素照样方正，不露出空白。
+ * - 墨水屏 / 系统要求少动画：不再一直重画（水波、走路、脚下那圈不动），画面变了才画一次。
  */
 const props = withDefaults(
   defineProps<{
@@ -53,8 +56,6 @@ function rebuild() {
 
 // —— 尺寸：一个画布像素 = 整数个屏幕像素，保证像素方正 ——
 const dpr = typeof window === 'undefined' ? 2 : Math.min(3, window.devicePixelRatio || 1);
-const devPx = Math.max(2, Math.round(dpr));
-const css = devPx / dpr;
 const artW = computed(() => layout.value.w * TILE);
 const artH = computed(() => layout.value.h * TILE);
 
@@ -66,15 +67,30 @@ const zoom = ref(1);
 const flying = ref(false);
 const boxSize = ref({ w: 390, h: 420 });
 
+/**
+ * 一个画布像素占几个屏幕像素（整数）：手机上和以前一样（至少 2）；屏幕比地图大时取刚好铺满的那个整数倍，
+ * 地图不会只占左边一块、右边一片空。
+ */
+const devPx = computed(() => {
+  const base = Math.max(2, Math.round(dpr));
+  const cover = Math.ceil(Math.max(boxSize.value.w / artW.value, boxSize.value.h / artH.value) * dpr - 0.01);
+  return Math.max(base, Number.isFinite(cover) ? cover : base);
+});
+/** 一个画布像素多少 CSS 像素 */
+const css = computed(() => devPx.value / dpr);
+
 function clampOffset(x: number, y: number) {
-  const mw = artW.value * css;
-  const mh = artH.value * css;
+  const mw = artW.value * css.value;
+  const mh = artH.value * css.value;
   const { w, h } = boxSize.value;
-  return { x: Math.min(0, Math.max(w - mw, x)), y: Math.min(0, Math.max(h - mh, y)) };
+  // 地图比框小（还没量到框的大小）时居中
+  const cx = mw <= w ? (w - mw) / 2 : Math.min(0, Math.max(w - mw, x));
+  const cy = mh <= h ? (h - mh) / 2 : Math.min(0, Math.max(h - mh, y));
+  return { x: cx, y: cy };
 }
 function centerOn(artX: number, artY: number) {
   const { w, h } = boxSize.value;
-  const c = clampOffset(w / 2 - artX * css, h * 0.46 - artY * css);
+  const c = clampOffset(w / 2 - artX * css.value, h * 0.46 - artY * css.value);
   ox.value = c.x;
   oy.value = c.y;
 }
@@ -139,16 +155,19 @@ function tintedSprite(look: SpriteLook, f: number, tint: string): HTMLCanvasElem
 }
 function frame(now: number) {
   raf = requestAnimationFrame(frame);
-  if (now - last < 120 || document.hidden) return;
+  if (document.hidden) return;
+  // 墨水屏 / 少动画：画面定在一帧上，隔一会儿才照着最新的位置画一次（像素没变，墨水屏就不刷）
+  const still = reduceMotion();
+  if (now - last < (still ? 5000 : 120)) return;
   last = now;
-  paint(now / 1000);
+  paint(still ? 0 : now / 1000);
 }
 function paint(t: number) {
   const cv = canvas.value;
   const st = staticLayer.value;
   if (!cv || !st) return;
   const ctx = cv.getContext('2d')!;
-  ctx.setTransform(devPx, 0, 0, devPx, 0, 0);
+  ctx.setTransform(devPx.value, 0, 0, devPx.value, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(st.canvas, 0, 0);
   drawWaterShimmer(ctx, layout.value, resolved.value.look, t);
@@ -212,8 +231,7 @@ function tapCharacter(c: Character) {
 /** 镜头推进到那个地点：平移 + 放大，结束后 resolve */
 function flyTo(locationId: string): Promise<void> {
   const p = plotOf(locationId);
-  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  if (!p || reduce) return Promise.resolve();
+  if (!p || reduceMotion()) return Promise.resolve();
   flying.value = true;
   centerOn((p.x + p.w / 2) * TILE, (p.y + p.h / 2) * TILE);
   zoom.value = 2.2;
@@ -231,8 +249,8 @@ defineExpose({ flyTo, resetCamera });
 const labels = computed(() =>
   layout.value.plots.map((p) => ({
     p,
-    left: (p.x + p.w / 2) * TILE * css,
-    top: (FLAT_SHAPES.has(p.shape) ? (p.y + p.h / 2) * TILE + 6 : p.y * TILE + 14) * css,
+    left: (p.x + p.w / 2) * TILE * css.value,
+    top: (FLAT_SHAPES.has(p.shape) ? (p.y + p.h / 2) * TILE + 6 : p.y * TILE + 14) * css.value,
     here: walkers.value.some((w) => w.plot === p),
   })),
 );
@@ -268,6 +286,15 @@ watch(
   () => [props.world.id, props.focusId],
   () => focusNow(),
 );
+// 放大倍数变了：画布换了大小（会被清空），马上重画；镜头重新对准
+watch(devPx, () => {
+  void nextTick(() => {
+    paint(reduceMotion() ? 0 : performance.now() / 1000);
+    if (!flying.value) focusNow();
+  });
+});
+// 少动画时不一直重画：她换了地方、换了衣服马上画一次
+watch(walkers, () => reduceMotion() && paint(0));
 </script>
 
 <template>

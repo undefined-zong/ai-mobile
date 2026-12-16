@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
+import { screenState } from '@/screen';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 
@@ -20,7 +21,7 @@ function open() {
 
 <template>
   <Transition name="banner">
-    <button v-if="app.banner && character" :key="app.banner.id" class="banner glass" @click="open">
+    <button v-if="app.banner && character" :key="app.banner.id" class="banner glass" :class="{ 'is-wide': screenState.rail }" @click="open">
       <Avatar :character="character" :size="40" />
       <div class="flex-1 min-w-0 text-left">
         <div class="flex items-center gap-1.5 text-[13px] font-600">
@@ -48,6 +49,11 @@ function open() {
   border-radius: 18px;
   box-shadow: var(--shadow);
   color: var(--ink);
+}
+/* 平板、电脑：不横跨整个屏幕，居中一条 */
+.banner.is-wide {
+  width: min(440px, calc(100% - 20px));
+  margin: 0 auto;
 }
 .banner-enter-active,
 .banner-leave-active {

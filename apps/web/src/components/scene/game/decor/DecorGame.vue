@@ -783,7 +783,7 @@ const hint = computed(() =>
       <van-button size="small" round :loading="busy === 'chat' || lifeThinking" :disabled="!talkText.trim() || (!!busy && busy !== 'chat')" @click="talk">说</van-button>
     </div>
 
-    <van-popup v-model:show="lifeOpen" position="bottom" round teleport="body" :style="{ maxHeight: '85%', width: 'min(100%, 480px)', left: 'max(0px, calc((100% - 480px) / 2))' }">
+    <van-popup v-model:show="lifeOpen" position="bottom" round teleport="body" :style="{ maxHeight: '85%' }">
       <section class="sheet life-settings" aria-label="小屋生活设置">
         <div class="life-heading"><div><div class="sheet-title">小屋里的日常</div><p>看见彼此，做一点自己的事。</p></div><button type="button" class="tool-sm" aria-label="关闭生活设置" @click="lifeOpen = false"><span class="i-lucide-x" /></button></div>
         <div class="life-setting"><div><strong>自主活动</strong><small>逛逛时观察房间、使用家具并说话</small></div><button type="button" role="switch" :aria-checked="lifeEnabled" aria-label="自主活动" class="life-switch" :class="{ on: lifeEnabled }" @click="toggleLife"><span /></button></div>
@@ -795,12 +795,12 @@ const hint = computed(() =>
         <p v-if="lifeError" class="life-note" role="alert">{{ lifeError }}</p>
       </section>
     </van-popup>
-    <van-popup v-model:show="lifePresetOpen" position="bottom" round teleport="body" :style="{ maxHeight: '85%', width: 'min(100%, 480px)', left: 'max(0px, calc((100% - 480px) / 2))' }">
+    <van-popup v-model:show="lifePresetOpen" position="bottom" round teleport="body" :style="{ maxHeight: '85%' }">
       <section class="sheet"><div class="life-heading"><div class="sheet-title">角色生活预设</div><button type="button" class="tool-sm" aria-label="关闭生活预设" @click="lifePresetOpen = false"><span class="i-lucide-x" /></button></div><PresetPicker :model-value="lib.useChoice('decor-life')" category="feature" :first="p => p.id === 'preset-decor-life'" @update:model-value="id => { lib.setUse('decor-life', id); lifePresetOpen = false; }" @edit="lifePresetOpen = false" /></section>
     </van-popup>
 
     <!-- 家具目录 -->
-    <van-popup v-model:show="catalogOpen" position="bottom" round teleport="body" :style="{ height: '86%', width: 'min(100%, 480px)', left: 'max(0px, calc((100% - 480px) / 2))' }">
+    <van-popup v-model:show="catalogOpen" position="bottom" round teleport="body" class="sheet-wide" :style="{ height: '86%' }">
       <div class="sheet catalog-sheet" data-sheet="catalog">
         <div class="catalog-heading"><div class="sheet-title">家具库 <span>{{ CATALOG.length }} 件</span></div><button type="button" class="catalog-close" aria-label="关闭家具库" @click="catalogOpen = false"><span class="i-lucide-x" /></button></div>
         <label class="catalog-search"><span class="i-lucide-search" aria-hidden="true" /><input v-model="catalogSearch" type="search" placeholder="搜索家具，如课桌、浴池、收音机" aria-label="搜索家具" /></label>
@@ -824,7 +824,7 @@ const hint = computed(() =>
     </van-popup>
 
     <!-- 墙和地面 -->
-    <van-popup v-model:show="finishOpen" position="bottom" round teleport="body" :style="{ maxHeight: '88%', width: 'min(100%, 480px)', left: 'max(0px, calc((100% - 480px) / 2))' }">
+    <van-popup v-model:show="finishOpen" position="bottom" round teleport="body" :style="{ maxHeight: '88%' }">
       <div class="sheet" data-sheet="finishes">
         <RoomStylePicker :key="`${room.id}:${finishOpen}`" :current="homeStyle" @apply="applyStyle" />
         <div class="sheet-title">房间设置</div>

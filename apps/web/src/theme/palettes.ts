@@ -140,3 +140,40 @@ export function paletteVars(id: string | null | undefined, mode: ThemeName): Rec
   if (p.id === DEFAULT_PALETTE) return null;
   return mode === 'dark' ? darkVars(p.night) : lightVars(p.day);
 }
+
+/**
+ * 墨水屏（Boox 等）的纸白配色：白底黑字、边框画实、阴影换成一圈细线（墨水屏上半透明的阴影只剩一片灰），
+ * 毛玻璃换成不透明的白（模糊又慢又糊）。点缀色也是黑（utils/color.ts 的 einkAccentPalette）。
+ * 开着墨水屏模式时不管选的哪套配色，都注入这一份（stores/appearance.ts）。
+ */
+export const EINK_VARS: Record<string, string> = {
+  '--bg': '#ffffff',
+  '--bg-2': '#ffffff',
+  '--surface': '#ffffff',
+  '--panel': '#f0f0f0',
+  '--panel-2': '#dddddd',
+  '--border': '#8c8c8c',
+  '--ink': '#000000',
+  '--ink-2': '#1f1f1f',
+  '--ink-3': '#4d4d4d',
+  '--frame': '#ffffff',
+  '--glass': '#ffffff',
+  '--glass-strong': '#ffffff',
+  '--glass-line': '#8c8c8c',
+  '--veil': 'rgba(255, 255, 255, 0.92)',
+  '--scrim': 'rgba(0, 0, 0, 0.22)',
+  '--shadow': '0 0 0 1.5px #000000',
+  '--shadow-sm': '0 0 0 1px #6b6b6b',
+  '--good': '#1b5e37',
+  '--warn': '#6b4a00',
+  '--bad': '#9b1424',
+  '--info': '#1f4a99',
+  '--bubble-ai': '#ffffff',
+  '--map-land': '#ffffff',
+  '--map-block': '#e4e4e4',
+  '--map-road': '#ffffff',
+  '--map-water': '#cfcfcf',
+  '--map-park': '#ebebeb',
+  '--map-home': '#d9d9d9',
+  '--map-campus': '#e9e9e9',
+};

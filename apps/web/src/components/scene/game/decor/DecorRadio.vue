@@ -74,7 +74,7 @@ const modeName = computed(() => ({ list: '顺序播放', single: '单曲循环',
 </script>
 
 <template>
-  <van-popup v-model:show="open" position="bottom" round teleport="body" :style="{ maxHeight: '88%', width: 'min(100%, 480px)', left: 'max(0px, calc((100% - 480px) / 2))' }">
+  <van-popup v-model:show="open" position="bottom" round teleport="body" :style="{ maxHeight: '88%' }">
     <section class="radio-sheet" aria-label="小屋收音机">
       <header class="radio-header"><div><h2>小屋收音机</h2><p>给这个房间，选一段背景音乐</p></div><button type="button" class="icon-button" aria-label="关闭收音机面板" @click="open = false"><span class="i-lucide-x" /></button></header>
 

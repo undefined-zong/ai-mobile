@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { reduceMotion } from '@/screen';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Avatar } from './avatar';
 import { Chibi } from './chibi';
@@ -19,7 +20,6 @@ export class ChibiStudio {
   private last = 0;
   private resizeObs: ResizeObserver;
   private view: StudioView = 'body';
-  private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   private thumbnailTarget: THREE.WebGLRenderTarget;
   private thumbnailCanvas = document.createElement('canvas');
 
@@ -70,7 +70,7 @@ export class ChibiStudio {
       const dt = Math.min(0.1, (now - this.last) / 1000);
       this.last = now;
       if (!document.hidden) {
-        if (!this.reducedMotion.matches) this.chibi.update(dt);
+        if (!reduceMotion()) this.chibi.update(dt);
         this.controls.update();
         this.renderer.render(this.scene, this.camera);
       }
@@ -104,7 +104,7 @@ export class ChibiStudio {
   }
 
   wave() {
-    if (this.reducedMotion.matches) return;
+    if (reduceMotion()) return;
     this.chibi.wave(1.8);
   }
 

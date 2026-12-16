@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { characterPronoun } from '@app/shared';
+import { reduceMotion } from '@/screen';
 import { previewImages } from '@/services/imageViewer';
 import { shotViewerImage, shotViewerImages } from '@/services/redraw';
 import { errorText } from '@app/ai';
@@ -508,9 +509,8 @@ const glow = computed(() => Math.min(1, toys.intensity / 100 + (speaking.value ?
 const HEART_PATH = 'M12 20.5C6 16 2.5 12.5 2.5 8.6 2.5 5.7 4.8 3.5 7.5 3.5c1.9 0 3.5 1.1 4.5 2.7 1-1.6 2.6-2.7 4.5-2.7 2.7 0 5 2.2 5 5.1 0 3.9-3.5 7.4-9.5 11.9z';
 const hearts = ref<{ id: number; x: number; size: number; dur: number; drift: number }[]>([]);
 let heartSeq = 0;
-const reduceMotion = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 function spawnHeart() {
-  if (reduceMotion || document.visibilityState !== 'visible') return;
+  if (reduceMotion() || document.visibilityState !== 'visible') return;
   const heat = toys.intensity;
   const chance = heat >= 25 ? Math.min(0.9, heat / 100 + 0.15) : speaking.value ? 0.18 : 0;
   if (Math.random() > chance || hearts.value.length >= 14) return;

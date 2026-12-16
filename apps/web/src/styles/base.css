@@ -12,7 +12,7 @@ html {
 body {
   height: 100%;
   margin: 0;
-  background: var(--frame);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: 15px;
@@ -23,13 +23,13 @@ body {
 }
 
 /*
- * 手机上手机列占满整个宽度，页面底色只出现在系统替页面填的地方：iOS 主屏幕 App 的状态栏和底部横条
- *（见 index.html 里的说明）、Safari 的工具栏。跟着 App 的底色走，和内容连成一片；用 --frame 就是一条黑边。
- * 宽屏上两侧露出来的仍然是 --frame。断点和下面 .app-frame 的 520px 对应。
+ * App 铺满整个窗口，页面底色只出现在系统替页面填的地方：iOS 主屏幕 App 的状态栏和底部横条
+ *（见 index.html 里的说明）、Safari 的工具栏、横过来的 iPhone 刘海那一边。跟着 App 的底色走，和内容连成一片。
+ * 「外观 → 界面布局 → 手机宽度」时宽屏上两侧露出来的是 --frame（更深的底色）。断点和下面 .app-frame 的 520px 对应。
  */
-@media (max-width: 519px) {
-  body {
-    background: var(--bg);
+@media (min-width: 520px) {
+  .phone-column body {
+    background: var(--frame);
   }
 }
 
@@ -70,19 +70,22 @@ svg {
   outline-offset: 2px;
 }
 
-/* 手机列 */
+/* 整个 App：铺满窗口，里面怎么排见 layouts/AppShell.vue（手机 / 平板 / 宽屏三档，src/screen.ts） */
 .app-frame {
   position: relative;
   height: 100%;
-  max-width: 480px;
-  margin: 0 auto;
   background: var(--bg);
   overflow: hidden;
   isolation: isolate;
 }
 
+/* 选了"手机宽度"：宽屏上居中一条 480px 的手机列（以前的样子） */
+.phone-column .app-frame {
+  max-width: 480px;
+  margin: 0 auto;
+}
 @media (min-width: 520px) {
-  .app-frame {
+  .phone-column .app-frame {
     box-shadow:
       0 0 0 1px var(--glass-line),
       0 30px 80px rgba(0, 0, 0, 0.35);
@@ -108,9 +111,42 @@ svg {
   overscroll-behavior: contain;
 }
 
+/*
+ * 平板、电脑（.has-rail，src/screen.ts）：内容居中成一列，最宽 --read-max。
+ * --col-pad 是"这一层比那一列宽出来的一半"：百分比按用到它的那个元素的包含块算，所以在列里面的元素算出来就是 0，
+ * 只有和整页一样宽的（页头、页签条、底部按钮条、滚动区）才让出两边。手机上没有这个变量，按 0 算。
+ */
+.has-rail {
+  --col-pad: max(0px, calc((100% - var(--read-max)) / 2));
+}
+
 .gutter {
-  padding-left: 16px;
-  padding-right: 16px;
+  padding-left: calc(16px + var(--col-pad, 0px));
+  padding-right: calc(16px + var(--col-pad, 0px));
+}
+
+/*
+ * 能滚动的内容：用左右内边距让出来，不是把滚动区变窄——背景、滚动条还是整个宽度，鼠标在两边空白处滚轮也能滚。
+ * 不要居中的（铺满的网格、地图）加 .full-bleed。
+ */
+.has-rail .page-scroll {
+  padding-left: var(--col-pad);
+  padding-right: var(--col-pad);
+}
+.has-rail .page-scroll.px-4 {
+  padding-left: calc(var(--col-pad) + 16px);
+  padding-right: calc(var(--col-pad) + 16px);
+}
+.has-rail .page-scroll.full-bleed {
+  padding-left: 0;
+  padding-right: 0;
+}
+/* 页面里自己排的一列（不在 .page-scroll 上的）：同样居中、同样宽 */
+.has-rail .read-col {
+  width: 100%;
+  max-width: var(--read-max);
+  margin-left: auto;
+  margin-right: auto;
 }
 
 /* 拖动排序中（composables/useDragSort.ts）：整页不选中文字，鼠标显示成"抓着" */
@@ -288,6 +324,35 @@ html.is-sorting * {
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
+}
+
+/*
+ * 墨水屏（Boox 等，.eink，src/screen.ts）：刷不过来动画，动起来只剩残影——动画、过渡一律直接到最后一帧
+ *（还是会发 animationend / transitionend，弹层照常开关）；毛玻璃又慢又糊，换成不透明（配色见 theme/palettes.ts 的 EINK_VARS）；
+ * 文字阴影去掉，字边更干净。
+ */
+.eink *,
+.eink *::before,
+.eink *::after {
+  animation-duration: 0.001ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0s !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  text-shadow: none !important;
+}
+.eink,
+.eink * {
+  scroll-behavior: auto !important;
+}
+/* 墨水屏上灰字太淡：次要文字压得深一点；分割线画实 */
+.eink .van-hairline--top-bottom::after,
+.eink .van-hairline--bottom::after,
+.eink .van-hairline--top::after,
+.eink .van-cell::after {
+  border-color: var(--border) !important;
 }
 
 /* ---------- 设置页通用 ---------- */

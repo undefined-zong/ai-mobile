@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { screenState } from '@/screen';
 import type { ThemeName } from '@/utils/color';
 
 export type ThemeSetting = 'system' | 'dark' | 'light';
@@ -75,6 +76,14 @@ export const useAppStore = defineStore('app', () => {
 
   new MutationObserver(() => {
     const v = root.getAttribute('data-theme');
+    // 墨水屏一律纸白：我们自己写的 light 不当成宿主设的；宿主改成别的就记下来（关了墨水屏再用），这里改回 light
+    if (screenState.eink) {
+      if (v !== 'light') {
+        if (themeSetting.value === 'system') hostTheme.value = v;
+        root.setAttribute('data-theme', 'light');
+      }
+      return;
+    }
     if (themeSetting.value === 'system') {
       hostTheme.value = v;
       return;
@@ -86,12 +95,18 @@ export const useAppStore = defineStore('app', () => {
   }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 
   const resolvedTheme = computed<ThemeName>(() => {
+    // 墨水屏一律用纸白：深色底在墨水屏上一刷就是一片残影
+    if (screenState.eink) return 'light';
     if (themeSetting.value !== 'system') return themeSetting.value;
     if (hostTheme.value === 'dark' || hostTheme.value === 'light') return hostTheme.value;
     return systemDark.value ? 'dark' : 'light';
   });
 
   function applyTheme() {
+    if (screenState.eink) {
+      root.setAttribute('data-theme', 'light');
+      return;
+    }
     if (themeSetting.value === 'system') {
       if (hostTheme.value) root.setAttribute('data-theme', hostTheme.value);
       else root.removeAttribute('data-theme');
@@ -111,6 +126,8 @@ export const useAppStore = defineStore('app', () => {
   }
 
   applyTheme();
+  // 墨水屏模式开关（自动认出来是 Boox 是异步的）：换一下 data-theme
+  watch(() => screenState.eink, applyTheme);
   // 地址栏颜色（meta theme-color）跟着配色走，在 stores/appearance.ts 里设
 
   const homeTheme = ref<HomeTheme>(readHomeTheme());

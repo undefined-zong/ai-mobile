@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import { platform } from '@/pwa';
+import { restoreOrientation } from '@/screen';
 
 /**
  * 放映厅：一起观影时横屏、铺满整个屏幕看，弹幕照样飘在画面上。
@@ -171,6 +172,8 @@ export function useTheater(target: Ref<HTMLElement | null>) {
       } catch {
         // 没锁上
       }
+      // 解锁后回到平时的方向：装成 App 的手机锁回竖屏，平板、Boox 横竖都行（screen.ts）
+      restoreOrientation();
     }
     locked.value = false;
     fullscreen.value = false;

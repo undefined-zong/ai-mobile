@@ -1361,8 +1361,8 @@ const figureHidden = computed(() => {
 .plan,
 .done-say {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: calc(12px + var(--col-pad, 0px));
+  right: calc(12px + var(--col-pad, 0px));
   bottom: calc(50% + 12px);
 }
 .plan {
@@ -1420,8 +1420,8 @@ const figureHidden = computed(() => {
 }
 .split-panel {
   position: absolute;
-  left: 0;
-  right: 0;
+  left: var(--col-pad, 0px);
+  right: var(--col-pad, 0px);
   top: 50%;
   bottom: 0;
   display: flex;
@@ -1560,7 +1560,7 @@ const figureHidden = computed(() => {
 .her-col {
   position: absolute;
   top: calc(var(--safe-top) + 58px);
-  left: 12px;
+  left: calc(12px + var(--col-pad, 0px));
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1635,7 +1635,7 @@ const figureHidden = computed(() => {
   flex-direction: column;
   justify-content: flex-end;
   gap: 10px;
-  padding: 0 10px calc(var(--safe-bottom) + 10px);
+  padding: 0 calc(10px + var(--col-pad, 0px)) calc(var(--safe-bottom) + 10px);
 }
 /* 各吃各的：占满下半屏，上面空着的地方都给"你这边" */
 .mine.half {
@@ -2009,7 +2009,7 @@ const figureHidden = computed(() => {
   position: absolute;
   z-index: 2;
   top: calc(var(--safe-top) + 56px);
-  left: 10px;
+  left: max(10px, calc(100% - 484px));
   right: 64px;
   max-height: 60%;
   overflow-y: auto;

@@ -13,6 +13,7 @@ import 'virtual:uno.css';
 import App from './App.vue';
 import { applyAppIcon, readAppIcon } from './appIcon';
 import { initPwa } from './pwa';
+import { installScreen } from './screen';
 import { router } from './router';
 import { splitMsgKey } from './db/idb';
 import { resumeAudioContext, unlockAudio } from './services/audio';
@@ -84,6 +85,8 @@ try {
 // 装成 App：正式构建注册 Service Worker（断网也能打开），接住浏览器的"可以安装"事件（单文件预览版不注册）
 applyAppIcon(readAppIcon());
 initPwa(import.meta.env.PROD && import.meta.env.MODE !== 'preview');
+// 各种屏幕：按窗口宽度在 <html> 上挂 has-rail / has-split（左侧导航栏、两栏），认一下是不是墨水屏
+installScreen();
 
 const app = createApp(App).use(createPinia()).use(router);
 
