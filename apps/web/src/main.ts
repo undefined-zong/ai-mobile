@@ -189,6 +189,9 @@ void hydrated.then(async (results) => {
   void useRealWorldStore().start().finally(() => useWeatherStore().start());
   useProactiveStore().start();
   useHubStore().start();
+  // 一点就哄睡：快捷指令先让云端记下去哪个场景、再打开 App；打开时、回到前台时各取一次
+  void followShortcut();
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && void followShortcut());
   // 云端没接通时，App 开着也按同样的随机时间替她们发朋友圈、替网友和她们在社群里发帖
   startSocialSchedule();
   startCommunitySchedule();
@@ -203,6 +206,15 @@ void hydrated.then(async (results) => {
   void maybeAutoConsolidate(useHubStore().connected);
   void afterOAuth().finally(() => usePlannerStore().catchUp());
 }).catch(() => { startup.error = true; });
+
+/**
+ * 快捷指令"一点就哄睡"（packages/shared/src/openIntent.ts）：iPhone 主屏幕上的网页 App 收不到带页面的链接，
+ * 快捷指令先推 /v1/ingest/open 让云端记下去哪，再用 webapp:// 打开 App；这里取到了就进那个场景（已经在那儿就不动）
+ */
+async function followShortcut() {
+  const to = await useHubStore().takeOpenIntent();
+  if (to && router.currentRoute.value.path !== `/scene/${to}`) void router.push(`/scene/${to}`);
+}
 
 /** 日程系统的 OAuth 授权跳回来（地址上带 ?code=&state=）：换成 Token，回到那个人设的日程系统页 */
 async function afterOAuth() {

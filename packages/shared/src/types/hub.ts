@@ -145,6 +145,8 @@ export interface HubStatus {
   appUse?: boolean;
   /** 能收快捷指令说的记一笔（/v1/ingest/note，学业第 6 条）；旧版 Worker 没有这个字段 */
   voiceNotes?: boolean;
+  /** 能收快捷指令的"打开到哪个场景"（/v1/ingest/open，一点就哄睡，openIntent.ts）；旧版 Worker 没有这个字段 */
+  openIntent?: boolean;
   /** 建了上报令牌 */
   ingestConfigured?: boolean;
   /** 上一次收到手表的运动数据的时刻 */
