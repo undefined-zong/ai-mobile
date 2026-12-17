@@ -1,14 +1,25 @@
 <script setup lang="ts">
 import { showConfirmDialog, showToast } from 'vant';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { installInfo, platform, promptInstall, pwa, resetInstallData } from '@/pwa';
-import { showErrorDialog } from '@/utils/errors';
+import { useHubStore } from '@/stores/hub';
+import { copyText, showErrorDialog } from '@/utils/errors';
 
 /**
- * 装成 App：安装按钮（浏览器给了安装机会时）、各平台怎么装、卸载后装不回去怎么修、排查信息。
+ * 装成 App：安装按钮（浏览器给了安装机会时）、各平台怎么装、iPhone 上用快捷指令做"一点就哄睡"的小组件、卸载后装不回去怎么修、排查信息。
  */
 const os = platform();
+const hub = useHubStore();
+
+// —— 一点就哄睡（packages/shared/src/openIntent.ts）：快捷指令先推 /v1/ingest/open，再用 webapp:// 打开主屏幕上的这个 App ——
+const openReady = computed(() => hub.connected && hub.supportsOpenIntent);
+const openUrl = computed(() => `${hub.config.url}/v1/ingest/open`);
+/** webapp:// 加上 App 的地址（不带 https://）；# 后面那段 iOS 认的话直接落在哄睡，不认时靠云端记下的那一句 */
+const webappUrl = `webapp://${new URL('./', location.href).href.replace(/^https?:\/\//, '')}#/scene/sleep`;
+async function copyOut(text: string, what: string) {
+  showToast((await copyText(text)) ? `${what}已复制` : '复制不了，长按选中手动复制');
+}
 const info = ref<{ workers: string[]; caches: string[]; manifestId: string } | null>(null);
 const resetting = ref(false);
 
@@ -83,6 +94,39 @@ async function reset() {
         </div>
       </template>
 
+      <template v-if="os === 'ios'">
+        <div class="group-title">主屏幕小组件：一点就哄睡</div>
+        <div class="card mx-4" data-testid="sleep-shortcut">
+          <p class="para">
+            网页 App 自己带不了小组件，借快捷指令做一个：它先告诉你连的云端"去哄睡"，再把主屏幕上的 AI 陪伴叫起来，App 一到前台就进哄睡。
+          </p>
+          <ol class="steps">
+            <li>快捷指令 → 右上角 ＋ 新建，名字写"哄睡"，图标挑个月亮。</li>
+            <li>加动作"获取 URL 内容"：网址填下面第一行，方法 POST；头部加 Authorization，值是 Bearer、一个空格、上报令牌；请求体选 JSON，加一项文本 to，填 sleep。</li>
+            <li>再加动作"打开 URL"，填下面第二行。webapp:// 打开的是主屏幕上的 App，不进 Safari。</li>
+            <li>长按主屏幕空白处 → 编辑 → 添加小组件 → 快捷指令，选"哄睡"。锁屏、控制中心、操作按钮也能放这个快捷指令。</li>
+          </ol>
+          <div class="addr">
+            <span class="flex-1 min-w-0 truncate num">{{ hub.config.url ? openUrl : '（连上云端后是你的 Worker 地址）/v1/ingest/open' }}</span>
+            <button v-if="openReady" type="button" class="text-accent-ink shrink-0" @click="copyOut(openUrl, '网址')">复制网址</button>
+            <button v-if="openReady && hub.config.ingestToken" type="button" class="text-accent-ink shrink-0" @click="copyOut(hub.config.ingestToken, '上报令牌')">复制令牌</button>
+          </div>
+          <div class="addr">
+            <span class="flex-1 min-w-0 truncate num">{{ webappUrl }}</span>
+            <button type="button" class="text-accent-ink shrink-0" @click="copyOut(webappUrl, '地址')">复制</button>
+          </div>
+          <p class="note">
+            <template v-if="!hub.connected">第 2 步要先连上云端（<RouterLink to="/me/sync" class="text-accent-ink">我的 → 云端与同步</RouterLink>）。没连时只做 1、3、4 步也能把 App 叫起来，进不进哄睡看 iOS 带不带上 # 后面那段。</template>
+            <template v-else-if="!openReady">云端的 Worker 是旧版：按 docs/CLOUDFLARE.md 部署最新的再来。</template>
+            <template v-else-if="!hub.status?.ingestConfigured">还没有上报令牌：在 <RouterLink to="/me/workout-data" class="text-accent-ink">我的 → 手表数据</RouterLink> 建一个（和手表数据共用）。</template>
+            <template v-else-if="!hub.config.ingestToken">令牌建在别的设备上：去那台复制，或者在 <RouterLink to="/me/workout-data" class="text-accent-ink">手表数据</RouterLink> 换一个（旧的马上失效）。</template>
+          </p>
+          <p class="note">
+            to 换成 rest、study、exercise 就是休息、陪伴学习、健身（填中文名也行），中号的快捷指令小组件能并排放四个。点了进的是 Safari：主屏幕上的 AI 陪伴要用 Safari 添加、开着"作为网页 App 打开"。
+          </p>
+        </div>
+      </template>
+
       <div class="group-title">卸载后装不回去？</div>
       <div class="card mx-4">
         <p class="para">
@@ -150,6 +194,23 @@ async function reset() {
 }
 .steps li + li {
   margin-top: 4px;
+}
+.addr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--bg-2);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.note {
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
 }
 :deep(.van-cell__label) {
   white-space: pre-wrap;

@@ -1,5 +1,5 @@
 import type { McpCallResult, McpOAuthDiscovery, Transport } from '@app/ai';
-import { AGENT_META, apiKeyId, DEFAULT_PROACTIVE_RULES, RELAY_HEADERS, RELAY_MARK, type AppEvent, type VoiceNote, packProactiveContext, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout, type HubCommunityPosts, type HubHealthResults, type HubParallelNotes, type HubParallelPlans, type HubPlannerResults, type McpOAuthConfig, type McpOAuthToken, type McpServerConfig, type McpToolInfo, type PlannerRunResult, type HubInbox, type HubMemoryResults, type HubMoments, type HubStatus, type HubTouchpoint,
+import { AGENT_META, apiKeyId, DEFAULT_PROACTIVE_RULES, RELAY_HEADERS, RELAY_MARK, type AppEvent, type VoiceNote, type OpenIntent, type SceneId, packProactiveContext, watchWorkoutLine, type HubWatchWorkouts, type WatchWorkout, type HubCommunityPosts, type HubHealthResults, type HubParallelNotes, type HubParallelPlans, type HubPlannerResults, type McpOAuthConfig, type McpOAuthToken, type McpServerConfig, type McpToolInfo, type PlannerRunResult, type HubInbox, type HubMemoryResults, type HubMoments, type HubStatus, type HubTouchpoint,
   type Character, type HubDiaries, type HubLedgers, type HubRhythms, type Message, type NotificationPreview, type ProactiveContext, type ProactiveCredentials, type VideoHit, type VideoPage, type BiliFavFolder, type BiliVideoInfo } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
@@ -135,6 +135,8 @@ export const useHubStore = defineStore('hub', () => {
   const supportsAppUse = computed(() => status.value?.appUse === true);
   /** 云端能收快捷指令说的记一笔（/v1/ingest/note） */
   const supportsVoiceNotes = computed(() => status.value?.voiceNotes === true);
+  /** 云端能收快捷指令的"打开到哪个场景"（/v1/ingest/open，一点就哄睡） */
+  const supportsOpenIntent = computed(() => status.value?.openIntent === true);
   const upgradeRequired = computed(() => !!status.value && (!supportsRhythm.value || !supportsMemory.value));
   const syncing = ref(false);
   let started = false;
@@ -875,6 +877,15 @@ export const useHubStore = defineStore('hub', () => {
     config.noteCursor = cursor;
     await save();
   }
+  /**
+   * 快捷指令刚让云端记下的"打开到哪个场景"（一点就哄睡，packages/shared/src/openIntent.ts）：App 启动、回到前台时取一次，取走就没了。
+   * 还不知道云端支不支持（刚打开、状态还没拉到）时也取：旧版 Worker 回 404，当没有
+   */
+  async function takeOpenIntent(): Promise<SceneId | null> {
+    if (!connected.value || (status.value && !supportsOpenIntent.value)) return null;
+    const r = await request<{ intent: OpenIntent | null }>('/v1/ingest/open', 'GET', undefined, 8_000).catch(() => null);
+    return r?.intent?.to ?? null;
+  }
   /** 建（或者换）上报令牌：旧的马上失效 */
   async function createIngestToken(): Promise<string> {
     const r = await request<{ token: string; createdAt: number }>('/v1/ingest/token', 'POST');
@@ -1265,6 +1276,6 @@ export const useHubStore = defineStore('hub', () => {
       clearTimeout(debounce); debounce = setTimeout(() => void syncNow(), 500);
     }, { deep: true });
   }
-  return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, ledgerErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsLedger, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsVideoInfo, supportsSync, supportsIngest, supportsAppUse, supportsVoiceNotes, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, videoInfo, endpoint, relay,
-    ensureStatus, pushMcpSecret, syncPlannerNow, runPlanner, mcpCall, canvasGet, supportsCanvas, plannerTools, oauthDiscover, oauthRegister, oauthToken, pullWatchWorkouts, pullAppEvents, createIngestToken, revokeIngestToken, start };
+  return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, ledgerErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsLedger, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsVideoInfo, supportsSync, supportsIngest, supportsAppUse, supportsVoiceNotes, supportsOpenIntent, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, videoInfo, endpoint, relay,
+    ensureStatus, pushMcpSecret, syncPlannerNow, runPlanner, mcpCall, canvasGet, supportsCanvas, plannerTools, oauthDiscover, oauthRegister, oauthToken, pullWatchWorkouts, pullAppEvents, takeOpenIntent, createIngestToken, revokeIngestToken, start };
 });
