@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { previewImages } from '@/services/imageViewer';
 import { shotViewerImage } from '@/services/redraw';
-import type { BackgroundPlace } from '@app/shared';
+import type { BackgroundPlace, PresetUseId } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, inject, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -32,6 +32,7 @@ import { clock, hhmm } from '@/utils/time';
  * 哄睡（设计文档 §9.4）：先在卧室里选怎么睡，再进入全屏的画面。三种：
  * - 连麦：全屏是"生图 · 哄睡"画的她（NovelAI，没画好、没接通时是立绘），躺着说话她就听得到、小声回你（composables/useMicLink.ts）；
  * - 故事：全屏背景 + 立绘，她现编睡前故事、边写边读，故事的字半透明地浮在画面上；能点题材，开着麦时说一句"换一个科幻的"就换；
+ *   打开"长故事"（10 分钟、20 分钟、30 分钟、1 小时）时按"哄睡 · 长故事"预设一段一段接着写，讲完一个还没到时间就再讲一个；
  * - 场景：挑一个睡前的地方（列车、温泉、飞机、林间小屋，随机，或者从背景素材库里选），像约会那样沉浸地陪你睡着
  *   （components/scene/sleep/SleepImmersion.vue，用"哄睡 · 场景"预设）。
  * 三种画面的左下角都是白噪音（可以叠男声 / 女声的呼吸声）和音乐（components/scene/sleep/SleepAudioDock.vue），换画面时声音不断。
@@ -73,12 +74,13 @@ const chatId = computed(() => chat.chatOfCharacter(her.value.id)?.id ?? '');
 /** 场景任务里的输入不替换宏：直接写你的名字 */
 const userName = computed(() => personaOf(chat.chatById(chatId.value)).name);
 
-// —— 记住定时、低语开关、故事里开不开麦（只是这台设备的方便） ——
+// —— 记住定时、低语开关、故事里开不开麦、长故事讲多久（只是这台设备的方便） ——
 const SAVE_KEY = 'ai-mobile:sleep';
 interface Saved {
   timerMin?: number | null;
   whispers?: boolean;
   voiceCmd?: boolean;
+  longMin?: number | null;
 }
 function loadSaved(): Saved {
   try {
@@ -98,9 +100,13 @@ const timerMin = ref<number | null>(saved.timerMin === undefined ? 30 : saved.ti
 const whispers = ref(saved.whispers ?? true);
 /** 故事里开着麦听口令 */
 const voiceCmd = ref(saved.voiceCmd ?? true);
-watch([timerMin, whispers, voiceCmd], () => {
+/** 长故事：连着讲 10 分钟、20 分钟、30 分钟、1 小时 */
+const LONG_MINUTES = [10, 20, 30, 60] as const;
+/** 长故事讲多久（分钟）；null：讲一个就停 */
+const longMin = ref<number | null>(LONG_MINUTES.some((m) => m === saved.longMin) ? saved.longMin! : null);
+watch([timerMin, whispers, voiceCmd, longMin], () => {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ timerMin: timerMin.value, whispers: whispers.value, voiceCmd: voiceCmd.value }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ timerMin: timerMin.value, whispers: whispers.value, voiceCmd: voiceCmd.value, longMin: longMin.value }));
   } catch {
     // 无痕模式
   }
@@ -160,19 +166,26 @@ async function stopWriting() {
   for (let i = 0; i < 40 && chat.streams[id]; i += 1) await sleep(50);
 }
 
-/** 让她按"哄睡"功能预设说一段（流式）：onText 每次拿到目前为止的正文。没接通、失败时写明原因 */
+/** 上一次没说成的原因（长故事写下一段失败时，字幕上已经有故事了，原因另外写出来） */
+let lastFail = '';
+/**
+ * 让她按"哄睡"功能预设说一段（流式）：onText 每次拿到目前为止的正文。没接通、失败时写明原因。
+ * use：换一个预设（长故事用"哄睡 · 长故事"）；flags：这一次另外打开的触发条件（长故事这一段收不收尾）
+ */
 async function askHer(
   task: string,
   input: string,
-  opts: { userText?: string; cue?: string; onText(full: string): void },
+  opts: { userText?: string; cue?: string; use?: PresetUseId; flags?: string[]; onText(full: string): void },
 ): Promise<{ text: string; interrupted: boolean } | null> {
   if (!chatId.value) return null;
   voiceError.value = '';
+  lastFail = '';
   onActivity();
   writing.value = true;
-  const r = await chat.sceneReply(chatId.value, { task, input, userText: opts.userText, cue: opts.cue, allowedTags: ['expr'], onText: opts.onText });
+  const r = await chat.sceneReply(chatId.value, { task, input, userText: opts.userText, cue: opts.cue, use: opts.use, flags: opts.flags, allowedTags: ['expr'], onText: opts.onText });
   writing.value = false;
   if (r.ok) return { text: r.message.text, interrupted: !!r.message.meta.interrupted };
+  lastFail = r.reason;
   // 没接通的原因在提示条里
   if (!r.notConnected) line.value = `（${r.reason}）`;
   return null;
@@ -209,9 +222,30 @@ function nowLine() {
 }
 
 // —— 故事：她现编，边写边读；可以暂停（继续时从停下的那句读）、换题材 ——
-const story = reactive({ title: '', genre: '', sentences: [] as string[], index: -1, playing: false, done: false });
+/**
+ * sentences：读的句子（故事名不读）；marks：从第 at 句起是哪个故事（长故事一个接一个讲时，画面上跟着换故事名）；
+ * genre：点的题材；writing：正在写（一个故事，或者长故事的一段）；done：不会再有新句子了
+ */
+const story = reactive({
+  genre: '',
+  sentences: [] as string[],
+  marks: [] as { at: number; title: string; genre: string }[],
+  index: -1,
+  playing: false,
+  writing: false,
+  done: false,
+});
 const told: { title: string; genre: string }[] = [];
 const genreOpen = ref(false);
+/** 写故事失败、被截断：字幕上已经有故事时，原因写在下面 */
+const storyIssue = ref('');
+/** 正在读的故事（没在读时是最后一个） */
+const shownStory = computed(() => {
+  const at = Math.max(0, story.index >= 0 ? story.index : story.sentences.length - 1);
+  return [...story.marks].reverse().find((m) => m.at <= at) ?? null;
+});
+/** 第二个起的故事从第几句开始：正文里在那儿标出故事名 */
+const titleAt = computed(() => Object.fromEntries(story.marks.filter((m) => m.at > 0 && m.title).map((m) => [m.at, m.title])) as Record<number, string>);
 /** 正在读故事的队列（暂停时停掉，继续时新开一个） */
 let storyQueue: SpeechQueue | null = null;
 /** 每次新故事一个，旧故事的流式回调作废 */
@@ -236,6 +270,8 @@ function readFrom(index: number) {
       story.index = start + i;
       // 开着麦时记下来：麦克风听到的是她自己在念，不当成你在说话
       link.noteHerLine(t);
+      if (long.value) long.value.heardChars += t.length;
+      longNext();
     },
   });
   storyQueue = q;
@@ -243,24 +279,55 @@ function readFrom(index: number) {
   q.pushAll(story.sentences.slice(start));
   if (story.done) q.end();
   void q.drained().then(() => {
-    if (storyQueue === q && story.done && !q.stopped) {
+    if (storyQueue !== q || q.stopped) return;
+    if (story.done) {
       story.playing = false;
       story.index = -1;
+      return;
     }
+    // 读完了，长故事还要接着讲（讲着一个故事时才打开长故事）：新开一个队列，等下一段写出来
+    readFrom(story.sentences.length);
   });
+  longNext();
 }
 const storyLive = () => !!storyQueue && storyQueue === speech && !storyQueue.stopped;
+/** 写好的句子排进正在读的队列（暂停时只攒着，继续时从停下的那句读） */
+function addSentences(fresh: string[]) {
+  story.sentences.push(...fresh);
+  if (storyLive()) storyQueue!.pushAll(fresh);
+}
+/** 不会再有新句子了：读完写好的就停 */
+function storyEnd() {
+  story.done = true;
+  if (long.value) long.value.over = true;
+  if (storyLive()) storyQueue!.end();
+}
 
 /** 讲一个新的：genre 是点的题材；request 是你说的原话（开着麦说的"换一个科幻的"），存进聊天、交给她照着来 */
 async function newStory(want: { genre?: string; request?: string } = {}) {
   const run = (storyRun += 1);
   genreOpen.value = false;
+  longOpen.value = false;
   // 她在连麦里正回着、上一个故事还在写：先停下来（只留说出口的）
   await link.interrupt();
   await stopWriting();
   if (run !== storyRun) return;
   line.value = '';
-  Object.assign(story, { title: '', genre: want.genre ?? '', sentences: [], index: -1, playing: true, done: false });
+  storyIssue.value = '';
+  Object.assign(story, { genre: want.genre ?? '', sentences: [], marks: [], index: -1, playing: true, writing: false, done: false });
+  if (longMin.value) {
+    // 长故事讲着时换一个：时间接着算；讲完了、关过、快到时间了（换一个却什么都不讲）：重新算
+    const L = longGoing();
+    const prev = L && L.targetMs - L.playedMs > 2 * LONG_MIN_NEW_MS ? L : null;
+    long.value = newLongRun(longMin.value, want.genre ?? '', prev);
+    long.value.request = want.request;
+    readFrom(0);
+    return;
+  }
+  long.value = null;
+  story.writing = true;
+  story.marks.push({ at: 0, title: '', genre: story.genre });
+  const mark = story.marks[0]!;
   const stream = new SentenceStream();
   const genres = [...new Set(told.map((t) => t.genre).filter(Boolean))];
   const input = [
@@ -279,36 +346,229 @@ async function newStory(want: { genre?: string; request?: string } = {}) {
     onText: (full) => {
       const parts = run === storyRun ? splitTitle(full) : null;
       if (!parts) return;
-      story.title = parts.title;
-      const fresh = stream.feed(parts.body);
-      story.sentences.push(...fresh);
-      // 暂停时只攒着，继续时从停下的那句读
-      if (storyLive()) storyQueue!.pushAll(fresh);
+      mark.title = parts.title;
+      addSentences(stream.feed(parts.body));
     },
   });
   if (run !== storyRun) return;
+  story.writing = false;
   if (r === null) {
     story.playing = false;
     storyQueue?.stop();
     return;
   }
-  const parts = splitTitle(r.text) ?? { title: story.title, body: r.text };
-  story.title = parts.title;
-  const rest = stream.flush(parts.body);
-  story.sentences.push(...rest);
-  story.done = true;
+  const parts = splitTitle(r.text) ?? { title: mark.title, body: r.text };
+  mark.title = parts.title;
+  addSentences(stream.flush(parts.body));
   if (!story.sentences.length) {
+    story.done = true;
     story.playing = false;
     storyQueue?.stop();
     // 只写出了标题：回复被截断了。你开口打断的不算
     if (!r.interrupted) line.value = '（故事只写出了标题就停了：回复被截断了。可以在"我的 → 预设 → 功能 → 哄睡"里调大"最长回复"再试）';
     return;
   }
-  if (story.title) told.push({ title: story.title, genre: story.genre });
-  if (storyLive()) {
-    storyQueue!.pushAll(rest);
-    storyQueue!.end();
+  if (mark.title) told.push({ title: mark.title, genre: story.genre });
+  // 讲着讲着打开了长故事：这个讲完接着讲下一个
+  const L = longGoing();
+  if (L) {
+    L.title = mark.title;
+    longNext();
+    return;
   }
+  storyEnd();
+}
+
+// —— 长故事：按"哄睡 · 长故事"预设一段一段地写（开头 / 接着讲，加上这一段收不收尾），快读完了再写下一段；
+//    一个故事讲完还没到时间就再讲一个，到时间了把正在讲的这个收尾。时间只在讲着的时候走（暂停时停） ——
+/** 剩下没读的不到这么久就写下一段（写出第一句要几秒到十几秒，之后写得比读得快） */
+const LONG_LEAD_MS = 45_000;
+/** 还没量出来时按这个估计读得多快（字 / 秒，算标点）；讲满一分钟以后按实际读的 */
+const LONG_RATE = 4.5;
+/** 还没写过不收尾的一段时，估计一段多少字（"哄睡 · 长故事"预设里写的是一段 1000–1500 字） */
+const LONG_PART_GUESS = 1250;
+/** 讲完一个故事还剩不到这么久就不再讲新的 */
+const LONG_MIN_NEW_MS = 60_000;
+interface LongRun {
+  /** 一共讲多久；0：长故事关掉了，讲完正在讲的这个就停 */
+  targetMs: number;
+  /** 已经讲了多久（暂停时不算） */
+  playedMs: number;
+  /** 已经开始读的字数（量读得多快） */
+  heardChars: number;
+  genre: string;
+  /** 你说的原话（换一个科幻的）：只交给下一个故事的开头 */
+  request?: string;
+  /** 正在讲的这个故事：名字、讲了几段、多少字；open：上一段没收尾，还要接着讲 */
+  title: string;
+  parts: number;
+  chars: number;
+  open: boolean;
+  /** 不收尾的那几段各写了多少字：估计一段多长，好知道哪一段该收尾 */
+  sizes: number[];
+  over: boolean;
+}
+const long = ref<LongRun | null>(null);
+const longOpen = ref(false);
+/** 还在讲的这一轮长故事（讲到时间了、关了的不算） */
+const longGoing = (): LongRun | null => (long.value && !long.value.over ? long.value : null);
+function newLongRun(min: number, genre: string, prev: LongRun | null = null): LongRun {
+  return {
+    targetMs: min * 60_000,
+    playedMs: prev?.playedMs ?? 0,
+    heardChars: prev?.heardChars ?? 0,
+    genre,
+    title: '',
+    parts: 0,
+    chars: 0,
+    open: false,
+    sizes: [...(prev?.sizes ?? [])],
+    over: false,
+  };
+}
+const longLabel = (m: number) => (m >= 60 ? `${m / 60} 小时` : `${m} 分钟`);
+/** 读得多快（字 / 秒） */
+function readRate(L: LongRun): number {
+  return L.playedMs >= 60_000 && L.heardChars >= 200 ? (L.heardChars / L.playedMs) * 1000 : LONG_RATE;
+}
+/** 写好了、还没读到的字数 */
+function unreadChars(): number {
+  let n = 0;
+  for (let i = Math.max(0, story.index + 1); i < story.sentences.length; i += 1) n += story.sentences[i]!.length;
+  return n;
+}
+/** 读完写好的以后还剩多久、大约多少字 */
+function longLeft(L: LongRun): { ms: number; chars: number } {
+  const rate = readRate(L);
+  const ms = L.targetMs - L.playedMs - (unreadChars() / rate) * 1000;
+  return { ms, chars: Math.max(0, Math.round((ms / 1000) * rate)) };
+}
+
+/** 估计一段多少字：写过的不收尾的段的平均 */
+const partChars = (L: LongRun) => (L.sizes.length ? L.sizes.reduce((a, b) => a + b, 0) / L.sizes.length : LONG_PART_GUESS);
+
+/** 快读完了：接着写下一段（够不够再写一段决定这一段收不收尾），或者再讲一个；到时间了就停 */
+function longNext() {
+  const L = longGoing();
+  if (!L || story.writing || !story.playing || mode.value !== 'story' || night.value) return;
+  if ((unreadChars() / readRate(L)) * 1000 > LONG_LEAD_MS) return;
+  const left = longLeft(L);
+  const last = L.targetMs === 0 || left.chars <= partChars(L) * 1.5;
+  if (L.open) void longPart(L, { first: false, last });
+  else if (L.targetMs > 0 && left.ms >= LONG_MIN_NEW_MS) void longPart(L, { first: true, last });
+  else storyEnd();
+}
+
+/** 场景任务里这一段的情况（只放数据；怎么讲在"哄睡 · 长故事"预设里） */
+function longInput(L: LongRun, want: { first: boolean; last: boolean }, request?: string): string {
+  const min = (ms: number) => Math.max(0, Math.round(ms / 60_000));
+  const left = longLeft(L);
+  const lines = [nowLine()];
+  if (L.targetMs === 0) lines.push(`长故事：已经讲了 ${min(L.playedMs)} 分钟，${userName.value}把长故事关了，正在讲的这个故事讲完就停。`);
+  else
+    lines.push(
+      `长故事：一共讲 ${min(L.targetMs)} 分钟，已经讲了 ${min(L.playedMs)} 分钟，` +
+        (left.ms >= 30_000 ? `这一段开始时还剩大约 ${Math.max(1, min(left.ms))} 分钟（照你读的快慢，大约 ${Math.round(left.chars / 50) * 50} 字）。` : '时间到了。'),
+    );
+  // 照现在的时间，这个故事算上这一段还能讲几段（好安排故事走多远）
+  const ahead = Math.max(2, Math.round(left.chars / partChars(L)));
+  if (want.first) {
+    if (L.genre) lines.push(`题材：${L.genre}。`);
+    if (request) lines.push(`${userName.value}刚才说："${request}"。`);
+    const genres = [...new Set(told.map((t) => t.genre).filter(Boolean))];
+    if (!L.genre && !request && genres.length) lines.push(`今晚讲过的题材：${genres.join('、')}。`);
+    if (told.length) lines.push(`今晚已经讲过：${told.map((t) => `《${t.title}》`).join('、')}。`);
+  } else {
+    lines.push(`正在讲：${L.title ? `《${L.title}》` : '上面这个故事'}，已经讲了 ${L.parts} 段（约 ${L.chars} 字），这是第 ${L.parts + 1} 段。`);
+    const tail = story.sentences.slice(-3).join('');
+    if (tail) lines.push(`上一段停在："${tail}"`);
+  }
+  if (!want.last) lines.push(`照现在的时间，这个故事算上这一段还能讲大约 ${ahead} 段。`);
+  return lines.join('\n');
+}
+
+/** 写长故事的一段：first 是新故事的开头（第一行是《故事名》），last 是这个故事的最后一段 */
+async function longPart(L: LongRun, want: { first: boolean; last: boolean }) {
+  const run = storyRun;
+  story.writing = true;
+  const request = want.first ? L.request : undefined;
+  L.request = undefined;
+  const at = story.sentences.length;
+  let mark: (typeof story.marks)[number] | null = null;
+  if (want.first) {
+    story.marks.push({ at, title: '', genre: L.genre });
+    mark = story.marks[story.marks.length - 1]!;
+  }
+  const n = want.first ? 1 : L.parts + 1;
+  /** 接着讲的段不该有故事名：开头是这个故事的名字才去掉（正文一开头提到的书名不当成故事名） */
+  const split = (full: string) => {
+    const p = splitTitle(full);
+    return !want.first && p?.title && p.title !== L.title ? { title: '', body: full.trimStart() } : p;
+  };
+  const stream = new SentenceStream();
+  const r = await askHer(want.first ? 'sleep-long-first' : 'sleep-long-next', longInput(L, want, request), {
+    use: 'sleep-story-long',
+    flags: [want.last ? 'sleep-long-last' : 'sleep-long-more'],
+    cue: `长故事 · 第 ${n} 段`,
+    userText: request,
+    onText: (full) => {
+      const parts = run === storyRun ? split(full) : null;
+      if (!parts) return;
+      if (mark && parts.title) mark.title = parts.title;
+      addSentences(stream.feed(parts.body));
+    },
+  });
+  if (run !== storyRun) return;
+  story.writing = false;
+  if (r === null) {
+    // 写好的照常读完；还没有字时原因在字幕的位置，没接通的原因在提示条里
+    if (story.sentences.length && companionStatus.value.live) storyIssue.value = `长故事没接着写下去：${lastFail || '没有写出来'}`;
+    storyEnd();
+    return;
+  }
+  const parts = split(r.text) ?? { title: mark?.title ?? '', body: r.text };
+  if (mark && parts.title) mark.title = parts.title;
+  addSentences(stream.flush(parts.body));
+  const chars = story.sentences.slice(at).join('').length;
+  if (!chars) {
+    // 只写出了标题：回复被截断了。你开口打断的不算
+    if (!r.interrupted) storyIssue.value = '这一段只写出了标题就停了：回复被截断了。可以在"我的 → 预设 → 功能 → 哄睡 · 长故事"里调大"最长回复"';
+    if (mark) story.marks.pop();
+    storyEnd();
+    return;
+  }
+  if (want.first) {
+    L.title = mark?.title ?? '';
+    L.parts = 0;
+    L.chars = 0;
+    if (L.title) told.push({ title: L.title, genre: L.genre });
+  }
+  L.parts += 1;
+  L.chars += chars;
+  if (!want.last) L.sizes.push(chars);
+  L.open = !want.last;
+  longNext();
+}
+
+/**
+ * 换长故事讲多久：讲着的这一轮跟着改（关掉时把正在讲的这个收尾就停）；
+ * 讲着一个普通的故事时打开：这个讲完接着讲下一个，从现在开始算时间
+ */
+function setLong(m: number | null) {
+  longMin.value = m;
+  const L = longGoing();
+  if (L) {
+    L.targetMs = m ? m * 60_000 : 0;
+    longNext();
+    return;
+  }
+  const telling = story.sentences.length > 0 && !(story.done && story.index < 0);
+  if (!m || !telling || mode.value !== 'story') return;
+  const run = newLongRun(m, story.genre);
+  run.title = shownStory.value?.title ?? '';
+  long.value = run;
+  story.done = false;
+  longNext();
 }
 
 function toggleStory() {
@@ -317,7 +577,8 @@ function toggleStory() {
     stopSpeech();
     return;
   }
-  if (!story.sentences.length || (story.done && story.index < 0)) {
+  // 还没写出第一句就暂停了：继续时接着等这一个，不重新讲
+  if ((!story.sentences.length && !story.writing) || (story.done && story.index < 0)) {
     void newStory();
     return;
   }
@@ -549,8 +810,11 @@ async function leave() {
   scenePlace.value = null;
   sceneFigure.value = { key: '', name: '' };
   genreOpen.value = false;
+  longOpen.value = false;
   storyRun += 1;
   story.playing = false;
+  story.writing = false;
+  long.value = null;
   await link.hangUp();
   stopSpeech();
   await stopWriting();
@@ -572,8 +836,17 @@ watch(
 // —— 定时：到点她说最后一句晚安，挂断连麦，白噪音和音乐渐弱，她也睡着 ——
 const sleepAt = ref<number | null>(null);
 const now = ref(Date.now());
+let tickAt = Date.now();
 const clockTimer = setInterval(() => {
-  now.value = Date.now();
+  const t = Date.now();
+  // 长故事的时间只在讲着的时候走；后台时计时器一分钟才走一次，挂起很久回来的那一下不算
+  const dt = t - tickAt;
+  tickAt = t;
+  now.value = t;
+  if (long.value && story.playing && mode.value === 'story' && !night.value && dt < 90_000) {
+    long.value.playedMs += dt;
+    longNext();
+  }
   if (sleepAt.value !== null && now.value >= sleepAt.value) void goNight(true);
 }, 1000);
 function armTimer() {
@@ -592,8 +865,11 @@ async function goNight(say: boolean) {
   sleepAt.value = null;
   night.value = true;
   genreOpen.value = false;
+  longOpen.value = false;
   storyRun += 1;
   story.playing = false;
+  story.writing = false;
+  long.value = null;
   await immersion.value?.halt();
   // 连麦挂断（她说到一半的只留说出口的），麦克风关掉
   await link.hangUp();
@@ -658,6 +934,29 @@ const shownLine = computed(() => {
   return line.value || '今晚想怎么睡？';
 });
 const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?? '');
+/** 左上角：长故事讲了几分钟 / 一共几分钟 */
+const longProgress = computed(() => {
+  const L = long.value;
+  if (!L || (L.over && !story.playing)) return '';
+  const played = Math.floor(L.playedMs / 60_000);
+  return L.targetMs ? `长故事 ${played}/${Math.round(L.targetMs / 60_000)} 分钟` : `长故事 ${played} 分钟 · 讲完这个就停`;
+});
+/** 长故事面板下面的一句：怎么讲；定时比长故事先到时说一声 */
+const longNote = computed(() => {
+  const m = longMin.value;
+  if (!m) return `讲一个就停。打开长故事，${her.value.pronoun}一段一段接着写、边写边读，讲完一个还没到时间就再讲一个`;
+  const parts = [`连着讲 ${longLabel(m)}：一段一段接着写，讲完一个还没到时间就再讲一个；暂停时不算时间`];
+  if (timerMin.value && timerMin.value < m) parts.push(`定时是 ${timerMin.value} 分钟，到点会先停（定时在卧室里改）`);
+  return parts.join('。');
+});
+function toggleLongPanel() {
+  longOpen.value = !longOpen.value;
+  if (longOpen.value) genreOpen.value = false;
+}
+function toggleGenrePanel() {
+  genreOpen.value = !genreOpen.value;
+  if (genreOpen.value) longOpen.value = false;
+}
 </script>
 
 <template>
@@ -741,8 +1040,9 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
             </template>
             <template v-else>
               <span class="i-lucide-book-heart shrink-0 text-accent-ink" />
-              <span class="truncate">{{ story.title ? `《${story.title}》` : '睡前故事' }}</span>
-              <template v-if="story.genre"><span class="dot" /><span class="shrink-0">{{ story.genre }}</span></template>
+              <span class="truncate">{{ shownStory?.title ? `《${shownStory.title}》` : '睡前故事' }}</span>
+              <template v-if="shownStory?.genre"><span class="dot" /><span class="shrink-0">{{ shownStory.genre }}</span></template>
+              <template v-if="longProgress"><span class="dot" /><span class="num shrink-0" data-testid="story-long-progress">{{ longProgress }}</span></template>
             </template>
             <template v-if="remaining"><span class="dot" /><span class="num shrink-0">还剩 {{ remaining }}</span></template>
           </div>
@@ -799,7 +1099,10 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
         <div v-else class="bottom">
           <div ref="storyEl" class="story serif" :class="{ idle: !story.playing }">
             <template v-if="story.sentences.length">
-              <span v-for="(s, i) in story.sentences" :key="i" :data-s="i" :class="{ now: i === story.index, read: story.index >= 0 && i < story.index }">{{ s }}</span>
+              <template v-for="(s, i) in story.sentences" :key="i">
+                <span v-if="titleAt[i]" class="next-title">《{{ titleAt[i] }}》</span>
+                <span :data-s="i" :class="{ now: i === story.index, read: story.index >= 0 && i < story.index }">{{ s }}</span>
+              </template>
             </template>
             <span v-else-if="writing">{{ her.pronoun }}在想今晚讲什么……</span>
             <span v-else>{{ line || `点 ▶ 让${her.pronoun}现编一个睡前故事，一边写一边读给你听。` }}</span>
@@ -808,6 +1111,16 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
             <button type="button" class="genre" @click="newStory()"><span class="i-lucide-dices" />随便</button>
             <button v-for="g in GENRES" :key="g.label" type="button" class="genre" :class="{ on: story.genre === g.label }" @click="newStory({ genre: g.label })">{{ g.label }}</button>
           </div>
+          <template v-if="longOpen">
+            <div class="genres" role="group" aria-label="长故事讲多久" data-testid="story-long-options">
+              <button type="button" class="genre" :class="{ on: !longMin }" :aria-pressed="!longMin" @click="setLong(null)">讲一个</button>
+              <button v-for="m in LONG_MINUTES" :key="m" type="button" class="genre num" :class="{ on: longMin === m }" :aria-pressed="longMin === m" @click="setLong(m)">
+                {{ longLabel(m) }}
+              </button>
+            </div>
+            <p class="float-line">{{ longNote }}</p>
+          </template>
+          <p v-if="storyIssue" class="float-line" data-testid="story-issue">{{ storyIssue }}</p>
           <p v-if="voiceLine" class="float-line" data-testid="story-voice">{{ voiceLine }}</p>
           <Waveform v-if="story.playing && speaking" :level="level" tone="rgba(255,255,255,0.7)" />
           <div class="bar">
@@ -816,7 +1129,18 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
             <button type="button" class="bar-btn icon" :class="{ on: listening }" :aria-pressed="listening" :aria-label="listening ? '语音口令：开着（说一句就换故事）' : '语音口令：关着'" data-testid="story-mic" @click="toggleVoiceCmd">
               <span :class="listening ? 'i-lucide-mic' : 'i-lucide-mic-off'" />
             </button>
-            <button type="button" class="bar-btn" :class="{ on: genreOpen }" :aria-expanded="genreOpen" data-testid="story-genre" @click="genreOpen = !genreOpen"><span class="i-lucide-shuffle" />换一个</button>
+            <button
+              type="button"
+              class="bar-btn icon"
+              :class="{ on: longOpen || !!longMin }"
+              :aria-expanded="longOpen"
+              :aria-label="longMin ? `长故事：连着讲 ${longLabel(longMin)}` : '长故事：关着（讲一个就停）'"
+              data-testid="story-long"
+              @click="toggleLongPanel"
+            >
+              <span class="i-lucide-hourglass" />
+            </button>
+            <button type="button" class="bar-btn" :class="{ on: genreOpen }" :aria-expanded="genreOpen" data-testid="story-genre" @click="toggleGenrePanel"><span class="i-lucide-shuffle" />换一个</button>
             <button type="button" class="round play" :aria-label="story.playing ? '暂停' : '播放'" data-testid="story-play" @click="toggleStory">
               <span :class="story.playing ? 'i-lucide-pause' : 'i-lucide-play'" />
             </button>
@@ -856,6 +1180,13 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
       <div class="flex gap-2">
         <button v-for="t in [15, 30, 60]" :key="t" class="chip-opt num" :class="{ on: timerMin === t }" @click="timerMin = t">{{ t }} 分钟</button>
         <button class="chip-opt" :class="{ on: timerMin === null }" @click="timerMin = null">不定时</button>
+      </div>
+    </div>
+    <div class="mt-3.5">
+      <div class="text-[12.5px] text-ink-3 mb-1.5">故事讲多久（长故事：一段一段接着写，讲完一个还没到时间就再讲一个）</div>
+      <div class="flex gap-1.5 flex-wrap" data-testid="sleep-long-options">
+        <button class="chip-opt tight" :class="{ on: !longMin }" @click="setLong(null)">讲一个</button>
+        <button v-for="m in LONG_MINUTES" :key="m" class="chip-opt tight num" :class="{ on: longMin === m }" @click="setLong(m)">{{ longLabel(m) }}</button>
       </div>
     </div>
     <label class="flex items-center justify-between gap-3 mt-3.5">
@@ -975,6 +1306,10 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
+}
+/* 一排五个（故事讲多久）：窄一点，手机上放得下一排 */
+.chip-opt.tight {
+  padding: 0 10px;
 }
 
 /* —— 全屏的画面 —— */
@@ -1233,6 +1568,13 @@ const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?
 }
 .story.idle {
   color: rgba(255, 255, 255, 0.8);
+}
+/* 长故事里下一个故事的名字 */
+.story .next-title {
+  display: block;
+  margin: 14px 0 4px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.82);
 }
 .genres {
   display: flex;

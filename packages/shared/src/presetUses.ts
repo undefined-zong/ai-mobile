@@ -10,8 +10,8 @@ import { SOCIAL_TASKS } from './types/social.ts';
  * - 小剧场（番外）、总结、配图（image）、节律：选一个预设；
  * - 一起做事时画的图（image:study 等）：选一个生图预设，或者"跟随配图"（用配图选的那个）；
  * - 心跳：打字聊用"心跳"（scene:heart），连麦用"心跳 · 语音"（heart-voice），玩具的控制指令用"控制指令"（device），背景图用 image:heart。
- * - 哄睡：连麦、故事、定时到点的晚安用"哄睡"（scene:sleep），"场景"模式（挑一个睡前的地方、像约会那样沉浸地陪你睡着）用"哄睡 · 场景"（sleep-scene），
- *   连麦时铺满整屏的图用 image:sleep。
+ * - 哄睡：连麦、故事、定时到点的晚安用"哄睡"（scene:sleep），故事打开"长故事"（连着讲 10 分钟到 1 小时，一段一段接着写）时用"哄睡 · 长故事"（sleep-story-long），
+ *   "场景"模式（挑一个睡前的地方、像约会那样沉浸地陪你睡着）用"哄睡 · 场景"（sleep-scene），连麦时铺满整屏的图用 image:sleep。
  * - 一起游戏：海龟汤用 scene:game，真心话大冒险用"一起游戏 · 真心话大冒险"（game-truthdare），飞行棋用"一起游戏 · 飞行棋"（game-flight，选的预设就是棋盘），
  *   装修小屋用"一起游戏 · 装修小屋"（game-decor）。
  * - 创意工坊：写小说用"小说"预设（novel，调"创作 · 小说"的 API），画画用"一起游戏 · 创意工坊"的生图预设（game-workshop-image，可以跟随配图），
@@ -51,6 +51,7 @@ export type PresetUseId =
   | 'parallel-capture'
   | 'heart-voice'
   | 'sleep-scene'
+  | 'sleep-story-long'
   | 'game-truthdare'
   | 'game-flight'
   | 'game-decor'
@@ -173,6 +174,14 @@ export const PRESET_USES: PresetUse[] = [
     label: '哄睡 · 场景',
     desc: '哄睡的"场景"模式：挑一个睡前的地方（列车、温泉、飞机、林间小屋……），Ta像约会那样一段一段沉浸地陪你睡着',
     icon: 'i-lucide-tent-tree',
+    follow: null,
+  },
+  {
+    id: 'sleep-story-long',
+    category: 'feature',
+    label: '哄睡 · 长故事',
+    desc: '哄睡的故事打开"长故事"时：连着讲 10 分钟、20 分钟、30 分钟或 1 小时，一段一段接着写、边写边读，一个讲完还没到时间就再讲一个',
+    icon: 'i-lucide-hourglass',
     follow: null,
   },
   {

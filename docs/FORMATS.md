@@ -67,6 +67,7 @@ App 认的各种写法集中在这一页：模型回复里夹带的隐藏标签�
 | feature-study.json | scene:study | `study-start` `study-break` `study-chat` `study-stuck` `study-end` |
 | feature-sleep.json | scene:sleep | `sleep-call` `sleep-whisper` `sleep-story` `sleep-end` |
 | feature-sleep-scene.json | sleep-scene | `sleep-scene-start` `sleep-scene-turn` `sleep-scene-end` |
+| feature-sleep-story.json | sleep-story-long | `sleep-long-first` `sleep-long-next`，另外打开 `sleep-long-more`（这一段不收尾）或 `sleep-long-last`（收尾） |
 | feature-music.json | scene:music | `music-batch` `music-chat` |
 | feature-watch.json | scene:watch | `watch-batch` `watch-chat` `watch-pause` `watch-end` `watch-link` |
 | feature-read.json | scene:read | `read-batch` `read-note` `read-chapter-end` `read-chat` `read-ocr` |
