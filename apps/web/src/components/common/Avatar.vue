@@ -38,18 +38,19 @@ const bg = computed(
   position: relative;
   flex-shrink: 0;
   display: inline-block;
-  border-radius: 50%;
+  /* 真实风格（参考微信）里是圆角方块：--avatar-radius 在 base.css 的 .real-style 上 */
+  border-radius: var(--avatar-radius, 50%);
   overflow: visible;
 }
 .avatar-img {
   display: block;
   width: 100%;
   height: 100%;
-  border-radius: 50%;
+  border-radius: var(--avatar-radius, 50%);
   object-fit: cover;
 }
 .avatar-fig {
-  border-radius: 50%;
+  border-radius: var(--avatar-radius, 50%);
   overflow: hidden;
 }
 .avatar.has-ring {

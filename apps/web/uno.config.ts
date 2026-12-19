@@ -11,8 +11,9 @@ export default defineConfig({
       include: [/\.(vue|ts|html)($|\?)/],
     },
   },
-  // 不用 [属性:值] 这种"任意属性"写法；屏蔽它，免得把歌词时间戳 [00:12.20]、控制标签 [expr:smile] 当成样式
-  blocklist: [/^\[.*\]$/],
+  // 不用 [属性:值] 这种"任意属性"写法；屏蔽它，免得把歌词时间戳 [00:12.20]、控制标签 [expr:smile] 当成样式。
+  // 单独的 me 也屏蔽：气泡、编辑框、场景里"我这边"的类名都叫 me，会被当成 margin-inline-end: 1rem，你的气泡离右边多空出一截
+  blocklist: [/^\[.*\]$/, 'me'],
   presets: [
     presetWind3(),
     presetIcons({

@@ -37,6 +37,20 @@ export function dividerTime(ts: number, now = Date.now()): string {
   return `${day} ${hhmm(ts)}`;
 }
 
+/**
+ * 真实风格（参考微信）的时间分隔条：今天只写时间 "07:30"，"昨天 23:41"，一周内 "星期六 20:10"，
+ * 今年 "12月1日 07:30"，更早 "2025年12月1日 07:30"
+ */
+export function wechatDividerTime(ts: number, now = Date.now()): string {
+  const off = dayOffset(ts, now);
+  const d = new Date(ts);
+  if (off === 0) return hhmm(ts);
+  if (off === -1) return `昨天 ${hhmm(ts)}`;
+  if (off > -7) return `星期${'日一二三四五六'[d.getDay()]} ${hhmm(ts)}`;
+  const md = `${d.getMonth() + 1}月${d.getDate()}日 ${hhmm(ts)}`;
+  return d.getFullYear() === new Date(now).getFullYear() ? md : `${d.getFullYear()}年${md}`;
+}
+
 export function weekday(ts: number): string {
   return WEEKDAYS[new Date(ts).getDay()] ?? '';
 }

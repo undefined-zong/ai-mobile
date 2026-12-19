@@ -119,6 +119,17 @@
   border: 1px solid var(--border);
 }
 
+/* 真实风格（参考微信，base.css 里的 .real-style）：白卡片压在浅灰底上，不描边；圆角收小 */
+:root:root.real-style {
+  --van-cell-group-inset-radius: 10px;
+  --van-button-radius: 8px;
+  --van-popup-round-radius: 12px;
+  --van-dialog-radius: 12px;
+}
+.real-style .van-cell-group--inset {
+  border-color: transparent;
+}
+
 .van-popup {
   color: var(--ink);
 }

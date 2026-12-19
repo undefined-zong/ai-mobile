@@ -85,3 +85,21 @@ export function einkAccentPalette(): Record<string, string> {
     '--van-button-primary-color': '#ffffff',
   };
 }
+
+/**
+ * 真实风格（外观 → 真实风格，参考微信）的点缀色：一律微信绿，不跟角色、不跟配色。
+ * 主按钮、开关、选中都是绿底白字；我发的气泡白天是浅绿 #95EC69、夜里是深一点的绿，气泡里的字都是黑的。
+ */
+export function realAccentPalette(theme: ThemeName): Record<string, string> {
+  const dark = theme === 'dark';
+  const green = '#07c160';
+  return {
+    ...accentPalette(green, theme),
+    // 绿字：白底上 #07C160 太浅看不清，压深一点；夜里原色就够亮
+    '--accent-ink': dark ? '#2fc876' : '#06934b',
+    '--on-accent': '#ffffff',
+    '--bubble-me': dark ? '#28b561' : '#95ec69',
+    '--on-bubble-me': dark ? '#06140b' : '#191919',
+    '--van-button-primary-color': '#ffffff',
+  };
+}

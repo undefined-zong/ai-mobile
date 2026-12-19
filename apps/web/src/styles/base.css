@@ -355,6 +355,19 @@ html.is-sorting * {
   border-color: var(--border) !important;
 }
 
+/*
+ * 真实风格（外观 → 真实风格，参考微信；<html>.real-style，stores/appearance.ts）：
+ * 颜色在 theme/palettes.ts 的 realVars、utils/color.ts 的 realAccentPalette；气泡、顶栏、输入栏、页签、消息列表的样子
+ * 在各自的组件里（.real-style …，scoped 样式只给最后一段加组件标记，前面的 .real-style 照样认 <html> 上的类）。这里只放全局的：头像是圆角方块，卡片、按钮的圆角收小。
+ */
+:root.real-style {
+  --avatar-radius: 10%;
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+}
+
 /* ---------- 设置页通用 ---------- */
 .group-title {
   display: flex;

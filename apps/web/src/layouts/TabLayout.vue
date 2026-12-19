@@ -64,6 +64,18 @@ const { tabs, isActive, immersive } = useNavTabs();
 .tab-item.is-active {
   color: var(--accent-ink);
 }
+/* 真实风格（参考微信，<html>.real-style）：实色底栏，没选中的是深色、选中的是绿色 */
+.real-style .tabbar {
+  background: var(--bar-2, var(--glass-strong));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.real-style .tab-item {
+  color: var(--ink);
+}
+.real-style .tab-item.is-active {
+  color: var(--accent);
+}
 .tab-avatar {
   display: block;
   opacity: 0.72;

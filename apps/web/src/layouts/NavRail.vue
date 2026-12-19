@@ -69,6 +69,18 @@ const { tabs, isActive } = useNavTabs();
 .rail-item.is-active .rail-icon {
   background: var(--accent-soft);
 }
+/* 真实风格（参考微信，<html>.real-style）：实色侧栏，没选中的是深色、选中的是绿色 */
+.real-style .rail {
+  background: var(--bar-2, var(--glass-strong));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.real-style .rail-item {
+  color: var(--ink-2);
+}
+.real-style .rail-item.is-active {
+  color: var(--accent);
+}
 @media (hover: hover) {
   .rail-item:not(.is-active):hover .rail-icon {
     background: var(--panel);

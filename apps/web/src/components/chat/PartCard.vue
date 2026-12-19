@@ -603,6 +603,17 @@ async function connectToys() {
   color: var(--ink);
   text-align: left;
 }
+/* 真实风格（参考微信，<html>.real-style）：卡片小圆角、不描边；你发的语音、照片是绿底 */
+.real-style .pcard {
+  border-radius: 6px;
+  border-color: transparent;
+}
+.real-style .voice.mine,
+.real-style .photo.mine {
+  background: var(--bubble-me);
+  border-color: transparent;
+  color: var(--on-bubble-me);
+}
 .voice {
   min-width: 170px;
 }

@@ -5,6 +5,7 @@ import { showToast } from 'vant';
 import { useRouter } from 'vue-router';
 import StickerImage from '@/components/common/StickerImage.vue';
 import { VoiceRecorder, type VoiceRecording } from '@/services/recorder';
+import { useAppearanceStore } from '@/stores/appearance';
 import { useStickerStore } from '@/stores/stickers';
 
 /** 输入栏：文字 / 按住说话 / 表情包面板 / ＋面板（相册、拍照、一起听歌、约会、戳一戳、健身、学习、哄睡、休息、共同的家、心跳、平行时空……）；compact 时没有＋面板 */
@@ -22,6 +23,9 @@ const emit = defineEmits<{
   (e: 'sticker', sticker: { name: string; url: string; pack: string }): void;
 }>();
 
+/** 真实风格（外观 → 真实风格，参考微信）：语音键是圆圈里的声波，输入框是白色小圆角方块，有字时＋换成绿色的"发送" */
+const looks = useAppearanceStore();
+const real = computed(() => looks.settings.realStyle);
 const text = ref('');
 const voiceMode = ref(false);
 const plusOpen = ref(false);
@@ -190,7 +194,8 @@ defineExpose({ focus: () => input.value?.focus() });
       <!-- 输入栏最前面放页面自己的按钮（聚焦首页的"一起"） -->
       <slot name="lead" />
       <button class="icon-btn shrink-0" :aria-label="voiceMode ? '切换到键盘' : '切换到语音'" @click="toggleVoice">
-        <span :class="voiceMode ? 'i-lucide-keyboard' : 'i-lucide-mic'" class="text-[21px] text-ink-2" />
+        <span v-if="real" class="ring-ico" aria-hidden="true"><span :class="voiceMode ? 'i-lucide-keyboard' : 'i-lucide-wifi wave-ico'" /></span>
+        <span v-else :class="voiceMode ? 'i-lucide-keyboard' : 'i-lucide-mic'" class="text-[21px] text-ink-2" />
       </button>
       <button
         v-if="voiceMode"
@@ -222,10 +227,12 @@ defineExpose({ focus: () => input.value?.focus() });
         <span class="i-lucide-smile text-[23px]" :class="stickerOpen ? 'text-accent-ink' : 'text-ink-2'" />
       </button>
       <button v-if="busy" class="send stop" aria-label="停止生成" @click="emit('stop')">
-        <span class="i-lucide-square text-[15px]" />
+        <template v-if="real">停止</template>
+        <span v-else class="i-lucide-square text-[15px]" />
       </button>
       <button v-else-if="text.trim()" class="send" aria-label="发送" @click="send">
-        <span class="i-lucide-send-horizontal text-[18px]" />
+        <template v-if="real">发送</template>
+        <span v-else class="i-lucide-send-horizontal text-[18px]" />
       </button>
       <button v-else-if="!compact" class="icon-btn shrink-0" aria-label="更多" @click="togglePlus">
         <span class="i-lucide-circle-plus text-[23px] text-ink-2 transition-transform" :class="{ 'rotate-45': plusOpen }" />
@@ -434,5 +441,73 @@ defineExpose({ focus: () => input.value?.focus() });
 }
 .compact .bar {
   padding: 6px;
+}
+/*
+ * 真实风格（参考微信，<html>.real-style）：实色的输入栏；输入框、"按住 说话"是小圆角方块，不描边；
+ * 图标是深色线条；"发送""停止"是小方块按钮；＋面板里的图标垫白色圆角方块
+ */
+.real-style .composer {
+  background: var(--bar-2, var(--glass-strong));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.real-style .bar {
+  gap: 6px;
+  padding: 8px 8px;
+}
+.real-style .field {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--field, var(--surface));
+}
+.real-style .hold {
+  border: 0;
+  border-radius: 4px;
+  background: var(--field, var(--surface));
+}
+.real-style .hold.active {
+  background: var(--panel-2);
+}
+.real-style .bar .icon-btn > .text-ink-2 {
+  color: var(--ink);
+}
+.ring-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 27px;
+  height: 27px;
+  border: 1.6px solid var(--ink);
+  border-radius: 50%;
+  color: var(--ink);
+  font-size: 15px;
+}
+/* 声波：Wi-Fi 的图形转 90°，三道弧朝右，像微信的语音键 */
+.wave-ico {
+  transform: translateX(-1px) rotate(90deg);
+}
+.real-style .send {
+  width: auto;
+  min-width: 56px;
+  height: 34px;
+  margin-bottom: 3px;
+  padding: 0 12px;
+  border-radius: 4px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.real-style .send.stop {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.real-style .plus {
+  border-top: 1px solid var(--glass-line);
+  padding-top: 14px;
+}
+.real-style .plus-icon {
+  border-radius: 12px;
+  background: var(--field, var(--surface));
 }
 </style>

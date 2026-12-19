@@ -55,12 +55,17 @@ const emit = defineEmits<{
 
 const mine = computed(() => props.message.role === 'user');
 
-/** 你上传过头像时，你的消息右边也显示头像（没上传就不占地方） */
+/**
+ * 你上传过头像时，你的消息右边也显示头像（没上传就不占地方）。
+ * 真实风格（外观 → 真实风格，参考微信）：两边都一直有头像（你没上传就是名字的最后一个字），头像大一点，气泡是带小尖角的小圆角方块
+ */
 const chatStore = useChatStore();
 const looks = useAppearanceStore();
 const personaStore = usePersonaStore();
+const real = computed(() => looks.settings.realStyle);
+const avatarSize = computed(() => (real.value ? 40 : 34));
 const me = computed(() => personaStore.forChat(chatStore.chatById(props.message.chatId)));
-const showMyAvatar = computed(() => !!me.value && !!looks.imageUrl(looks.avatarKey('persona', me.value.id) ?? me.value.avatar));
+const showMyAvatar = computed(() => !!me.value && (real.value || !!looks.imageUrl(looks.avatarKey('persona', me.value.id) ?? me.value.avatar)));
 const narrator = computed(() => props.message.role === 'narrator' || props.message.role === 'system');
 const textParts = computed(() => props.message.parts.filter((p) => p.type === 'text' && p.text));
 const pokeParts = computed(() => props.message.parts.filter((p) => p.type === 'poke'));
@@ -217,7 +222,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
 
     <div v-else-if="blocks.length || cardParts.length || streaming || message.meta.error || message.meta.interrupted" class="row">
       <button v-if="!mine" type="button" class="ava-btn mt-0.5" :aria-label="`${character.name}这条消息的操作`" :aria-expanded="open" @click.stop="emit('toggle-tools')">
-        <Avatar :character="character" :size="34" />
+        <Avatar :character="character" :size="avatarSize" />
       </button>
       <div class="col" :class="{ editing, wide: wide && !editing }" @click="onColClick">
         <Transition name="tools">
@@ -277,7 +282,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
         <ErrorDetails v-if="message.meta.error" class="err-details" :detail="message.meta.errorDetail ?? message.meta.error" title="回复失败（点上面的 ↻ 重新生成）" max-height="220px" />
       </div>
       <button v-if="mine && showMyAvatar && me" type="button" class="ava-btn mt-0.5" aria-label="这条消息的操作" :aria-expanded="open" @click.stop="emit('toggle-tools')">
-        <PersonaAvatar :persona="me" :size="34" />
+        <PersonaAvatar :persona="me" :size="avatarSize" />
       </button>
     </div>
   </div>
@@ -444,6 +449,59 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   background: var(--accent-soft);
   color: var(--accent-ink);
   font-size: 13.5px;
+}
+/*
+ * 真实风格（参考微信，<html>.real-style）：小圆角方块的气泡，靠头像那一边有个小尖角（每个气泡都有，像连着发的几条）；
+ * 她的白（夜里深灰）、你的绿，都不描边。尖角是转 45° 的小方块，垫在字下面（z-index: -1，气泡自己是一层）
+ */
+.real-style .msg {
+  padding: 7px 12px;
+}
+.real-style .row {
+  gap: 11px;
+}
+.real-style .ava-btn {
+  border-radius: var(--avatar-radius, 50%);
+}
+.real-style .bubble {
+  position: relative;
+  z-index: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  border-radius: 4px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.real-style .bubble.ai {
+  border: 0;
+}
+.real-style .bubble::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 14px;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.real-style .bubble.ai::before {
+  left: -4px;
+}
+.real-style .bubble.me::before {
+  right: -4px;
+}
+.real-style .proactive {
+  color: var(--ink-3);
+}
+.real-style .frame {
+  width: calc(100% + 51px);
+  margin-left: -51px;
+}
+.real-style .frame.frame-mine {
+  width: 100%;
+  margin-left: 0;
 }
 .center-line {
   display: flex;

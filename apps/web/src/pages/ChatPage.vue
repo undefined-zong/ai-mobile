@@ -38,7 +38,7 @@ import { useMemoryStore } from '@/stores/memory';
 import { useMessageSettingsStore } from '@/stores/messageSettings';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useWeatherStore } from '@/stores/weather';
-import { dividerTime, hhmm } from '@/utils/time';
+import { dividerTime, hhmm, wechatDividerTime } from '@/utils/time';
 import { copyWithToast, showErrorDialog } from '@/utils/errors';
 import { cameraSupported } from '@/utils/camera';
 import { uid } from '@/utils/id';
@@ -503,12 +503,19 @@ const moreOpen = ref(false);
 const looks = useAppearanceStore();
 const wall = computed(() => looks.backgroundOf(chatId.value));
 const hasWall = computed(() => !!looks.imageUrl(wall.value?.assetKey));
+/**
+ * 真实风格（外观 → 真实风格，参考微信）：顶栏只有返回、居中的名字（她在打字时换成"对方正在输入…"）和 ⋯；
+ * 语音、视频通话在输入栏的＋里，剧场模式在 ⋯ 里。时间条按微信的写法（今天只写时间）
+ */
+const real = computed(() => looks.settings.realStyle);
+const timeLabel = (ts: number) => (real.value ? wechatDividerTime(ts) : dividerTime(ts));
 const wallOpen = ref(false);
 
 const presetLine = computed(() => (preset.value ? `正在用「${preset.value.name}」，点这里换` : '没有可用的预设，点这里看看'));
 const pendingSummary = computed(() => (chat.value ? pendingForSummary(chat.value, messages.value).length : 0));
 
 const moreActions = computed(() => [
+  ...(real.value ? [{ name: '剧场模式', subname: `${characterPronoun(character.value)}的立绘 + 对话框`, key: 'stage' }] : []),
   { name: '聊天背景', subname: looks.hasOwnBackground(chatId.value) ? '这个聊天单独设置了' : '跟随外观里的通用背景', key: 'background' },
   { name: '查看提示词', subname: '按预设组装后的完整提示（含世界书、记忆、环境）', key: 'inspect' },
   { name: '角色设定', subname: character.value?.name, key: 'character' },
@@ -533,7 +540,8 @@ function onMore(a: { key: string }) {
     memory: '/memories?tab=book',
     lore: `/me/characters/${c?.id}?tab=lore`,
   };
-  if (a.key === 'background') wallOpen.value = true;
+  if (a.key === 'stage') setMode('stage');
+  else if (a.key === 'background') wallOpen.value = true;
   else if (a.key === 'preset') presetOpen.value = true;
   else if (a.key === 'summary') void summarize();
   else if (target[a.key]) void router.push(target[a.key] as string);
@@ -627,7 +635,10 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
         </template>
         <PageHeader v-else fallback="/chats">
           <template #title>
-            <div class="flex items-center gap-2.5 min-w-0">
+            <RouterLink v-if="real" :to="`/me/characters/${character.id}`" class="real-title" :aria-label="`${chat.title} · 角色设定`">{{
+              stream ? '对方正在输入…' : chat.title
+            }}</RouterLink>
+            <div v-else class="flex items-center gap-2.5 min-w-0">
               <RouterLink :to="`/me/characters/${character.id}`" class="shrink-0" aria-label="角色设定"><Avatar :character="character" :size="36" live status="online" /></RouterLink>
               <div class="min-w-0">
                 <RouterLink :to="`/me/characters/${character.id}`" class="flex items-center gap-1.5 text-inherit no-underline">
@@ -645,9 +656,11 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
             </div>
           </template>
           <template #right>
-            <RouterLink :to="`/call/${character.id}?video=1`" class="icon-btn" aria-label="视频通话"><span class="i-lucide-video text-[19px]" /></RouterLink>
-            <RouterLink :to="`/call/${character.id}`" class="icon-btn" aria-label="语音通话"><span class="i-lucide-phone text-[19px]" /></RouterLink>
-            <button class="icon-btn" aria-label="切换到剧场模式" @click="setMode('stage')"><span class="i-lucide-drama text-[20px]" /></button>
+            <template v-if="!real">
+              <RouterLink :to="`/call/${character.id}?video=1`" class="icon-btn" aria-label="视频通话"><span class="i-lucide-video text-[19px]" /></RouterLink>
+              <RouterLink :to="`/call/${character.id}`" class="icon-btn" aria-label="语音通话"><span class="i-lucide-phone text-[19px]" /></RouterLink>
+              <button class="icon-btn" aria-label="切换到剧场模式" @click="setMode('stage')"><span class="i-lucide-drama text-[20px]" /></button>
+            </template>
             <button class="icon-btn" aria-label="更多" @click="moreOpen = true"><span class="i-lucide-ellipsis text-[20px]" /></button>
           </template>
         </PageHeader>
@@ -661,7 +674,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
               <span :class="chatStore.earlierInDb[chatId] ? 'i-lucide-history' : 'i-lucide-cloud-download'" />{{ loadingOlder ? '正在读更早的消息…' : chatStore.earlierInDb[chatId] ? '加载更早的消息' : '从云端加载更早的消息' }}
             </button>
             <template v-for="r in rows" :key="r.id">
-              <div v-if="r.kind === 'divider'" class="divider num">{{ dividerTime(r.ts) }}</div>
+              <div v-if="r.kind === 'divider'" class="divider num" :class="{ 'on-wall': hasWall }">{{ timeLabel(r.ts) }}</div>
               <MessageItem
                 v-else-if="byId.get(r.id)"
                 :data-mid="r.id"
@@ -982,6 +995,41 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
   font-size: 11.5px;
   color: var(--ink-3);
   background: var(--panel);
+}
+/* 真实风格：时间条是一行灰字，不带底；有背景图时垫一块半透明的深色，字才看得清 */
+.real-style .divider {
+  margin: 14px auto 8px;
+  padding: 0;
+  border-radius: 4px;
+  background: none;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.real-style .divider.on-wall {
+  padding: 2px 7px;
+  background: rgba(0, 0, 0, 0.32);
+  color: rgba(255, 255, 255, 0.86);
+}
+.real-style .chat-bg {
+  background: var(--bg);
+}
+.real-style .earlier {
+  border-radius: 4px;
+  background: none;
+  color: var(--ink-3);
+}
+.real-title {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: inherit;
+  font-size: 17px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .where {
   display: flex;

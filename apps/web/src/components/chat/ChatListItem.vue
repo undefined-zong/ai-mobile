@@ -3,6 +3,7 @@ import { getLocation, type Character, type Chat, type Message } from '@app/share
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
+import { useAppearanceStore } from '@/stores/appearance';
 import { messagePreview } from '@/utils/messagePreview';
 import { listTime } from '@/utils/time';
 
@@ -16,24 +17,41 @@ const preview = computed(() => messagePreview(props.last, props.character));
 /** 宽屏两栏：右边正开着的这个聊天，在列表里标出来 */
 const route = useRoute();
 const current = computed(() => route.path === `/chat/${props.chat.id}` || route.path.startsWith(`/chat/${props.chat.id}/`));
+
+/**
+ * 真实风格（外观 → 真实风格，参考微信）：白底一行一行，中间细线隔开；圆角方头像，未读的红点数字在头像右上角；
+ * 名字不加粗、不写她在哪；置顶的那几行底色灰一点
+ */
+const looks = useAppearanceStore();
+const real = computed(() => looks.settings.realStyle);
 </script>
 
 <template>
-  <RouterLink :to="`/chat/${chat.id}`" class="row press" :class="{ 'is-current': current }" :aria-current="current ? 'page' : undefined" :data-test="`chat-${chat.id}`">
-    <Avatar :character="character" :size="52" :ring="unread > 0" />
+  <RouterLink
+    :to="`/chat/${chat.id}`"
+    class="row press"
+    :class="{ 'is-current': current, 'is-pinned': chat.pinned }"
+    :aria-current="current ? 'page' : undefined"
+    :data-test="`chat-${chat.id}`"
+  >
+    <span v-if="real" class="ava-wrap">
+      <Avatar :character="character" :size="48" />
+      <span v-if="unread" class="unread corner num">{{ unread > 99 ? '99+' : unread }}</span>
+    </span>
+    <Avatar v-else :character="character" :size="52" :ring="unread > 0" />
     <div class="flex-1 min-w-0">
       <div class="flex items-center gap-2">
-        <span class="font-600 text-[16px] truncate">{{ chat.title }}</span>
-        <span v-if="where" class="where"><span class="i-lucide-map-pin" /><span class="truncate">{{ where }}</span></span>
-        <span v-if="chat.pinned" class="i-lucide-pin text-[13px] text-ink-3 shrink-0" aria-label="置顶" />
+        <span class="name font-600 text-[16px] truncate">{{ chat.title }}</span>
+        <span v-if="where && !real" class="where"><span class="i-lucide-map-pin" /><span class="truncate">{{ where }}</span></span>
+        <span v-if="chat.pinned && !real" class="i-lucide-pin text-[13px] text-ink-3 shrink-0" aria-label="置顶" />
         <span class="ml-auto text-[12px] text-ink-3 num shrink-0">{{ last ? listTime(last.createdAt) : '' }}</span>
       </div>
       <div class="flex items-center gap-2 mt-1">
         <span v-if="typing" class="text-[13.5px] text-accent-ink">对方正在输入…</span>
-        <span v-else class="flex-1 min-w-0 text-[13.5px] text-ink-2 truncate">
+        <span v-else class="preview flex-1 min-w-0 text-[13.5px] text-ink-2 truncate">
           {{ preview }}
         </span>
-        <span v-if="unread" class="unread num">{{ unread }}</span>
+        <span v-if="unread && !real" class="unread num">{{ unread }}</span>
       </div>
     </div>
   </RouterLink>
@@ -70,6 +88,55 @@ const current = computed(() => route.path === `/chat/${props.chat.id}` || route.
 }
 .where > span:first-child {
   flex-shrink: 0;
+}
+/* —— 真实风格 —— */
+.ava-wrap {
+  position: relative;
+  flex-shrink: 0;
+  display: inline-flex;
+}
+.real-style .row {
+  position: relative;
+  gap: 12px;
+  padding: 12px 16px;
+  background: var(--surface);
+}
+/* 细线从名字那里开始，不压着头像 */
+.real-style .row::after {
+  content: '';
+  position: absolute;
+  left: 76px;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border);
+  transform: scaleY(0.6);
+}
+.real-style .row.is-pinned {
+  background: var(--bar-2, var(--bg-2));
+}
+.real-style .row:active {
+  background: var(--panel-2);
+}
+.real-style .row.is-current {
+  background: var(--panel-2);
+}
+.real-style .name {
+  font-size: 16.5px;
+  font-weight: 400;
+}
+.real-style .preview {
+  font-size: 14px;
+}
+.unread.corner {
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 18px;
 }
 .unread {
   min-width: 20px;

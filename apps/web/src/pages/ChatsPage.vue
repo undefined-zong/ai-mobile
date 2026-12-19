@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import ChatListItem from '@/components/chat/ChatListItem.vue';
 import Avatar from '@/components/common/Avatar.vue';
 import { useAppStore } from '@/stores/app';
+import { useAppearanceStore } from '@/stores/appearance';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { useWeatherStore } from '@/stores/weather';
@@ -12,6 +13,12 @@ import { weekday } from '@/utils/time';
 const chat = useChatStore();
 const app = useAppStore();
 const chars = useCharacterStore();
+/**
+ * 真实风格（外观 → 真实风格，参考微信）：顶上是实色的一条，正中写"消息"（有未读时带条数），右边搜索、＋；
+ * 下面整块白底，她们在哪那一行和聊天一样是一行，不写星期天气
+ */
+const looks = useAppearanceStore();
+const real = computed(() => looks.settings.realStyle);
 
 /** 消息页只放"像真人"的东西：她们在哪、聊天。主动消息的排期在"我的 → 主动消息"里看，这里不提，免得出戏 */
 const shown = computed(() => chars.list.slice(0, 2));
@@ -35,7 +42,17 @@ const today = computed(() => {
 
 <template>
   <div class="page" data-page="chats">
-    <header class="gutter pt-[calc(var(--safe-top)+14px)] pb-1 flex items-end gap-2">
+    <header v-if="real" class="real-nav">
+      <div class="real-nav-row">
+        <span class="real-nav-side" />
+        <h1 class="real-nav-title">消息<template v-if="chat.totalUnread">({{ chat.totalUnread > 99 ? '99+' : chat.totalUnread }})</template></h1>
+        <div class="real-nav-side justify-end">
+          <button class="icon-btn" aria-label="搜索聊天记录"><span class="i-lucide-search text-[20px]" /></button>
+          <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><span class="i-lucide-circle-plus text-[21px]" /></RouterLink>
+        </div>
+      </div>
+    </header>
+    <header v-else class="gutter pt-[calc(var(--safe-top)+14px)] pb-1 flex items-end gap-2">
       <div class="flex-1 min-w-0">
         <h1 class="m-0 text-[28px] font-700 leading-tight">消息</h1>
         <div class="flex items-center gap-1 text-[12.5px] text-ink-3 mt-0.5 whitespace-nowrap">
@@ -50,7 +67,7 @@ const today = computed(() => {
       </div>
     </header>
 
-    <div class="page-scroll">
+    <div class="page-scroll" :class="{ 'real-list': real }">
       <!-- 她们在哪：每人一行（各自小世界里的位置），点开进地图 -->
       <RouterLink :to="app.mapPath" class="where-card press" aria-label="打开地图，看Ta们在哪">
         <span class="thumb"><span class="i-lucide-map" /></span>
@@ -66,7 +83,7 @@ const today = computed(() => {
         <span class="i-lucide-chevron-right text-ink-3 shrink-0" />
       </RouterLink>
 
-      <div class="mt-1">
+      <div :class="real ? '' : 'mt-1'">
         <ChatListItem
           v-for="c in chat.sortedChats"
           :key="c.id"
@@ -93,6 +110,65 @@ const today = computed(() => {
   border: 1px solid var(--border);
   color: inherit;
   text-decoration: none;
+}
+/* —— 真实风格 —— */
+.real-nav {
+  position: relative;
+  z-index: 20;
+  flex-shrink: 0;
+  padding-top: var(--safe-top);
+  background: var(--bar, var(--glass-strong));
+}
+.real-nav-row {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 6px;
+}
+/* 两边一样宽，标题正好在中间 */
+.real-nav-side {
+  display: flex;
+  flex: 1 1 0;
+}
+.real-nav-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* 平板、电脑：标题、按钮和下面居中的那一列对齐 */
+.has-rail .real-nav-row {
+  max-width: calc(var(--read-max) + 12px);
+  margin: 0 auto;
+}
+.real-list {
+  background: var(--surface);
+}
+.real-list .where-card {
+  position: relative;
+  gap: 12px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 0;
+  background: var(--surface);
+}
+.real-list .where-card::after {
+  content: '';
+  position: absolute;
+  left: 76px;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border);
+  transform: scaleY(0.6);
+}
+.real-list .thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 10%;
+  background: var(--accent);
+  color: #fff;
 }
 .thumb {
   display: inline-flex;
