@@ -1,4 +1,5 @@
 import { defineConfig, presetIcons, presetWind3, transformerDirectives, transformerVariantGroup } from 'unocss';
+import { scaleFontSize } from './fontScale.ts';
 
 /**
  * 颜色全部指向 CSS 变量（src/styles/tokens.css），深浅主题和"角色点缀色"只改变量，不改类名。
@@ -22,6 +23,10 @@ export default defineConfig({
     }),
   ],
   transformers: [transformerDirectives(), transformerVariantGroup()],
+  // 字号调节：text-[12px] 这类生成的 font-size 也乘上 --font-scale（见 fontScale.ts）
+  postprocess: (util) => {
+    for (const e of util.entries) if (e[0] === 'font-size' && e[1] != null) e[1] = scaleFontSize(String(e[1]));
+  },
   theme: {
     colors: {
       bg: 'var(--bg)',

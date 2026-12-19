@@ -18,7 +18,7 @@ import BackgroundEditor from '@/components/settings/BackgroundEditor.vue';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { usePersonaStore } from '@/stores/personas';
 import { useAppStore, type ThemeSetting } from '@/stores/app';
-import { useAppearanceStore, type AvatarOwner } from '@/stores/appearance';
+import { FONT_SCALE_RANGE, useAppearanceStore, type AvatarOwner } from '@/stores/appearance';
 import { useCharacterStore } from '@/stores/characters';
 import { PALETTES, type Palette, type PaletteId } from '@/theme/palettes';
 import { screenState, setEinkSetting, setLayoutMode, type EinkSetting, type LayoutMode } from '@/screen';
@@ -27,6 +27,7 @@ import { screenState, setEinkSetting, setLayoutMode, type EinkSetting, type Layo
  * 外观（参考 math-reader 的主题设置）：日 / 夜 / 跟随系统 + 6 套配色，每套都有白天、夜里两版；
  * 也可以白天、夜里分开选。另有点缀色来源、聊天背景图、自己上传的头像。
  * 真实风格：界面参考微信（绿气泡、圆角方头像、居中标题），开着时配色、点缀色用微信的。
+ * 字号：90%–140%，整个 App 的字跟着变（<html> 上的 --font-scale，构建时改写 font-size，见 fontScale.ts）。
  * 屏幕（src/screen.ts）：界面跟着屏幕宽度排还是固定手机宽度；墨水屏模式（Boox 等）自动 / 开 / 关。
  */
 const app = useAppStore();
@@ -53,6 +54,8 @@ const realNote = computed(() =>
     ? '开着：聊天、消息列表、顶栏、底栏按微信的样子——你的气泡是绿色，她的是白色（夜里深灰），头像是圆角方块，标题居中。配色、点缀色用微信的；下面选的配色、点缀色都保留，关掉真实风格后恢复。'
     : '关着：用下面选的配色和点缀色。打开后界面参考微信：绿色气泡、圆角方头像、标题居中的顶栏、白底的消息列表。',
 );
+const fontScale = computed({ get: () => looks.settings.fontScale, set: (v: number) => looks.setFontScale(v) });
+const fontScaleTitle = computed(() => (fontScale.value === FONT_SCALE_RANGE.normal ? '字号 · 标准' : `字号 · ${fontScale.value}%`));
 const personaStore = usePersonaStore();
 const me = computed(() => personaStore.defaultPersona);
 const her = computed(() => chars.byId(app.activeCharacterId) ?? chars.list[0]!);
@@ -108,7 +111,6 @@ const einkNote = computed(() => {
     : `自动：Boox（文石）等墨水屏打开时会自己认出来；这台${model}按普通屏幕显示。墨水屏没认出来就选"开"。`;
 });
 
-const fontScale = ref(100);
 const defaultMode = ref<'im' | 'stage'>('im');
 const reduceMotion = ref(false);
 </script>
@@ -139,6 +141,33 @@ const reduceMotion = ref(false);
         </van-cell>
       </van-cell-group>
       <p class="note" data-testid="real-style-note">{{ realNote }}</p>
+
+      <div class="group-title">字号</div>
+      <van-cell-group inset>
+        <van-cell :title="fontScaleTitle" center data-testid="font-scale-title">
+          <template #right-icon>
+            <button v-if="fontScale !== FONT_SCALE_RANGE.normal" class="mini-btn" data-testid="font-scale-reset" @click="fontScale = FONT_SCALE_RANGE.normal">
+              恢复标准
+            </button>
+          </template>
+        </van-cell>
+        <div class="font-scale">
+          <span class="fs-a" aria-hidden="true">A</span>
+          <van-slider
+            v-model="fontScale"
+            :min="FONT_SCALE_RANGE.min"
+            :max="FONT_SCALE_RANGE.max"
+            :step="FONT_SCALE_RANGE.step"
+            bar-height="4px"
+            button-size="22px"
+            class="flex-1"
+            aria-label="字号"
+            data-testid="font-scale"
+          />
+          <span class="fs-a big" aria-hidden="true">A</span>
+        </div>
+      </van-cell-group>
+      <p class="note">往右拖字变大，上面的预览就是调好后的样子。聊天、消息列表、设置里的字都跟着变；计时数字、大标题这些本来就很大的字不变。存在本机，每台设备分开调。</p>
 
       <div class="group-title">模式</div>
       <div class="px-4">
@@ -298,9 +327,6 @@ const reduceMotion = ref(false);
 
       <div class="group-title">阅读</div>
       <van-cell-group inset>
-        <van-cell :title="`字号 ${fontScale}%`">
-          <template #label><van-slider v-model="fontScale" :min="85" :max="130" :step="5" class="!mt-3" bar-height="4px" button-size="16px" /></template>
-        </van-cell>
         <van-cell title="聊天默认模式">
           <template #label>
             <Segmented
@@ -371,6 +397,25 @@ const reduceMotion = ref(false);
 }
 .real-style .bubble.me::before {
   right: -4px;
+}
+/* 字号的滑条这一行不跟着字号变：拖的时候两头的 A 和滑条不挪位置 */
+.font-scale {
+  --font-scale: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 18px 16px;
+}
+.fs-a {
+  width: 20px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--ink-2);
+}
+.fs-a.big {
+  font-size: 22px;
+  color: var(--ink);
 }
 .pal-label {
   margin: 4px 16px 6px;
