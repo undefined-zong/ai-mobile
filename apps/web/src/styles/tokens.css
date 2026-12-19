@@ -56,6 +56,8 @@
     'WenQuanYi Zen Hei', system-ui, sans-serif;
   --font-serif: 'Songti SC', 'Noto Serif SC', 'Source Han Serif SC', 'STSong', 'SimSun', serif;
   --font-num: ui-rounded, 'SF Pro Rounded', 'HarmonyOS Sans', -apple-system, system-ui, sans-serif;
+  /* 字号倍数：「外观 → 字号」调，stores/appearance.ts 写到 <html> 上。样式表里的 font-size 构建时都乘上它（fontScale.ts） */
+  --font-scale: 1;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* 横过来的 iPhone：刘海、圆角在左右两边 */

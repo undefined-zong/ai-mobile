@@ -11,7 +11,7 @@ import { uid } from '@/utils/id';
 import { compressImage } from '@/utils/image';
 
 /**
- * 外观：配色（白天 / 夜里）、点缀色来源、真实风格（参考微信）、聊天背景、自己上传的头像。
+ * 外观：配色（白天 / 夜里）、点缀色来源、真实风格（参考微信）、字号、聊天背景、自己上传的头像。
  * 骨架阶段存在本机 localStorage（图片压缩后单独存）；M1 起改存 IndexedDB，
  * 图片按内容哈希传到 R2，随 Chat.background、Character.avatar、Persona.avatar 同步到其他设备。
  */
@@ -19,6 +19,16 @@ const KEY = APPEARANCE_STORAGE_KEY;
 const IMG_PREFIX = 'ai-mobile:img:';
 
 export const DEFAULT_BACKGROUND: Omit<ChatBackground, 'assetKey'> = { dim: 30, blur: 0 };
+
+/** 字号（%）：能调的范围。最大值改了，fontScale.ts 里封顶的那一档跟着看一下 */
+export const FONT_SCALE_RANGE = { min: 90, max: 140, step: 5, normal: 100 } as const;
+
+function clampFontScale(v: unknown): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return FONT_SCALE_RANGE.normal;
+  const { min, max, step } = FONT_SCALE_RANGE;
+  return Math.min(max, Math.max(min, Math.round(n / step) * step));
+}
 
 interface Stored {
   appIcon: AppIconId;
@@ -32,6 +42,11 @@ interface Stored {
    * 开着时配色、点缀色用微信的（选的配色、点缀色留着，关掉后恢复）；<html> 上挂 .real-style，各组件的样式看它
    */
   realStyle: boolean;
+  /**
+   * 字号（%，100 = 标准）：有的设备上字太小。写到 <html> 的 --font-scale 上，样式表里的 font-size 构建时都乘上它（fontScale.ts）。
+   * 每台设备屏幕不一样，存在本机
+   */
+  fontScale: number;
   chatBackground: ChatBackground | null;
   /** 单个聊天的背景（chatId → 背景）；assetKey 为空 = 这个聊天不用背景图 */
   chatBackgrounds: Record<string, ChatBackground>;
@@ -46,6 +61,7 @@ const DEFAULTS: Stored = {
   splitPalettes: false,
   accentFrom: 'character',
   realStyle: false,
+  fontScale: FONT_SCALE_RANGE.normal,
   chatBackground: null,
   chatBackgrounds: {},
   avatars: {},
@@ -74,6 +90,7 @@ export type AvatarOwner = 'character' | 'persona';
 export const useAppearanceStore = defineStore('appearance', () => {
   const app = useAppStore();
   const s = reactive<Stored>({ ...DEFAULTS, ...readJson<Stored>(KEY), appIcon: readAppIcon() });
+  s.fontScale = clampFontScale(s.fontScale);
   /** 图片 key → data URL（内存里一份，localStorage 里一份） */
   const images = reactive<Record<string, string>>({});
 
@@ -157,6 +174,10 @@ export const useAppearanceStore = defineStore('appearance', () => {
     s.realStyle = on;
     persist();
   }
+  function setFontScale(v: number) {
+    s.fontScale = clampFontScale(v);
+    persist();
+  }
 
   // 把配色变量注入到 <html>：默认配色不注入，用 tokens.css；墨水屏模式不管选的哪套，都注入纸白的那一份；
   // 真实风格注入微信的那一份（墨水屏开着时还是纸白）。真实风格的形状（气泡、头像、顶栏……）看 <html> 上的 .real-style
@@ -172,6 +193,16 @@ export const useAppearanceStore = defineStore('appearance', () => {
       if (vars) for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
       root.classList.toggle('real-style', real);
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', eink ? '#ffffff' : real ? realBar(mode) : seedsOf(id, mode).bg);
+    },
+    { immediate: true },
+  );
+
+  // 字号：标准时不写，用 tokens.css 里的 1
+  watch(
+    () => s.fontScale,
+    (v) => {
+      if (v === FONT_SCALE_RANGE.normal) root.style.removeProperty('--font-scale');
+      else root.style.setProperty('--font-scale', String(v / 100));
     },
     { immediate: true },
   );
@@ -255,6 +286,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
     setSplit,
     setAccentFrom,
     setRealStyle,
+    setFontScale,
     imageUrl,
     backgroundOf,
     hasOwnBackground,

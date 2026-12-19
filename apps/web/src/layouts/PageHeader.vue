@@ -24,7 +24,8 @@ function goBack() {
 
 <template>
   <header class="page-header" :class="{ 'is-transparent': transparent, 'is-wide': screenState.rail }">
-    <div class="page-header-row flex items-center gap-1 h-12 px-1.5">
+    <!-- 最矮 48px；外观里字号调大时跟着变高，标题不顶到边 -->
+    <div class="page-header-row flex items-center gap-1 min-h-12 px-1.5 py-0.5">
       <div class="ph-left">
         <button v-if="showBack" class="icon-btn" aria-label="返回" @click="goBack">
           <span class="i-lucide-chevron-left text-[22px]" />

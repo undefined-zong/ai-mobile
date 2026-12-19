@@ -6,6 +6,7 @@ import UnoCSS from 'unocss/vite';
 import Components from 'unplugin-vue-components/vite';
 import { defineConfig, type PluginOption } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
+import { postcssFontScale } from './fontScale.ts';
 
 /**
  * 这份 App 是从哪个 GitHub 仓库构建的（owner/repo）：一起观影的 B 站片单在这个仓库的 bilibili-data 分支上，
@@ -52,6 +53,8 @@ export default defineConfig(({ mode }) => {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     },
     plugins,
+    // 字号调节：样式表里的 font-size 都乘上 --font-scale（见 fontScale.ts）
+    css: { postcss: { plugins: [postcssFontScale()] } },
     build: {
       outDir: isPreview ? 'dist-preview' : 'dist',
       emptyOutDir: true,
