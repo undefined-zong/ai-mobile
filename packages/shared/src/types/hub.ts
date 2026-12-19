@@ -139,6 +139,8 @@ export interface HubStatus {
   videoInfo?: boolean;
   /** 有多设备同步（/v1/sync/*）；旧版 Worker 没有这个字段 */
   sync?: boolean;
+  /** 能在 App 切到后台时接着要回复（/v1/relay 带 X-Relay-Job，Durable Object 存着，回到前台接着读）；旧版 Worker 和没绑 REPLY_RELAY 的没有这个字段 */
+  replyRelay?: boolean;
   /** 能收手表的运动数据（快捷指令、Health Auto Export 推到 /v1/ingest/*）；旧版 Worker 没有这个字段 */
   ingest?: boolean;
   /** 能收快捷指令报上来的打开 / 关掉 App（/v1/ingest/app，学业第 1 条）；旧版 Worker 没有这个字段 */

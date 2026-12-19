@@ -467,9 +467,14 @@ export function autoSave(store: StoreName, source: () => { key: string; value: u
   /** 只是从内存里拿掉了（库里还在）：不当成删除 */
   const forgotten = new Set<string>();
 
+  /** 一直在改（流式回复每一小段都改）时防抖会一直往后推：最多等这么久就写一次，写到一半被系统关掉也丢得少 */
+  const maxWait = Math.max(3000, wait * 4);
+  let pendingSince = 0;
+
   async function flush() {
     clearTimeout(timer);
     timer = undefined;
+    pendingSince = 0;
     // pagehide / 切后台也会调用 flush，不能绕过 hydrate 前的暂停状态。
     if (paused || frozen || databaseState.status === 'outdated') return;
     const puts: { key: string; value: unknown }[] = [];
@@ -502,7 +507,9 @@ export function autoSave(store: StoreName, source: () => { key: string; value: u
     () => {
       if (paused) return;
       clearTimeout(timer);
-      timer = setTimeout(() => void flush(), wait);
+      const now = Date.now();
+      pendingSince ||= now;
+      timer = setTimeout(() => void flush(), Math.max(0, Math.min(wait, pendingSince + maxWait - now)));
     },
     { deep: true },
   );

@@ -21,7 +21,7 @@ import { bilibiliFavFolders, bilibiliFavVideos, bilibiliIds, bilibiliInfo, searc
 import { wereadMcp } from './weread.ts';
 import { canvasGet } from './canvas.ts';
 import { publicPage } from './publicPages.ts';
-import { relay } from './relay.ts';
+import { relay, relayJob } from './relay.ts';
 import { INGEST_POST_PATHS, ingestApi, ingestPost, ingestStatus } from './ingest.ts';
 
 const body = <T>(request: Request): Promise<T> => readJson<T>(request);
@@ -163,6 +163,8 @@ async function api(request: Request, env: Env, ctx?: ExecutionContext): Promise<
   // 学业接 Canvas：Canvas 不让浏览器跨域读，App 让 Worker 转一下（令牌只随请求带来，不存）
   if (path === '/v1/canvas/get' && request.method === 'POST') return json(await canvasGet(await body<{ url?: unknown; token?: unknown }>(request)));
 
+  // 切到后台也接着回复：带任务号的请求交给 Durable Object，App 断开了它也接着收，回到前台接着读（relay.ts、replyRelay.ts）
+  if ((path === '/v1/relay' && request.method === 'POST' && request.headers.has(RELAY_HEADERS.job)) || path.startsWith('/v1/relay/job')) return relayJob(request, env, url, device.id);
   // 不让浏览器直连的服务（Fish Audio……）：App 的请求经这里转发，只转发白名单里的主机
   if (path === '/v1/relay' && request.method === 'POST') return relay(request, env);
 
@@ -201,7 +203,7 @@ async function api(request: Request, env: Env, ctx?: ExecutionContext): Promise<
       memoryConfigured: !!memoryConfigured, lastMemoryError, socialConfigured: !!socialConfigured, lastSocialError, lastCommunityError,
       plannerConfigured: !!plannerConfigured, lastPlannerError, plannerMcp: plannerMcp.results.map((r) => r.server_id),
       parallelConfigured: !!parallelConfigured, lastParallelError, lastParallelPlanError, healthConfigured: !!healthConfigured, lastHealthError, mapsConfigured: !!mapsConfigured, economyConfigured: !!economyConfigured, lastLedgerError, diaryConfigured: !!diaryConfigured, lastDiaryError,
-      weread: true, mcpCall: true, canvas: true, videoBrowse: true, videoInfo: true, ...ingest, ...syncStatus(env), vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null, channels: channels.results });
+      weread: true, mcpCall: true, canvas: true, videoBrowse: true, videoInfo: true, replyRelay: !!env.REPLY_RELAY, ...ingest, ...syncStatus(env), vapidPublicKey: env.VAPID_PUBLIC_KEY ?? null, channels: channels.results });
   }
   if (path === '/v1/proactive/enabled' && request.method === 'PUT') {
     const { enabled } = await body<{ enabled: boolean }>(request);
@@ -885,6 +887,8 @@ async function plannerApi(request: Request, env: Env, url: URL): Promise<Respons
   }
   throw new HttpError(404, '接口不存在');
 }
+
+export { ReplyRelay } from './replyRelay.ts';
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
