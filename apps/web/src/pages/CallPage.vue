@@ -137,13 +137,20 @@ function holdUp() {
   call.holdEnd();
 }
 
-async function hangUp() {
-  await call.hangUp();
+/**
+ * 挂断、拒绝：马上回聊天，不等她那条回复停下来、通话记录写完——那些在后台做完（hangUp 一调用就记成已挂断）。
+ * 以前要等正在生成的回复收尾才走，请求卡着的时候挂断键按了没反应
+ */
+function leave() {
   void router.replace(call.chatId.value ? `/chat/${call.chatId.value}` : '/chats');
 }
-async function decline() {
-  await call.hangUp(true);
-  void router.replace(call.chatId.value ? `/chat/${call.chatId.value}` : '/chats');
+function hangUp() {
+  void call.hangUp();
+  leave();
+}
+function decline() {
+  void call.hangUp(true);
+  leave();
 }
 async function busy() {
   await call.replyBusy('在忙，等下打给你');

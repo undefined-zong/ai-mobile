@@ -5,7 +5,7 @@ import { GestureMotion, type Gesture } from './gesture';
 import { motionEntries, type ModelPackage } from './model';
 import { alphaBounds, fitSilhouette, validBounds, type Bounds } from './framing';
 import { isMadaraRig, selectOutfit, suggestedOutfits, suggestedPoses } from './outfits';
-import { screenState } from '@/screen';
+import { isPhoneScreen, screenState } from '@/screen';
 
 type SDK = typeof import('../vendor/cubism/framework');
 let ready: Promise<SDK> | undefined;
@@ -31,9 +31,38 @@ async function sdk(): Promise<SDK> {
     // Framework classes read Core globals during module evaluation.
     const api = await import('../vendor/cubism/framework');
     api.CubismFramework.startUp();
-    if (!api.CubismFramework.isInitialized()) api.CubismFramework.initialize(256 * 1024 * 1024);
+    // 不预先要内存：这份 Core 的内存是一整块 ArrayBuffer，翻倍增长，以前要 256 MB 实际一下分出 512 MB，
+    // iPhone 上再加上模型纹理就把整页撑到卡死（按钮都点不动）。默认 16 MB 起，模型要多少 Core 自己翻倍长到多少
+    if (!api.CubismFramework.isInitialized()) api.CubismFramework.initialize();
     return api;
   })().catch(error => { ready = undefined; throw error; });
+}
+
+/**
+ * 手机上纹理最长边不超过这么多：一张 4096 的纹理传上去占 64 MB 显存，8192 的 256 MB，
+ * 斑这样几张大纹理在 iPhone 上会把页面撑到卡死或闪退。手机画面本身不到 1500 像素高，2048 看不出差别
+ */
+const PHONE_TEXTURE_MAX = 2048;
+
+/** 这台设备传纹理的最长边：设备支持的上限，手机再压到 PHONE_TEXTURE_MAX */
+function textureLimit(gl: WebGLRenderingContext): number {
+  const max = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+  return isPhoneScreen() ? Math.min(max, PHONE_TEXTURE_MAX) : max;
+}
+
+/** 纹理比上限大时等比缩到上限（UV 是 0–1 的比例，缩了照样贴得上）；不用缩时返回 undefined */
+function shrinkTexture(image: HTMLImageElement, limit: number): HTMLCanvasElement | undefined {
+  const side = Math.max(image.naturalWidth, image.naturalHeight);
+  if (side <= limit) return undefined;
+  const scale = limit / side;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+  canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('显存不足，无法缩小纹理');
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas;
 }
 
 /** Cubism SDK owns native model objects; all any values are contained in this adapter. */
@@ -150,26 +179,34 @@ export class Live2DRenderer {
     this.renderer.setIsPremultipliedAlpha(true);
     this.motions = new api.CubismMotionManager();
     this.expressions = new api.CubismExpressionMotionManager();
+    const limit = textureLimit(gl);
     // Each upload's files load independently; no shared request queue.
     const loads = await Promise.allSettled([
       ...refs.Textures.map(async (ref, index) => {
         const url = URL.createObjectURL(pack.files[ref]!);
         const image = new Image();
+        let shrunk: HTMLCanvasElement | undefined;
         try {
-          await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error(`纹理无法解码：${ref}`)); image.src = url; });
-          if (image.width > gl.getParameter(gl.MAX_TEXTURE_SIZE) || image.height > gl.getParameter(gl.MAX_TEXTURE_SIZE)) throw new Error(`纹理超出设备支持的尺寸：${ref}`);
+          image.src = url;
+          // 先在后台解码好：不然上传那一下才在主线程上解码，大纹理能卡住整页好几秒
+          await image.decode().catch(() => { throw new Error(`纹理无法解码：${ref}`); });
+          shrunk = shrinkTexture(image, limit);
           const texture = gl.createTexture();
           if (!texture) throw new Error('显存不足，无法加载纹理');
           this.textures.push(texture);
           gl.bindTexture(gl.TEXTURE_2D, texture);
           gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 1);
-          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, shrunk ?? image);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
           this.renderer.bindTexture(index, texture);
-        } finally { URL.revokeObjectURL(url); }
+        } finally {
+          URL.revokeObjectURL(url);
+          // 缩小用的画布传完就放掉（iPhone 上画布内存另有上限）
+          if (shrunk) shrunk.width = shrunk.height = 0;
+        }
       }),
       ...Object.entries(refs.Motions ?? {}).flatMap(([group, list]) => list.map(async (ref, index) => {
         const b = await bytes(ref.File);

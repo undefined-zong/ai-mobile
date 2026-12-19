@@ -19,6 +19,8 @@ const canvas = ref<HTMLCanvasElement>();
 const canvasKey = ref(0);
 const loading = ref(true);
 const error = ref('');
+/** 加载中多说一句在做什么（从云端取模型时） */
+const progress = ref('');
 let avatar: Live2DRenderer | undefined;
 let generation = 0;
 let mounted = false;
@@ -78,8 +80,15 @@ async function load() {
   await nextTick();
   if (token !== generation) return;
   try {
-    const model = await getOne<ModelPackage>('live2d', props.config.assetId);
+    let model = await getOne<ModelPackage>('live2d', props.config.assetId, { local: true });
+    if (token !== generation) return;
+    // 这台设备上没有（在别的设备上传的）：多设备同步开着时从云端取，模型大，写明在取，不是卡住了
+    if (!model) {
+      progress.value = '这台设备上还没有模型文件，正在从云端取…';
+      model = await getOne<ModelPackage>('live2d', props.config.assetId);
+    }
     if (token !== generation || !canvas.value) return;
+    progress.value = '';
     if (!model) throw new Error('这台设备还没有模型文件，请到角色设定重新上传');
     const instance = await Live2DRenderer.create(canvas.value, model, props.config, message => {
       if (token === generation) error.value = message;
@@ -93,7 +102,7 @@ async function load() {
     syncAudio();
     syncFollow();
   } catch (e) { if (token === generation) error.value = e instanceof Error ? e.message : '模型加载失败'; }
-  finally { if (token === generation) loading.value = false; }
+  finally { if (token === generation) { loading.value = false; progress.value = ''; } }
 }
 watch(() => props.config.assetId, () => { if (mounted) void load(); });
 watch(() => [props.expression, props.text, props.sentence, props.config.expressionMap, props.config.motionMap, props.config.poseMap], syncCue, { deep: true });
@@ -110,7 +119,7 @@ defineExpose({ snapshot: () => avatar?.snapshot(), lookAt: (x: number, y: number
   <div class="live2d-avatar" :data-state="error ? 'error' : loading ? 'loading' : 'ready'" data-testid="live2d-avatar">
     <canvas :key="canvasKey" ref="canvas" :class="{ hidden: loading || error }" aria-label="Live2D 角色" />
     <div v-if="loading || error" class="model-message" role="status">
-      <span>{{ error || '正在加载角色…' }}</span>
+      <span>{{ error || progress || '正在加载角色…' }}</span>
       <button v-if="error" type="button" @click="load">重试</button>
     </div>
   </div>
