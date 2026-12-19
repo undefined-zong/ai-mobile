@@ -22,7 +22,7 @@ const src = computed(() => looks.imageUrl(looks.avatarKey('persona', props.perso
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: 50%;
+  border-radius: var(--avatar-radius, 50%);
   background: linear-gradient(135deg, #8db8ff, #6f5b9e);
   color: #fff;
   font-weight: 700;

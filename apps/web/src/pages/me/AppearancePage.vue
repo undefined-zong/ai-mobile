@@ -26,6 +26,7 @@ import { screenState, setEinkSetting, setLayoutMode, type EinkSetting, type Layo
 /**
  * 外观（参考 math-reader 的主题设置）：日 / 夜 / 跟随系统 + 6 套配色，每套都有白天、夜里两版；
  * 也可以白天、夜里分开选。另有点缀色来源、聊天背景图、自己上传的头像。
+ * 真实风格：界面参考微信（绿气泡、圆角方头像、居中标题），开着时配色、点缀色用微信的。
  * 屏幕（src/screen.ts）：界面跟着屏幕宽度排还是固定手机宽度；墨水屏模式（Boox 等）自动 / 开 / 关。
  */
 const app = useAppStore();
@@ -46,6 +47,12 @@ function chooseAppIcon(id: AppIconId) {
 const theme = computed<ThemeSetting>({ get: () => app.themeSetting, set: (v) => app.setTheme(v) });
 const accentFrom = computed({ get: () => looks.settings.accentFrom, set: (v) => looks.setAccentFrom(v) });
 const split = computed({ get: () => looks.settings.splitPalettes, set: (v: boolean) => looks.setSplit(v) });
+const realStyle = computed({ get: () => looks.settings.realStyle, set: (v: boolean) => looks.setRealStyle(v) });
+const realNote = computed(() =>
+  realStyle.value
+    ? '开着：聊天、消息列表、顶栏、底栏按微信的样子——你的气泡是绿色，她的是白色（夜里深灰），头像是圆角方块，标题居中。配色、点缀色用微信的；下面选的配色、点缀色都保留，关掉真实风格后恢复。'
+    : '关着：用下面选的配色和点缀色。打开后界面参考微信：绿色气泡、圆角方头像、标题居中的顶栏、白底的消息列表。',
+);
 const personaStore = usePersonaStore();
 const me = computed(() => personaStore.defaultPersona);
 const her = computed(() => chars.byId(app.activeCharacterId) ?? chars.list[0]!);
@@ -120,10 +127,18 @@ const reduceMotion = ref(false);
           </div>
           <div class="flex items-end justify-end gap-2">
             <span class="bubble me">嗯，想你了</span>
-            <PersonaAvatar v-if="hasAvatar('persona', me.id)" :persona="me" :size="30" />
+            <PersonaAvatar v-if="realStyle || hasAvatar('persona', me.id)" :persona="me" :size="30" />
           </div>
         </div>
       </div>
+
+      <div class="group-title">风格</div>
+      <van-cell-group inset>
+        <van-cell title="真实风格" label="参考微信" center>
+          <template #right-icon><van-switch v-model="realStyle" size="22px" aria-label="真实风格" data-testid="real-style" /></template>
+        </van-cell>
+      </van-cell-group>
+      <p class="note" data-testid="real-style-note">{{ realNote }}</p>
 
       <div class="group-title">模式</div>
       <div class="px-4">
@@ -221,7 +236,8 @@ const reduceMotion = ref(false);
           <template #right-icon><van-switch v-model="split" size="22px" /></template>
         </van-cell>
       </van-cell-group>
-      <p class="note">每套配色都有白天、夜里两版，跟着上面的"模式"切换。</p>
+      <p v-if="realStyle" class="note">真实风格开着：现在用的是微信的配色，这里选的关掉真实风格后生效。</p>
+      <p v-else class="note">每套配色都有白天、夜里两版，跟着上面的"模式"切换。</p>
 
       <div class="group-title">点缀色</div>
       <div class="px-4">
@@ -245,6 +261,7 @@ const reduceMotion = ref(false);
         <p class="note">和谁聊天，按钮、你的气泡就是谁的颜色。</p>
       </template>
       <p v-else class="note">按钮、你的气泡都用配色自带的颜色，不随聊天对象变。</p>
+      <p v-if="realStyle" class="note">真实风格开着：按钮、开关是微信绿，你的气泡是绿色；这里选的关掉真实风格后生效。</p>
 
       <div class="group-title">聊天背景</div>
       <div class="px-4">
@@ -328,6 +345,32 @@ const reduceMotion = ref(false);
   border-bottom-right-radius: 6px;
   background: var(--bubble-me);
   color: var(--on-bubble-me);
+}
+/* 真实风格：小圆角方块的气泡带小尖角，和聊天里一样（MessageItem.vue） */
+.real-style .bubble {
+  position: relative;
+  z-index: 0;
+  border-radius: 4px;
+}
+.real-style .bubble.ai {
+  border: 0;
+}
+.real-style .bubble::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  bottom: 8px;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+.real-style .bubble.ai::before {
+  left: -4px;
+}
+.real-style .bubble.me::before {
+  right: -4px;
 }
 .pal-label {
   margin: 4px 16px 6px;

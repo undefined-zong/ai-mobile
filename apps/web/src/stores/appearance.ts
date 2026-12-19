@@ -5,12 +5,13 @@ import { APPEARANCE_STORAGE_KEY, DEFAULT_APP_ICON, applyAppIcon, readAppIcon, ty
 import { invalidateInstallPrompt } from '@/pwa';
 import { useAppStore } from './app';
 import { screenState } from '@/screen';
-import { DEFAULT_PALETTE, EINK_VARS, paletteVars, seedsOf, type PaletteId } from '@/theme/palettes';
+import { DEFAULT_PALETTE, EINK_VARS, paletteVars, realBar, realVars, seedsOf, type PaletteId } from '@/theme/palettes';
+import { realAccentPalette } from '@/utils/color';
 import { uid } from '@/utils/id';
 import { compressImage } from '@/utils/image';
 
 /**
- * 外观：配色（白天 / 夜里）、点缀色来源、聊天背景、自己上传的头像。
+ * 外观：配色（白天 / 夜里）、点缀色来源、真实风格（参考微信）、聊天背景、自己上传的头像。
  * 骨架阶段存在本机 localStorage（图片压缩后单独存）；M1 起改存 IndexedDB，
  * 图片按内容哈希传到 R2，随 Chat.background、Character.avatar、Persona.avatar 同步到其他设备。
  */
@@ -26,6 +27,11 @@ interface Stored {
   /** 白天和夜里分开选配色 */
   splitPalettes: boolean;
   accentFrom: 'character' | 'palette';
+  /**
+   * 真实风格：界面参考微信——绿气泡、圆角方头像、居中标题的实色顶栏、白底列表、"按住 说话"的输入栏。
+   * 开着时配色、点缀色用微信的（选的配色、点缀色留着，关掉后恢复）；<html> 上挂 .real-style，各组件的样式看它
+   */
+  realStyle: boolean;
   chatBackground: ChatBackground | null;
   /** 单个聊天的背景（chatId → 背景）；assetKey 为空 = 这个聊天不用背景图 */
   chatBackgrounds: Record<string, ChatBackground>;
@@ -39,6 +45,7 @@ const DEFAULTS: Stored = {
   nightPalette: DEFAULT_PALETTE,
   splitPalettes: false,
   accentFrom: 'character',
+  realStyle: false,
   chatBackground: null,
   chatBackgrounds: {},
   avatars: {},
@@ -146,18 +153,25 @@ export const useAppearanceStore = defineStore('appearance', () => {
     s.accentFrom = v;
     persist();
   }
+  function setRealStyle(on: boolean) {
+    s.realStyle = on;
+    persist();
+  }
 
-  // 把配色变量注入到 <html>：默认配色不注入，用 tokens.css；墨水屏模式不管选的哪套，都注入纸白的那一份
+  // 把配色变量注入到 <html>：默认配色不注入，用 tokens.css；墨水屏模式不管选的哪套，都注入纸白的那一份；
+  // 真实风格注入微信的那一份（墨水屏开着时还是纸白）。真实风格的形状（气泡、头像、顶栏……）看 <html> 上的 .real-style
   const root = document.documentElement;
   let injected: string[] = [];
   watch(
-    [paletteId, () => app.resolvedTheme, () => screenState.eink],
-    ([id, mode, eink]) => {
+    [paletteId, () => app.resolvedTheme, () => screenState.eink, () => s.realStyle],
+    ([id, mode, eink, real]) => {
       for (const k of injected) root.style.removeProperty(k);
-      const vars = eink ? EINK_VARS : paletteVars(id, mode);
+      // 真实风格的微信绿也挂在 <html> 上：挂到 body 上的弹层（每日打卡、对话框、提示）不在 AccentScope 里面，也要是绿的
+      const vars = eink ? EINK_VARS : real ? { ...realVars(mode), ...realAccentPalette(mode) } : paletteVars(id, mode);
       injected = vars ? Object.keys(vars) : [];
       if (vars) for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', eink ? '#ffffff' : seedsOf(id, mode).bg);
+      root.classList.toggle('real-style', real);
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', eink ? '#ffffff' : real ? realBar(mode) : seedsOf(id, mode).bg);
     },
     { immediate: true },
   );
@@ -240,6 +254,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
     setPalette,
     setSplit,
     setAccentFrom,
+    setRealStyle,
     imageUrl,
     backgroundOf,
     hasOwnBackground,

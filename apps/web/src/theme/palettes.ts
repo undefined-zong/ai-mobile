@@ -142,6 +142,61 @@ export function paletteVars(id: string | null | undefined, mode: ThemeName): Rec
 }
 
 /**
+ * 真实风格（外观 → 真实风格，参考微信）的配色：白天浅灰底 #EDEDED、白卡片，夜里 #111111 底；
+ * 顶栏、输入栏、底部页签是不透明的实色（--bar、--bar-2），输入框白天白、夜里深灰（--field）。
+ * 开着真实风格时不管选的哪套配色，都注入这一份（stores/appearance.ts）；墨水屏模式开着时还是纸白的那一份。
+ */
+const REAL_SEEDS: Record<ThemeName, PaletteSeeds> = {
+  light: { bg: '#ededed', surface: '#ffffff', panel: '#f2f2f2', panel2: '#e5e5e5', border: '#e5e5e5', ink: '#191919', ink2: '#7f7f7f', ink3: '#a6a6a6', accent: '#07c160' },
+  dark: { bg: '#111111', surface: '#191919', panel: '#363636', panel2: '#424242', border: '#2a2a2a', ink: '#d5d5d5', ink2: '#8c8c8c', ink3: '#676767', accent: '#07c160' },
+};
+
+export function realVars(mode: ThemeName): Record<string, string> {
+  const s = REAL_SEEDS[mode];
+  if (mode === 'dark') {
+    return {
+      ...darkVars(s),
+      '--glass': 'rgba(30, 30, 30, 0.94)',
+      '--glass-strong': 'rgba(30, 30, 30, 0.98)',
+      '--glass-line': 'rgba(255, 255, 255, 0.06)',
+      '--veil': 'rgba(17, 17, 17, 0.58)',
+      '--scrim': 'rgba(0, 0, 0, 0.6)',
+      '--good': '#07c160',
+      '--warn': '#ffa94d',
+      '--bad': '#fa5151',
+      '--info': '#10aeff',
+      '--bubble-ai': '#2c2c2c',
+      '--bar': '#1e1e1e',
+      '--bar-2': '#1e1e1e',
+      '--field': '#2c2c2c',
+    };
+  }
+  return {
+    ...lightVars(s),
+    '--glass': 'rgba(237, 237, 237, 0.94)',
+    '--glass-strong': 'rgba(247, 247, 247, 0.98)',
+    '--glass-line': 'rgba(0, 0, 0, 0.08)',
+    '--veil': 'rgba(255, 255, 255, 0.62)',
+    '--scrim': 'rgba(0, 0, 0, 0.5)',
+    '--shadow': '0 12px 30px rgba(0, 0, 0, 0.12)',
+    '--shadow-sm': '0 4px 12px rgba(0, 0, 0, 0.08)',
+    '--good': '#07c160',
+    '--warn': '#fa9d3b',
+    '--bad': '#fa5151',
+    '--info': '#10aeff',
+    '--bubble-ai': '#ffffff',
+    '--bar': '#ededed',
+    '--bar-2': '#f7f7f7',
+    '--field': '#ffffff',
+  };
+}
+
+/** 真实风格顶栏的颜色（地址栏、状态栏跟它连成一片） */
+export function realBar(mode: ThemeName): string {
+  return realVars(mode)['--bar'] as string;
+}
+
+/**
  * 墨水屏（Boox 等）的纸白配色：白底黑字、边框画实、阴影换成一圈细线（墨水屏上半透明的阴影只剩一片灰），
  * 毛玻璃换成不透明的白（模糊又慢又糊）。点缀色也是黑（utils/color.ts 的 einkAccentPalette）。
  * 开着墨水屏模式时不管选的哪套配色，都注入这一份（stores/appearance.ts）。
