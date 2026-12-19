@@ -129,6 +129,8 @@ export const useHubStore = defineStore('hub', () => {
   const supportsCanvas = computed(() => status.value?.canvas === true);
   /** 云端有多设备同步（聊天、朋友圈、社群、记忆、角色、设置……连着同一个 Worker 的设备都一样） */
   const supportsSync = computed(() => status.value?.sync === true);
+  /** 能在切到后台时接着要回复（/v1/relay 带任务号，Durable Object 存着） */
+  const supportsReplyRelay = computed(() => status.value?.replyRelay === true);
   /** 云端能收手表的运动数据（快捷指令、Health Auto Export 推到 /v1/ingest/*） */
   const supportsIngest = computed(() => status.value?.ingest === true);
   /** 云端能收快捷指令报上来的打开 / 关掉 App（/v1/ingest/app） */
@@ -1265,6 +1267,6 @@ export const useHubStore = defineStore('hub', () => {
       clearTimeout(debounce); debounce = setTimeout(() => void syncNow(), 500);
     }, { deep: true });
   }
-  return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, ledgerErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsLedger, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsVideoInfo, supportsSync, supportsIngest, supportsAppUse, supportsVoiceNotes, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, videoInfo, endpoint, relay,
+  return { config, savedPassword, connected, status, points, error, syncing, lastSyncAt, memoryErrors, socialErrors, communityErrors, parallelErrors, diaryErrors, ledgerErrors, supportsRhythm, supportsMemory, supportsSocial, supportsCommunity, supportsPlanner, supportsParallel, supportsDiary, supportsLedger, supportsParallelPlan, supportsHealth, supportsWeread, supportsMcpCall, supportsVideoBrowse, supportsVideoInfo, supportsSync, supportsReplyRelay, supportsIngest, supportsAppUse, supportsVoiceNotes, upgradeRequired, hydrate, connect, resyncFromDevice, disconnect, syncNow, enable, disable, subscribe, addWebhook, removeChannel, testChannel, searchVideos, favFolders, favVideos, videoIds, videoInfo, endpoint, relay,
     ensureStatus, pushMcpSecret, syncPlannerNow, runPlanner, mcpCall, canvasGet, supportsCanvas, plannerTools, oauthDiscover, oauthRegister, oauthToken, pullWatchWorkouts, pullAppEvents, createIngestToken, revokeIngestToken, start };
 });

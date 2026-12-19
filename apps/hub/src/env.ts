@@ -14,4 +14,6 @@ export interface Env {
   SYNC_BLOB_QUOTA_MB?: string;
   /** /v1/relay 除了不让浏览器直连的渠道的默认主机，还允许转发到哪些主机（逗号隔开，例如自己的 Fish Audio 镜像） */
   RELAY_HOSTS?: string;
+  /** 切到后台也接着回复：一次回复一个 Durable Object（replyRelay.ts） */
+  REPLY_RELAY?: DurableObjectNamespace;
 }

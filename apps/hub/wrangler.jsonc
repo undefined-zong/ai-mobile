@@ -3,7 +3,10 @@
   "name": "ai-mobile-hub",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-11",
-  "migrations": [{ "tag": "v1-bilibili-relay", "new_sqlite_classes": ["BilibiliRelay"] }, { "tag": "v2-remove-bilibili-relay", "deleted_classes": ["BilibiliRelay"] }],
+  "migrations": [{ "tag": "v1-bilibili-relay", "new_sqlite_classes": ["BilibiliRelay"] }, { "tag": "v2-remove-bilibili-relay", "deleted_classes": ["BilibiliRelay"] },
+    { "tag": "v3-reply-relay", "new_sqlite_classes": ["ReplyRelay"] }],
+  // 切到后台也接着回复：一次回复一个 Durable Object，App 断开了它也接着收（src/replyRelay.ts）。免费套餐能用（SQLite 存储的 Durable Object）
+  "durable_objects": { "bindings": [{ "name": "REPLY_RELAY", "class_name": "ReplyRelay" }] },
   // Includes local 04:00 in each saved IANA zone; later ticks retry missing daily rhythms.
   "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true },

@@ -43,6 +43,7 @@ import { copyWithToast, showErrorDialog } from '@/utils/errors';
 import { cameraSupported } from '@/utils/camera';
 import { uid } from '@/utils/id';
 import { compressPhoto } from '@/utils/image';
+import { openPip, pipOpen, pipSupported, preparePip, releasePip } from '@/services/replyPip';
 
 const route = useRoute();
 const router = useRouter();
@@ -499,6 +500,16 @@ async function removeMessage(id: string) {
 }
 
 const moreOpen = ref(false);
+// —— 回复悬浮窗（画中画，services/replyPip.ts）：要在点的那一下打开，视频得先准备好（打开 ⋯ 时、开了"回复时开悬浮窗"时进页面就准备）——
+const canPip = pipSupported();
+watch(moreOpen, (on) => { if (on && canPip) preparePip(chatId.value); });
+watch([chatId, () => msgSettings.settings.replyPip], ([id, on]) => { if (on && canPip) preparePip(id); }, { immediate: true });
+onBeforeUnmount(releasePip);
+/** 发消息；开了"回复时开悬浮窗"就在点发送的这一下打开小窗 */
+function onSend(t: string) {
+  if (msgSettings.settings.replyPip && canPip && !pipOpen()) openPip(chatId.value, true);
+  void chatStore.send(chatId.value, t);
+}
 // —— 聊天背景：这个聊天单独设的 → 外观里的通用背景 ——
 const looks = useAppearanceStore();
 const wall = computed(() => looks.backgroundOf(chatId.value));
@@ -516,6 +527,7 @@ const pendingSummary = computed(() => (chat.value ? pendingForSummary(chat.value
 
 const moreActions = computed(() => [
   ...(real.value ? [{ name: '剧场模式', subname: `${characterPronoun(character.value)}的立绘 + 对话框`, key: 'stage' }] : []),
+  ...(canPip ? [{ name: '悬浮窗', subname: `画中画小窗，切到别的 App 也看得到${characterPronoun(character.value)}在写什么`, key: 'pip' }] : []),
   { name: '聊天背景', subname: looks.hasOwnBackground(chatId.value) ? '这个聊天单独设置了' : '跟随外观里的通用背景', key: 'background' },
   { name: '查看提示词', subname: '按预设组装后的完整提示（含世界书、记忆、环境）', key: 'inspect' },
   { name: '角色设定', subname: character.value?.name, key: 'character' },
@@ -540,7 +552,8 @@ function onMore(a: { key: string }) {
     memory: '/memories?tab=book',
     lore: `/me/characters/${c?.id}?tab=lore`,
   };
-  if (a.key === 'stage') setMode('stage');
+  if (a.key === 'pip') openPip(chatId.value);
+  else if (a.key === 'stage') setMode('stage');
   else if (a.key === 'background') wallOpen.value = true;
   else if (a.key === 'preset') presetOpen.value = true;
   else if (a.key === 'summary') void summarize();
@@ -705,7 +718,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
             </template>
           </div>
         </div>
-        <Composer :key="chatId" :busy="!!stream" :voice-busy="recognizing > 0" @send="(t) => chatStore.send(chatId, t)" @stop="chatStore.stop(chatId)" @voice="onVoice" @voice-error="(e) => showErrorDialog('录音失败', e)" @action="onAction" @sticker="(st) => chatStore.sendSticker(chatId, st)" />
+        <Composer :key="chatId" :busy="!!stream" :voice-busy="recognizing > 0" @send="onSend" @stop="chatStore.stop(chatId)" @voice="onVoice" @voice-error="(e) => showErrorDialog('录音失败', e)" @action="onAction" @sticker="(st) => chatStore.sendSticker(chatId, st)" />
       </div>
       <!-- 相册（可以多选）、系统相机：真的系统选择器，选完先预览再发 -->
       <input ref="albumInput" type="file" accept="image/*" multiple class="file-hidden" aria-hidden="true" tabindex="-1" data-testid="album-input" @change="onPhotoFiles" />

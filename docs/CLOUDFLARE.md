@@ -182,6 +182,20 @@ pnpm --filter @app/hub exec wrangler deploy --config wrangler.deploy.json
 
 「云端与同步 → 从云端重新下载」清掉这台设备的同步记账，重新拉取全部（和云端不一样的以云端为准），这台设备独有的再传上去，Key 不受影响。
 
+## 切到后台接着回复（Hub 替手机收完）
+
+1. 部署新版 Worker。新加了一个 Durable Object（`ReplyRelay`，SQLite 存储，免费版能用），`wrangler.jsonc` 里的 `v3-reply-relay` 迁移随 `wrangler deploy` 一起生效，不需要新的 D1 迁移。`/v1/status` 带 `replyRelay: true` 就是部署好了。
+2. 「我的 → 消息设置 → 后台」里"切到后台接着回复"默认开着。
+
+**怎么走**：发消息时 App 给这次回复起一个任务号（UUID），`POST /v1/relay` 带上 `X-Relay-Job`（还有原来的 `X-Relay-Url` / `X-Relay-Method` / `X-Relay-Headers`，以及可选的通知内容 `X-Relay-Notice`），Worker 按"设备 + 任务号"找到一个 `ReplyRelay`，由它去请求模型（任意 https 主机，因为请求已经过了设备认证；Key 只在这次请求里，不存）。它边收边存进自己的 SQLite（每 1.5 秒写一次），同时把收到的原样流给手机。手机断开后它接着收：Worker 的规则是 Durable Object 有正在进行的出站请求时保持运行（兼容日期 2026-10-01 起，客户端断开后最多 15 分钟）。
+
+- `GET /v1/relay/job?id=<任务号>&from=<字节数>`：从第几个字节接着读；还没写完就接着流，写完了流到结尾正常关闭。读到结尾再问一次（from = 总长）：空的 200 是写完了，502 是中途断了（正文是原因）。
+- `POST /v1/relay/job/away?id=`：手机切到后台时告诉它（`keepalive` 请求），写完时就发 Web Push；手机连着读完的不发。
+- `DELETE /v1/relay/job?id=`：停止生成，同时断开对模型的请求并删掉存的内容。
+- 写完 10 分钟后、没人读的 24 小时后自己删掉（Durable Object alarm）。一次回复最多存 16 MB。
+
+消息上记着任务号（`meta.relayJob`，带设备 id）；App 被杀掉后下次打开，按任务号从 0 读一遍，把完整回复补进那条消息（表情、卡片、多个回复都照常处理）。任务号只认这台设备的，别的设备同步过来的不去读。
+
 ## 持续部署
 
 `.github/workflows/hub.yml` 支持手动部署，以及配置好 GitHub 部署后 main 更新时自动部署。仓库 Secrets 设置 `CLOUDFLARE_API_TOKEN`（Worker 编辑 + D1 编辑）；Variables 设置 `CLOUDFLARE_ACCOUNT_ID`、`HUB_D1_ID`，自托管前端再设置 `HUB_APP_URL`。运行时秘密已用上述 secret bulk 写入，不随源码部署覆盖。

@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import PageHeader from '@/layouts/PageHeader.vue';
+import { pipSupported } from '@/services/replyPip';
+import { useHubStore } from '@/stores/hub';
 import { MESSAGE_RANGES, useMessageSettingsStore } from '@/stores/messageSettings';
 
 /**
@@ -8,6 +11,17 @@ import { MESSAGE_RANGES, useMessageSettingsStore } from '@/stores/messageSetting
  */
 const s = useMessageSettingsStore().settings;
 const R = MESSAGE_RANGES;
+
+// 切到后台接着回复要连着支持它的云端 Hub（services/replyRelay.ts）
+const hub = useHubStore();
+const relayState = computed(() => {
+  if (!s.backgroundReply) return '';
+  if (!hub.connected) return '还没连云端 Hub（我的 → 云端与同步），现在切到后台回复还是会停。';
+  if (!hub.status) return '正在问云端 Hub…';
+  if (!hub.supportsReplyRelay) return '云端 Hub 是旧版：部署最新 main 的 Hub 以后才能用。';
+  return '已接通：切到后台、锁屏也接着写，回来就接上；写完时 App 在后台，按"云端与同步"里的通知设置发通知。';
+});
+const canPip = pipSupported();
 </script>
 
 <template>
@@ -80,6 +94,21 @@ const R = MESSAGE_RANGES;
         </van-cell>
       </van-cell-group>
       <p class="note">范围 {{ R.frameLast.min }}–{{ R.frameLast.max }}。代码块中的完整 HTML 页面仅在最近的消息中渲染，运行于沙盒，无法访问应用数据。</p>
+
+      <div class="group-title">后台</div>
+      <van-cell-group inset>
+        <van-cell title="切到后台接着回复" center>
+          <template #right-icon><van-switch v-model="s.backgroundReply" size="22px" class="shrink-0" aria-label="切到后台接着回复" data-testid="background-reply" /></template>
+        </van-cell>
+        <van-cell title="回复时开悬浮窗" center :class="{ dim: !canPip }">
+          <template #right-icon><van-switch v-model="s.replyPip" :disabled="!canPip" size="22px" class="shrink-0" aria-label="回复时开悬浮窗" data-testid="reply-pip" /></template>
+        </van-cell>
+      </van-cell-group>
+      <p class="note">
+        iPhone 会暂停切到后台的网页，回复的连接一断就停了。打开"切到后台接着回复"后，连着云端 Hub 时回复由 Hub 去要、边收边存，App 回来从断开的地方接着显示；App 被系统关掉也能在下次打开时取回来（存一天）。<span v-if="relayState">{{ relayState }}</span>
+        <br />
+        悬浮窗是系统的画中画小窗：点发送时打开，切到别的 App 也看得到回复写到哪了，回到 App 时写完了就自己收起。聊天页 ⋯ 里也能手动打开。<span v-if="!canPip">这个浏览器开不了画中画。</span>
+      </p>
 
       <div class="group-title">总结</div>
       <van-cell-group inset>

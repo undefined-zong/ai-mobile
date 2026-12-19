@@ -38,6 +38,7 @@ import { markRaw, reactive, ref } from 'vue';
 import { autoSave, getEntries, getOne, write } from '@/db/idb';
 import { defaultRoutes } from '@/mock/api';
 import { useHubStore } from './hub';
+import { withReplyRelay } from '@/services/replyRelay';
 
 const ROLES = Object.keys(AGENT_META) as AgentRole[];
 
@@ -328,8 +329,9 @@ export const useAiStore = defineStore('ai', () => {
     textObfuscation: () => textObfuscation,
     keyOf: (id) => keys[id] || null,
     keyFor: (api) => keyFor(api),
-    // 服务商不让浏览器直连（或设置里打开了"经云端 Hub 转发"）：请求经自己的 Hub 转发
-    transportFor: (api) => (viaHub(api) ? useHubStore().relay : undefined),
+    // 服务商不让浏览器直连（或设置里打开了"经云端 Hub 转发"）：请求经自己的 Hub 转发。
+    // 她的回复（generate() 登记过的）在连着 Hub 时交给 Hub 接着要，切到后台也不停（services/replyRelay.ts）
+    transportFor: (api) => withReplyRelay(viaHub(api) ? useHubStore().relay : undefined),
   };
 
   function noteError(role: AgentRole, e: unknown) {

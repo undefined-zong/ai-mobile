@@ -355,6 +355,8 @@ export interface Message extends SyncMeta {
     choices?: string[];
     /** 回复被打断（切后台、断网）时保留半截内容，界面显示"继续" */
     interrupted?: boolean;
+    /** 这条回复交给云端 Hub 接着要（切到后台也接着回复），还没收完：App 被系统关掉以后重新打开时按它取回。device 是发起的那台设备（任务按设备存） */
+    relayJob?: { id: string; device: string };
     /** 生成失败的原因（接口报错、Key 不对……）一句话，界面显示，可以重新生成 */
     error?: string;
     /** 完整报错：请求地址、状态码、服务商返回的原文……（界面完整显示，可以复制） */

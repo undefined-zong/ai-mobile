@@ -189,6 +189,8 @@ void hydrated.then(async (results) => {
   void useRealWorldStore().start().finally(() => useWeatherStore().start());
   useProactiveStore().start();
   useHubStore().start();
+  // 上次 App 被系统关掉时还在云端接着写的回复：取回来（切到后台也接着回复）
+  void chats.recoverRelayJobs();
   // 云端没接通时，App 开着也按同样的随机时间替她们发朋友圈、替网友和她们在社群里发帖
   startSocialSchedule();
   startCommunitySchedule();

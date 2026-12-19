@@ -1,4 +1,4 @@
-import { characterPronoun, paceText } from '@app/shared';
+import { characterPronoun, paceText, type RelayNotice } from '@app/shared';
 import {
   AGENT_META,
   describeCommand,
@@ -22,7 +22,7 @@ import {
   type ParsedReply,
   type PresetUseId,
 } from '@app/shared';
-import { errorReport, errorText, fromOpenAIBody, isAbortError, SECONDARY_TAGS, type SecondaryImageChoice } from '@app/ai';
+import { AiError, applyFilters, compileFilters, errorReport, errorText, fromOpenAIBody, isAbortError, readAIStream, SECONDARY_TAGS, type SecondaryImageChoice } from '@app/ai';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref } from 'vue';
 import { useAiStore } from './ai';
@@ -47,6 +47,8 @@ import { ReplyTimeline, type TimedCommand } from '@/services/toyPlayer';
 import { secondaryChat } from '@/services/secondaryChat';
 import { chatNoteFlags } from '@/services/studyNotes';
 import { uid } from '@/utils/id';
+import { keepReplying, resumeReply } from '@/services/replyRelay';
+import { useHubStore } from './hub';
 
 /** 以前"生成配图"没写描述时程序替你填的那几句（存在旧消息里）：重画时当没写，不再发 */
 function isLegacyAutoCaption(caption: string, name: string): boolean {
@@ -115,6 +117,45 @@ interface StreamState {
 /** 每个聊天在内存里至少放最近几条；没整理的那段也放进来，但最多这么多（更早的在本机库里，往上翻时再读） */
 const WINDOW = 400;
 const WINDOW_CAP = 3000;
+
+/**
+ * 一条回复写完时，正文和标签变成的气泡和卡片：表情包、歌曲卡、配图卡、邀请卡、玩具卡、来电卡，[choice:] 的选项。
+ * free：在聊天里（不在一起做事），玩具指令才出卡片
+ */
+function tagCards(parsed: ParsedReply, character: Character, o: { image: SecondaryImageChoice; sceneArt?: boolean; free: boolean }) {
+  const parts: MessagePart[] = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
+  const toySteps: TimedCommand[] = [];
+  let choices: string[] | undefined;
+  let call = false;
+  const { image } = o;
+  for (const { tag, at } of parsed.tags) {
+    // 歌曲卡片：点"一起听"时按歌名 + 歌手去网易云搜（还没有 id）
+    if (tag.kind === 'music') parts.push({ type: 'music', songId: '', title: tag.title, artist: tag.artist });
+    if (tag.kind === 'cg' && !o.sceneArt) parts.push({ type: 'image', assetKey: null, caption: tag.value, generated: false, mode: image.mode, use: image.use, moment: image.moment, requestedModel: image.model });
+    if (tag.kind === 'choice') choices = tag.options;
+    // 邀请卡片：点接受去对应的陪伴场景或平行时空
+    if (tag.kind === 'study') parts.push({ type: 'invite', kind: 'study', task: tag.task, minutes: tag.minutes });
+    if (tag.kind === 'watch') parts.push({ type: 'invite', kind: 'watch', title: tag.title, link: tag.link });
+    if (tag.kind === 'game') parts.push({ type: 'invite', kind: 'game', game: tag.game });
+    if (tag.kind === 'sleep' || tag.kind === 'exercise' || tag.kind === 'parallel' || tag.kind === 'heart') parts.push({ type: 'invite', kind: tag.kind });
+    if (tag.kind === 'rest') parts.push({ type: 'invite', kind: 'rest', activity: tag.activity });
+    if (tag.kind === 'home') parts.push({ type: 'invite', kind: 'home', ...(tag.chore ? { chore: tag.chore } : {}) });
+    // 聊天里的玩具指令（心跳里的由心跳自己按位置执行）：卡片 + 连着时读到那里自动执行
+    if (tag.kind === 'device' && o.free) {
+      const command = parseDeviceBlock(tag.value);
+      if (command) {
+        parts.push({ type: 'toy', command, text: describeCommand(command) });
+        toySteps.push({ pos: at, command });
+      }
+    }
+    if (tag.kind === 'call') {
+      // 聊天里先是一张来电卡，30 秒内能接；过了还没接就是能回拨的未接来电
+      parts.push({ type: 'call-log', durationSec: 0, missed: true, ringUntil: Date.now() + RING_MS });
+      call = true;
+    }
+  }
+  return { parts, toySteps, choices, call };
+}
 
 export const useChatStore = defineStore('chat', () => {
   const messages = ref<Record<string, Message[]>>(buildMessages());
@@ -466,6 +507,16 @@ export const useChatStore = defineStore('chat', () => {
     const history = at < 0 ? all.filter((m) => m.id !== id) : all.filter((m, i) => i < at || (i > at && m.createdAt === targetAt));
     const abort = new AbortController();
     streams[chatId] = { messageId: id, thinking: true, reasoning: '', abort };
+    // 切到后台也接着回复（连着云端 Hub 时，services/replyRelay.ts）：主回复的云端任务记在消息上，App 被系统关掉以后重新打开时取回；
+    // 写完时 App 在后台，Hub 发通知（通话里不发）
+    let mainDone = false;
+    keepReplying(abort.signal, {
+      notice: opts.use === 'call' ? null : replyNotice(chat.id, character.name, id),
+      onJob: (job) => {
+        const m = find(chatId, id);
+        if (m && !mainDone) m.meta.relayJob = { id: job, device: useHubStore().config.deviceId };
+      },
+    });
     const scene = getScene(chat.currentScene ?? 'free');
     const allowedTags = opts.allowedTags ?? sceneTags(scene, character);
     const ai = useAiStore();
@@ -535,9 +586,11 @@ export const useChatStore = defineStore('chat', () => {
         },
       );
 
+      mainDone = true;
       abort.signal.throwIfAborted();
       let msg = find(chatId, id);
       if (!msg) return;
+      msg.meta.relayJob = undefined;
       // 写完了：预设里改存下来的消息的正则（同 ST：流式时只改显示，写完才改存下来的）
       raw = storeRegex(chat, character, result.text || raw, 'assistant', { preset: prompt.preset });
       let parsed = parseControlTags(raw, mainTags);
@@ -588,41 +641,19 @@ export const useChatStore = defineStore('chat', () => {
       msg.updatedAt = Date.now();
       opts.onParsed?.(parsed, true);
       opts.onText?.(msg.text);
-      const parts: MessagePart[] = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
-      const toySteps: TimedCommand[] = [];
-      for (const { tag, at } of parsed.tags) {
-        // 歌曲卡片：点"一起听"时按歌名 + 歌手去网易云搜（还没有 id）
-        if (tag.kind === 'music') parts.push({ type: 'music', songId: '', title: tag.title, artist: tag.artist });
-        if (tag.kind === 'cg' && !opts.sceneArt) parts.push({ type: 'image', assetKey: null, caption: tag.value, generated: false, mode: image.mode, use: image.use, moment: image.moment, requestedModel: image.model });
-        if (tag.kind === 'choice') msg.meta.choices = tag.options;
-        // 邀请卡片：点接受去对应的陪伴场景或平行时空
-        if (tag.kind === 'study') parts.push({ type: 'invite', kind: 'study', task: tag.task, minutes: tag.minutes });
-        if (tag.kind === 'watch') parts.push({ type: 'invite', kind: 'watch', title: tag.title, link: tag.link });
-        if (tag.kind === 'game') parts.push({ type: 'invite', kind: 'game', game: tag.game });
-        if (tag.kind === 'sleep' || tag.kind === 'exercise' || tag.kind === 'parallel' || tag.kind === 'heart') parts.push({ type: 'invite', kind: tag.kind });
-        if (tag.kind === 'rest') parts.push({ type: 'invite', kind: 'rest', activity: tag.activity });
-        if (tag.kind === 'home') parts.push({ type: 'invite', kind: 'home', ...(tag.chore ? { chore: tag.chore } : {}) });
-        // 聊天里的玩具指令（心跳里的由心跳自己按位置执行）：卡片 + 连着时读到那里自动执行
-        if (tag.kind === 'device' && scene.id === 'free') {
-          const command = parseDeviceBlock(tag.value);
-          if (command) {
-            parts.push({ type: 'toy', command, text: describeCommand(command) });
-            toySteps.push({ pos: at, command });
-          }
-        }
-        if (tag.kind === 'call') {
-          // 聊天里先是一张来电卡，30 秒内能接；过了还没接就是能回拨的未接来电
-          parts.push({ type: 'call-log', durationSec: 0, missed: true, ringUntil: Date.now() + RING_MS });
-          setTimeout(() => {
-            useAppStore().showBanner({
-              characterId: character.id,
-              title: `${character.name} 邀请你语音通话`,
-              text: '点这里接听',
-              to: `/call/${character.id}?incoming=1`,
-              icon: 'i-lucide-phone-incoming',
-            });
-          }, 900);
-        }
+      const cards = tagCards(parsed, character, { image, sceneArt: opts.sceneArt, free: scene.id === 'free' });
+      const { parts, toySteps } = cards;
+      if (cards.choices) msg.meta.choices = cards.choices;
+      if (cards.call) {
+        setTimeout(() => {
+          useAppStore().showBanner({
+            characterId: character.id,
+            title: `${character.name} 邀请你语音通话`,
+            text: '点这里接听',
+            to: `/call/${character.id}?incoming=1`,
+            icon: 'i-lucide-phone-incoming',
+          });
+        }, 900);
       }
       msg.parts = parts;
       const swipe = { text: msg.text, parts, expression: msg.expression, choices: msg.meta.choices, secondary: msg.meta.secondary, createdAt: Date.now() };
@@ -655,10 +686,103 @@ export const useChatStore = defineStore('chat', () => {
       }
     } finally {
       // 这一轮结束（写完、失败、消息被删或停止）：取消还没结束的请求，清掉生成状态
+      mainDone = true;
       abort.abort();
       delete streams[chatId];
+      const msg = find(chatId, id);
+      if (msg?.meta.relayJob) msg.meta.relayJob = undefined;
     }
     return id;
+  }
+
+  /**
+   * App 被系统关掉时还在云端接着写的回复（切到后台也接着回复，services/replyRelay.ts）：重新打开后从 Hub 取回整条，
+   * 补成写完的样子（正文、表情包、卡片、配图；副对话那部分没有）。Hub 上找不到了（过期、没收到）就标成"回复被打断了"，可以重新生成。
+   * 只管这台设备发起的（任务按设备存在 Hub 上）
+   */
+  const recovering = new Set<string>();
+  async function recoverRelayJobs() {
+    const hub = useHubStore();
+    const device = hub.config.deviceId;
+    if (!hub.connected || !device) return;
+    for (const chat of chats.value) {
+      for (const msg of messages.value[chat.id] ?? []) {
+        const job = msg.meta.relayJob;
+        if (!job || job.device !== device || recovering.has(job.id) || streams[chat.id]?.messageId === msg.id) continue;
+        recovering.add(job.id);
+        await recoverReply(chat, msg.id, job.id).finally(() => recovering.delete(job.id));
+      }
+    }
+  }
+
+  async function recoverReply(chat: Chat, messageId: string, job: string) {
+    const character = useCharacterStore().byId(chat.characterId);
+    const live = () => find(chat.id, messageId);
+    if (!character || !live()) return;
+    const scene = getScene(live()?.meta.scene ?? 'free');
+    const allowed = sceneTags(scene, character);
+    let text: string;
+    try {
+      const res = await resumeReply(job);
+      if (!res.ok) throw new Error(`${(await res.text().catch(() => '')).slice(0, 200) || `HTTP ${res.status}`}`);
+      const filters = compileFilters(useAiStore().outputFilters);
+      const result = await readAIStream(res, {
+        onDelta: (full) => {
+          const m = live();
+          if (m) m.text = parseControlTags(applyFilters(full, filters), allowed).visible.trimStart();
+        },
+      });
+      text = applyFilters(result.text, filters);
+      if (!text.trim()) throw new Error('云端取回的回复是空的');
+    } catch (e) {
+      const m = live();
+      if (!m || m.meta.relayJob?.id !== job) return;
+      // 连不上 Hub：先留着，下次打开再取
+      if (e instanceof AiError && e.code === 'network' && !e.status) return;
+      m.meta.relayJob = undefined;
+      if (m.text.trim()) m.meta.interrupted = true;
+      else {
+        m.meta.error = `回复没取回来：${errorText(e)}`;
+        m.meta.errorDetail = errorReport(e);
+      }
+      return;
+    }
+    const msg = live();
+    if (!msg || msg.meta.relayJob?.id !== job) return;
+    const parsed = parseControlTags(storeRegex(chat, character, text, 'assistant'), allowed);
+    msg.text = parsed.visible.trim();
+    const expr = [...parsed.tags].reverse().find((t) => t.tag.kind === 'expr')?.tag;
+    if (expr && 'value' in expr) msg.expression = expr.value;
+    const cards = tagCards(parsed, character, { image: {}, free: scene.id === 'free' });
+    msg.parts = cards.parts;
+    msg.meta.choices = cards.choices;
+    msg.meta.relayJob = undefined;
+    msg.meta.interrupted = undefined;
+    msg.meta.error = undefined;
+    msg.meta.errorDetail = undefined;
+    msg.updatedAt = Date.now();
+    const swipe = { text: msg.text, parts: cards.parts, expression: msg.expression, choices: msg.meta.choices, createdAt: Date.now() };
+    // 重新生成时取回的：作为新的一页
+    if (msg.swipes.length > 1 || (msg.swipes.length === 1 && msg.swipes[0]?.text && msg.swipes[0].text !== msg.text)) {
+      msg.swipes = [...msg.swipes, swipe];
+      msg.swipeIndex = msg.swipes.length - 1;
+    } else {
+      msg.swipes = [swipe];
+    }
+    for (const part of cards.parts) if (part.type === 'image') void drawPart(chat.id, messageId, part.caption);
+    setTimeout(() => void maybeSummarize(chat.id), 0);
+  }
+
+  /** 她的回复写完时 App 在后台：Hub 发的通知（按"通知预览"：显示内容 / 只显示名字 / 不显示） */
+  function replyNotice(chatId: string, name: string, messageId: string): RelayNotice {
+    const preview = useHubStore().config.preview;
+    return {
+      title: preview === 'hidden' ? 'AI 陪伴' : name,
+      body: preview === 'hidden' ? '你有一条新消息' : '给你回了消息',
+      tag: messageId,
+      route: `/chat/${encodeURIComponent(chatId)}`,
+      full: preview === 'full',
+    };
   }
 
   /**
@@ -1379,6 +1503,7 @@ export const useChatStore = defineStore('chat', () => {
     loadEarlier,
     trimWindow,
     streams,
+    recoverRelayJobs,
     lastPrompt,
     hydrate,
     startChat,
