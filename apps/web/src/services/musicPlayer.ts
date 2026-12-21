@@ -11,6 +11,7 @@ import type { MusicClient, SongInfo } from './types';
  * - 一起听歌（player 等导出）：离开"一起听歌"这一页时停（ScenePage 的 leaveScene；去聊天、打电话也算离开）；
  * - 哄睡的音乐（sleepMusic）：离开哄睡这一页时停；不取歌词；她说话时压低（duck），定时到点慢慢变小（fadeOut）；
  * - 歌曲地址播放前现取（约 20 分钟过期），播放出错先重取一次地址接着放，还不行就跳下一首；
+ * - 下一首提前挑好（随机播放也提前随机好）、提前取好地址：放完一首、锁屏点下一首时马上换上，不等网络，切到后台也一首接一首放；
  * - 播放列表、播放模式记在本机，下次打开还在（不自动播放）；
  * - remember（聚焦首页的音乐）：还记着每个歌单放到哪首、第几秒（marks），换回这个歌单、停了再放都从那儿接着放，不从第一首开始；
  * - 不想听的歌（musicLibrary.disliked）：上一首、下一首、放完接下一首、换歌单开头时都跳过；你点名要放的那首照放；
@@ -263,6 +264,15 @@ export function createMusicPlayer(opts: PlayerOptions) {
   let expiresAt = 0;
   let retried = false;
   let token = 0;
+  /**
+   * 下一首提前挑好、提前取好的地址（随机播放时也提前随机好）：一首放完、锁屏点下一首时马上换上，不用等网络。
+   * 切到后台时，放完一首要是还得等网络取地址，这一下没在出声，iPhone 会把页面挂起，歌就停在那首了
+   */
+  let upcoming: { token: number; mode: PlayMode; id: string; url: string; expiresAt: number; level: string } | null = null;
+  /** 最近一次去取下一首地址：给哪一首（token）取的、什么时候、第几次（列表、模式变了重取，晚回来的旧结果不要） */
+  let prepareToken = 0;
+  let prepareAt = 0;
+  let prepareRun = 0;
   let releaseSession: (() => void) | null = null;
   let demoTimer: ReturnType<typeof setInterval> | undefined;
   /** 这一次听了哪些歌（离开时记进聊天） */
@@ -403,6 +413,8 @@ export function createMusicPlayer(opts: PlayerOptions) {
         mark();
         persist();
       }
+      // 快放完了，下一首的地址还没取好（开头取失败了、这首长到地址过期）：再取一次
+      if (Number.isFinite(a.duration) && a.duration - a.currentTime < 60) void prepareNext();
     });
     a.addEventListener('loadedmetadata', () => {
       if (isSong(a) && Number.isFinite(a.duration) && a.duration > 0) player.durationMs = Math.round(a.duration * 1000);
@@ -413,6 +425,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
       player.needsTap = false;
       releaseSession ??= playbackSession();
       setMediaState('playing');
+      void prepareNext();
     });
     a.addEventListener('pause', () => {
       if (!isSong(a)) return;
@@ -599,7 +612,15 @@ export function createMusicPlayer(opts: PlayerOptions) {
   // —— 播放控制 ——
 
   /** 放第 i 首：取地址（演示不取）→ 播放 → 取歌词 */
-  async function playAt(i: number): Promise<void> {
+  function playAt(i: number): Promise<void> {
+    return start(i);
+  }
+
+  /**
+   * 放第 i 首；ready：提前取好的地址（upcoming），有的话不等网络，在这一下里就换上开始放。
+   * 一首放完接下一首（ended）、锁屏点下一首时都走这里：切到后台时中间要是等了网络，iPhone 会把页面挂起，歌就停了
+   */
+  async function start(i: number, ready?: { url: string; expiresAt: number; level?: string }): Promise<void> {
     const song = player.queue[i];
     if (!song) return;
     const mine = ++token;
@@ -624,19 +645,25 @@ export function createMusicPlayer(opts: PlayerOptions) {
     }
     clearInterval(demoTimer);
     player.loading = true;
-    // 接进 Web Audio 的、音量已经回到 100%：换歌时换回普通 <audio>（有解锁好的备用才换，iPhone 上新建的放不出来）
-    if (gain && spare && level() >= 1) dropAudio();
+    const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    // 接进 Web Audio 的、音量已经回到 100%：换歌时换回普通 <audio>（有解锁好的备用才换，iPhone 上新建的放不出来）；
+    // 在后台不换：后台换一个没在放的 <audio> 开始放，iPhone 可能不让
+    if (gain && spare && level() >= 1 && !hidden) dropAudio();
     const a = el();
     a.pause();
     try {
-      const r = await client().resolve(song.id);
+      const r = ready ?? (await client().resolve(song.id));
       if (mine !== token) return;
       url = r.url;
       expiresAt = r.expiresAt;
       player.level = r.level ?? '';
       a.src = url;
-      // 音量不是 100%：先接进 Web Audio 再放，免得开头一下子是满音量
-      if (level() < 1) await route(a);
+      // 音量不是 100%：先接进 Web Audio 再放，免得开头一下子是满音量；
+      // 在后台接着放下一首时不等（等 AudioContext 恢复的这一下没在出声，iPhone 会把页面挂起）
+      if (level() < 1) {
+        const routed = route(a);
+        if (!(ready && hidden)) await routed;
+      }
       if (mine !== token) return;
       applyVolume();
       try {
@@ -710,6 +737,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
     player.queue.push(...fresh);
     persist();
     if (wasEmpty && fresh.length) void playAt(0);
+    else if (fresh.length) replan();
     return fresh.length;
   }
 
@@ -720,7 +748,10 @@ export function createMusicPlayer(opts: PlayerOptions) {
     if (wasCurrent) {
       if (player.queue.length) void playFirst(Math.min(i, player.queue.length - 1));
       else stop();
-    } else if (i < player.index) player.index -= 1;
+    } else {
+      if (i < player.index) player.index -= 1;
+      replan();
+    }
     persist();
   }
 
@@ -775,8 +806,60 @@ export function createMusicPlayer(opts: PlayerOptions) {
     return at >= 0 ? playAt(at) : nothingToPlay();
   }
 
+  /** 下一首放第几首：随机播放时随机一首，别的从这首往后找（单曲循环时点下一首也是往后） */
+  function pickNext(): number {
+    return player.mode === 'shuffle' ? randomIndex() : playableFrom(player.index + 1, 1);
+  }
+
+  /** 提前取好的地址还能不能用：还是给这一首、这个播放模式取的，离过期还有一分钟以上 */
+  function upcomingUsable(): boolean {
+    const u = upcoming;
+    return !!u && u.token === token && u.mode === player.mode && Date.now() < u.expiresAt - 60_000;
+  }
+
+  /** 提前挑好下一首、取好地址（这首开始放时、快放完还没取好时）；取不到就算了，放完时再现取 */
+  async function prepareNext(): Promise<void> {
+    const mine = token;
+    const mode = player.mode;
+    if (player.demo || !current() || upcomingUsable()) return;
+    // 正在取、刚取过（失败了隔 15 秒再试）
+    if (prepareToken === mine && Date.now() - prepareAt < 15_000) return;
+    const song = player.queue[pickNext()];
+    if (!song) return;
+    prepareToken = mine;
+    prepareAt = Date.now();
+    const run = ++prepareRun;
+    try {
+      const r = await client().resolve(song.id);
+      if (run !== prepareRun || mine !== token || player.mode !== mode) return;
+      upcoming = { token: mine, mode, id: song.id, url: r.url, expiresAt: r.expiresAt, level: r.level ?? '' };
+    } catch {
+      // 放完时再现取
+    }
+  }
+
+  /** 列表、播放模式变了：提前挑的下一首作废，放着的话重新挑 */
+  function replan() {
+    upcoming = null;
+    prepareAt = 0;
+    prepareRun += 1;
+    if (player.playing) void prepareNext();
+  }
+
+  /** 用提前取好的下一首：拿出来就作废；它被删了、成了不想听的、顺序播放时不再是下一首了，返回 null（照常现取） */
+  function takeUpcoming(): { i: number; r: { url: string; expiresAt: number; level: string } } | null {
+    const u = upcoming;
+    if (!u || !upcomingUsable()) return null;
+    upcoming = null;
+    const i = player.mode === 'shuffle' ? player.queue.findIndex((s) => s.id === u.id) : pickNext();
+    if (i < 0 || skipped(i) || player.queue[i]?.id !== u.id) return null;
+    return { i, r: { url: u.url, expiresAt: u.expiresAt, level: u.level } };
+  }
+
   function next(): Promise<void> {
     if (!player.queue.length) return Promise.resolve();
+    const up = player.demo ? null : takeUpcoming();
+    if (up) return start(up.i, up.r);
     if (player.mode !== 'shuffle') return playFirst(player.index + 1);
     const i = randomIndex();
     return i >= 0 ? playAt(i) : nothingToPlay();
@@ -847,6 +930,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
 
   function setMode(m: PlayMode) {
     player.mode = m;
+    replan();
     persist();
   }
 
@@ -919,6 +1003,7 @@ export function createMusicPlayer(opts: PlayerOptions) {
   function stop() {
     if (opts.remember && player.playing) mark();
     token += 1;
+    upcoming = null;
     played.length = 0;
     clearInterval(demoTimer);
     cancelFade();
