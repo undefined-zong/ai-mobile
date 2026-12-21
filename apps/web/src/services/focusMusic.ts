@@ -11,7 +11,7 @@ import type { SongInfo } from './types';
  * - 记着每个歌单放到哪首、第几秒（remember）：换回这个歌单、停了再放、下次进首页，都从那儿接着放，不从第一首开始；
  * - 首页歌单（character.homeMusic）：在"角色设置 → 音乐"和首页的音乐面板里挑；开着"打开就放"时，进首页就放它
  *   （"戴耳机时"只在认得出戴着耳机时放，见 services/headphones.ts）；
- * - 离开首页就停（同各个模块的音乐），停的时候记下放到哪。
+ * - 放起来就是背景音乐：离开首页、切到别的 App、锁屏都接着放（什么时候让开、接着放见 services/focusBgm.ts）。
  */
 
 const players = new Map<string, MusicPlayer>();
@@ -24,6 +24,12 @@ export function focusMusicOf(characterId: string): MusicPlayer {
     players.set(characterId, p);
   }
   return p;
+}
+
+/** 这个播放器是谁的首页播放器（别的模块的播放器为 null） */
+export function characterOfPlayer(p: MusicPlayer): string | null {
+  for (const [id, x] of players) if (x === p) return id;
+  return null;
 }
 
 /** 首页音乐面板"搜一个"里钉成歌单的词：没有自带的，首页歌单在角色设置里挑 */
