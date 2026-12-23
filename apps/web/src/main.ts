@@ -64,6 +64,7 @@ import { useRealWorldStore } from './stores/realworld';
 import { useWeatherStore } from './stores/weather';
 import { startup } from './startup';
 import { startSyncTracking } from './services/sync';
+import { useProgramTextStore } from '@/stores/programTexts';
 import { useRequestLogStore } from '@/stores/requestLog';
 import { startAssetCache } from './services/assetCache';
 import { installPreviewClaude, usePreviewClaudeForMain } from './services/previewClaude';
@@ -96,6 +97,8 @@ const hydrated = Promise.allSettled([
   useAiStore().hydrate(),
   // 请求记录先接上：读本机数据时就开始记
   useRequestLogStore().hydrate(),
+  // 程序填充块上次拼出来的原文：预设编辑页给你看
+  useProgramTextStore().hydrate(),
   // 地图、天气、音乐的 Key 和地址（真实世界、天气要先读出来）
   useServicesStore().hydrate(),
   useLibraryStore().hydrate(),

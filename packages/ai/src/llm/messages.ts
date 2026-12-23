@@ -1,4 +1,4 @@
-import type { PromptProcessing, ReasoningEffort } from '@app/shared';
+import { programLine, type PromptProcessing, type ReasoningEffort } from '@app/shared';
 import type { ChatMessage, ChatRequest, ContentPart } from './types.ts';
 
 /**
@@ -111,7 +111,7 @@ function isEmpty(m: ChatMessage): boolean {
 }
 
 /** 第一条必须是 user、或者一条对话都没有时补的占位（SillyTavern 的 promptPlaceholder 默认值） */
-export const START_PLACEHOLDER = "Let's get started.";
+export const startPlaceholder = () => programLine('start');
 
 /** 同一角色连续的消息合并：文字之间空一行，图片保留 */
 function squash(list: ChatMessage[]): ChatMessage[] {
@@ -162,13 +162,13 @@ export function postProcessMessages(messages: ChatMessage[], mode: PromptProcess
       return { role: x.role, content: x.content };
     });
   list = squash(list);
-  if (!list.length) list = [{ role: 'user', content: START_PLACEHOLDER }];
+  if (!list.length) list = [{ role: 'user', content: startPlaceholder() }];
   if (strict) {
     list = list.map((m, i) => (i > 0 && m.role === 'system' ? { role: 'user' as const, content: m.content } : m));
     if (mode === 'strict') {
       const first = list[0] as ChatMessage;
-      if (first.role === 'system' && (list.length === 1 || list[1]?.role !== 'user')) list.splice(1, 0, { role: 'user', content: START_PLACEHOLDER });
-      else if (first.role !== 'system' && first.role !== 'user') list.unshift({ role: 'user', content: START_PLACEHOLDER });
+      if (first.role === 'system' && (list.length === 1 || list[1]?.role !== 'user')) list.splice(1, 0, { role: 'user', content: startPlaceholder() });
+      else if (first.role !== 'system' && first.role !== 'user') list.unshift({ role: 'user', content: startPlaceholder() });
     }
     list = squash(list);
   }
@@ -210,7 +210,7 @@ export function normalizeTurns(messages: ChatMessage[], names?: ChatRequest['nam
       turns.push({ role, parts: [...parts] });
     }
   }
-  if (!turns.length || turns[0]?.role !== 'user') turns.unshift({ role: 'user', parts: [{ type: 'text', text: START_PLACEHOLDER }] });
+  if (!turns.length || turns[0]?.role !== 'user') turns.unshift({ role: 'user', parts: [{ type: 'text', text: startPlaceholder() }] });
   return { system: system.join('\n\n'), turns };
 }
 

@@ -1,4 +1,4 @@
-import { AGENT_META, estimateTokens, type AgentRole } from '@app/shared';
+import { AGENT_META, estimateTokens, programLine, setProgramLines, type AgentRole, type ProgramLineId } from '@app/shared';
 import { AiError, isAbortError } from '../core/errors.ts';
 import { parseJsonLoose } from '../core/util.ts';
 import { embedTexts, type EmbedPurpose, type EmbedResult } from '../embedding/client.ts';
@@ -81,6 +81,8 @@ export interface AgentSystemOptions {
   onCall?(role: AgentRole, outcome: { ok: true; fellBack: boolean } | { ok: false; error: unknown }): void;
   /** 输出修剪的规则（llm/filter.ts 的写法）；不给用默认的三条（去掉漏出来的思考内容） */
   outputFilters?: string[];
+  /** 程序自己会说的几句里你改过的（@app/shared 的 PROGRAM_LINES）；不给不动 */
+  lines?: Partial<Record<ProgramLineId, string>>;
 }
 
 export interface AgentCallOptions {
@@ -118,6 +120,7 @@ export class AgentSystem {
 
   constructor(opts: AgentSystemOptions) {
     this.opts = opts;
+    if (opts.lines) setProgramLines(opts.lines);
     this.router = new AgentRouter(opts.config);
     this.meter = opts.meter ?? new MemoryUsageMeter();
     this.audioCache = opts.audioCache;
@@ -246,7 +249,7 @@ export class AgentSystem {
       messages = [
         ...req.messages,
         { role: 'assistant', content: result.text },
-        { role: 'user', content: '上面的输出不是合法的 JSON，或者缺少要求的字段。请只输出一个符合要求的 JSON 对象，不要任何其他文字。' },
+        { role: 'user', content: programLine('jsonRetry') },
       ];
     }
   }

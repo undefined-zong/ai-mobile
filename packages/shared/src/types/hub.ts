@@ -8,6 +8,7 @@ import type { EnvironmentSettings } from './settings.ts';
 import type { TextObfuscationSettings } from './obfuscation.ts';
 import type { World } from '../locations.ts';
 import type { RhythmDay, RhythmPerson, RhythmSettings, RhythmTemplate } from './rhythm.ts';
+import type { ProgramLineId } from '../programText.ts';
 import type { StudySnapshot } from '../studyWatch.ts';
 import type { AppEvent } from '../appUse.ts';
 
@@ -70,6 +71,8 @@ export interface ProactiveCredentials {
   routes: AgentRoute[];
   keys: Record<string, string>;
   outputFilters: string[];
+  /** 程序自己会说的几句里你改过的（programText.ts 的 PROGRAM_LINES）；旧客户端没有 */
+  lines?: Partial<Record<ProgramLineId, string>>;
   /** 旧客户端未上传时保持关闭。 */
   textObfuscation?: TextObfuscationSettings;
 }

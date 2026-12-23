@@ -2,6 +2,7 @@ import type { PromptCardFields } from '../types/character.ts';
 import { characterPronoun } from '../pronouns.ts';
 import type { LoreTimedState, Lorebook } from '../types/lorebook.ts';
 import type { Preset, PromptBlock } from '../types/preset.ts';
+import { applyTextEdits, noteProgramText, renderProgramText } from '../programText.ts';
 import { substituteMacros, type MacroContext } from './macros.ts';
 import { estimateTokens } from './tokens.ts';
 import { scanWorldInfo, type WorldInfoResult } from './worldinfo.ts';
@@ -95,6 +96,8 @@ export interface BlockReport {
   sent: boolean;
   /** 没发出去的原因 */
   note?: string;
+  /** 程序填充块：程序拼好的原文（还没换你改的字） */
+  raw?: string;
 }
 
 export interface AssembleResult {
@@ -248,7 +251,7 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
   const placement = (b: PromptBlock) =>
     b.injection.position === 'absolute' ? (b.injection.depth === 0 ? '插在聊天记录最后' : `插在聊天记录倒数第 ${b.injection.depth} 条前`) : '按顺序';
 
-  const fill = (b: PromptBlock): { content: string; source: string } => {
+  const programFill = (b: PromptBlock): { content: string; source: string } => {
     switch (b.identifier) {
       case 'worldInfoBefore':
         return { content: stringFormat(f.wiFormat, lore.before), source: `世界书（角色前）命中 ${lore.activated.filter((a) => a.entry.position === 'before_char' && a.content).length} 条` };
@@ -275,6 +278,13 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
       return { content: m(card.postHistoryInstructions, { original }), source: '角色卡 post_history_instructions（覆盖了预设的后置指令）' };
     }
     return { content: original, source: '预设' };
+  };
+  // 程序填充的：换上你改过的字；原文留一份给预设编辑页
+  const fill = (b: PromptBlock): { content: string; source: string; raw?: string } => {
+    const r = programFill(b);
+    if (!b.marker) return r;
+    noteProgramText(b.identifier, r.content, r.source);
+    return { source: r.source, raw: r.content, content: renderProgramText(b.program, r.content, (t) => m(t)) };
   };
 
   // 没有提供世界书位置的旧预设仍能使用角色绑定的世界书；显式关闭的块保持关闭。
@@ -317,9 +327,10 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
       report.note = '预设里关闭了';
       // 程序填充的块照样算一下内容，方便看"关掉的这块本来会放什么"（不算普通块，免得执行里面的 {{setvar}}）
       if (b.marker && b.identifier !== 'chatHistory' && b.identifier !== 'dialogueExamples') {
-        const { content, source } = fill(b);
+        const { content, source, raw } = fill(b);
         report.content = content;
         report.source = source;
+        report.raw = raw;
         report.tokens = count(content);
         if (content.trim()) report.note = '预设里关闭了，这块内容没有发送';
       }
@@ -340,9 +351,10 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
       slots.push({ kind: 'examples', report });
       continue;
     }
-    const { content, source } = fill(b);
+    const { content, source, raw } = fill(b);
     report.content = content;
     report.source = source;
+    if (raw !== undefined) report.raw = raw;
     report.tokens = count(content);
     if (!content.trim()) {
       report.note = '这一轮内容为空，不发送';
@@ -368,8 +380,11 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
   }
 
   // 聊天记录（最新的在前），按 ST 的 populationInjectionPrompts 插入
+  noteProgramText('chatHistory', history.map((x) => x.content).join('\n\n'), '聊天记录');
   const nb = f.namesBehavior;
+  const historyEdits = preset.blocks.find((b) => b.marker && b.identifier === 'chatHistory')?.program?.edits;
   const nf: (PromptMessage & { injected?: boolean })[] = history
+    .map((x) => (historyEdits?.length ? { ...x, content: applyTextEdits(x.content, historyEdits, (t) => m(t)) } : x))
     .map((t, i): PromptMessage => {
       const named = nb === 2 && t.role !== 'system' ? `${t.name}: ${t.content}` : t.content;
       return {
@@ -437,11 +452,13 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
   const fixed = slots.flatMap((x) => (x.kind === 'messages' ? x.msgs : []));
   const newChat = m(f.newChatPrompt);
   const newExample = m(f.newExampleChatPrompt);
+  const exampleEdits = preset.blocks.find((b) => b.marker && b.identifier === 'dialogueExamples')?.program?.edits;
+  noteProgramText('dialogueExamples', examples.map((x) => x.messages.map((y) => y.content).join('\n')).join('\n\n'), '示例对话');
   const exampleGroups = examples.map((ex, i) => ({
     lore: ex.lore,
     msgs: [
       ...(newExample.trim() ? [{ role: 'system' as const, content: newExample, source: 'newExampleChat', label: '示例对话开头（new_example_chat_prompt）' }] : []),
-      ...ex.messages.map((x, j) => ({ ...x, source: `example-${i + 1}-${j + 1}`, label: `${ex.label} ${i + 1}${x.name ? ` · ${x.name === 'example_user' ? input.user.name : character.name}` : ''}` })),
+      ...ex.messages.map((x, j) => ({ ...x, content: applyTextEdits(x.content, exampleEdits, (t) => m(t)), source: `example-${i + 1}-${j + 1}`, label: `${ex.label} ${i + 1}${x.name ? ` · ${x.name === 'example_user' ? input.user.name : character.name}` : ''}` })),
     ],
   }));
   const hasExamples = slots.some((x) => x.kind === 'examples');

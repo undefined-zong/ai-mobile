@@ -1,4 +1,4 @@
-import type { Capability, TextObfuscationSettings } from '@app/shared';
+import { programLine, type Capability, type TextObfuscationSettings } from '@app/shared';
 import { anthropicBase, bearerHeaders, deepseekBase, geminiBase, isFullChatUrl, joinUrl, openaiModelsUrl, openrouterBase, transportOf, type Endpoint } from './core/endpoint.ts';
 import { FISH_MODELS, VERTEX_MODELS } from './channels.ts';
 import { AiError, annotateError, errorReport, errorText, httpError } from './core/errors.ts';
@@ -135,7 +135,7 @@ export async function testConnection(ep: Endpoint, capability: Capability, opts:
       case 'chat':
       case 'vision': {
         try {
-          const req = obfuscateChatRequest({ messages: [{ role: 'user', content: '测试连接：请只回复一个字"在"。' }], maxTokens: 64, temperature: 0 }, opts.textObfuscation);
+          const req = obfuscateChatRequest({ messages: [{ role: 'user', content: programLine('test') }], maxTokens: 64, temperature: 0 }, opts.textObfuscation);
           const r = await chatOnce(ep, req, { stream: false, signal: opts.signal });
           // OpenRouter：写上这次实际是哪家供应商回的，选了供应商能看出来有没有按选的走
           return done(true, `回复：${r.text.trim().slice(0, 40)}${r.servedBy ? ` · 供应商：${r.servedBy}` : ''}`);

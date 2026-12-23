@@ -15,3 +15,5 @@ playwright-report/
 
 *.secrets.json
 wrangler.deploy.json
+# 构建、类型检查前从源码抽出来的（scripts/gen-program-texts.mjs）
+apps/web/src/generated/

@@ -78,3 +78,4 @@ export * from './screenLock.ts';
 export * from './studyNotes.ts';
 export * from './studyCards.ts';
 export * from './mind.ts';
+export * from './programText.ts';

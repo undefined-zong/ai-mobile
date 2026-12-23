@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import {
+  applyTextEdits,
   CARD_FLAGS,
+  categoryMarkers,
+  FRAME_SLOT,
+  programTouched,
   DEVICE_INLINE_FLAG,
   HEALTH_TASKS,
   PLANNER_TASKS,
@@ -42,21 +46,26 @@ import {
   type PromptBlock,
 } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
-import { computed, ref, toRaw, watch, type ComponentPublicInstance } from 'vue';
+import { computed, onMounted, ref, toRaw, watch, type ComponentPublicInstance } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Segmented from '@/components/common/Segmented.vue';
+import OutsideTexts from '@/components/settings/OutsideTexts.vue';
 import PresetChooser from '@/components/settings/PresetChooser.vue';
 import PresetRegex from '@/components/settings/PresetRegex.vue';
+import ProgramBlockEditor from '@/components/settings/ProgramBlockEditor.vue';
 import SpriteBlockFields from '@/components/settings/SpriteBlockFields.vue';
 import SpriteParamsForm from '@/components/settings/SpriteParamsForm.vue';
 import { useDragSort } from '@/composables/useDragSort';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { useCharacterStore } from '@/stores/characters';
 import { useLibraryStore } from '@/stores/library';
+import { useProgramTextStore } from '@/stores/programTexts';
+import { loadProgramCatalog, programMacro, refreshProgramTexts, type ProgramCatalog } from '@/services/programTexts';
 
 /**
  * 编辑一个预设（自带的和导入的一样）：
- * - 提示词：每一块的名字、内容、角色、位置都能改，能加块、删块、开关；长按一块拖动调顺序（电脑上按住直接拖）；程序填充的块内容由程序填，其余都能改；
+ * - 提示词：每一块的名字、内容、角色、位置都能改，能加块、删块、开关；长按一块拖动调顺序（电脑上按住直接拖）；
+ *   程序填充的块点开能看到实际发的原文和程序会说的每一句，都能改（components/settings/ProgramBlockEditor.vue）；块外面的字在最下面（OutsideTexts.vue）；
  *   "加程序块"可选所有用途的程序块（角色卡、你的人设、场景、聊天记录……）；
  *   一块或者多选几块能复制一份、复制到别的预设（目标里已经有的程序块会跳过）；
  * - 采样参数；正则（导入、改、拖动调顺序，见 components/settings/PresetRegex.vue）；名字、说明、分类（所有分类都能互换）；
@@ -99,8 +108,34 @@ function where(b: PromptBlock): string {
   return b.injection.depth === 0 ? '插在聊天记录最后' : `插在聊天记录倒数第 ${b.injection.depth} 条前`;
 }
 function line(b: PromptBlock): string {
-  if (b.marker) return `程序填充：${markerName(b.identifier) ?? b.name}`;
+  if (b.marker) {
+    const frame = b.program?.frame;
+    if (frame && !frame.includes(FRAME_SLOT)) return frame.replace(/\s+/g, ' ').trim();
+    const text = programTexts.of(b.identifier)[0]?.text;
+    const now = text ? applyTextEdits(text.slice(0, 2000), b.program?.edits, macro.value) : (catalog.value?.blocks[b.identifier]?.slice(0, 3).map((l) => b.program?.edits?.find((e) => e.from === l.s)?.to ?? l.s).join(' / ') ?? '');
+    return now.replace(/\s+/g, ' ').trim().slice(0, 120) || `${markerName(b.identifier) ?? b.name}：点开看`;
+  }
   return b.content.replace(/\s+/g, ' ').trim() || '（空）';
+}
+
+// —— 程序填充块里现在是什么字 ——
+const programTexts = useProgramTextStore();
+const catalog = ref<ProgramCatalog | null>(null);
+const macro = computed(() => programMacro(preset.value));
+onMounted(() => {
+  loadProgramCatalog().then((c) => (catalog.value = c), () => undefined);
+  if (roleplay.value) refreshProgramTexts(preset.value);
+});
+/** 预设里没放、程序有内容时会自己接上的块：列出来，点一下放进来就能看能改 */
+const autoMarkers = computed(() => {
+  const p = preset.value;
+  if (!p) return [];
+  const ids = roleplay.value ? ['worldInfoBefore', 'worldInfoAfter', 'dialogueExamples', 'chatHistory', 'home', 'sceneTask', ...(p.category === 'proactive' ? ['proactive'] : [])] : Object.keys(categoryMarkers(p.category));
+  return ids.filter((id) => !p.blocks.some((b) => b.marker && b.identifier === id)).map((identifier) => ({ identifier, name: markerName(identifier) ?? identifier }));
+});
+function openAuto(row: { identifier: string; name: string }) {
+  const added = preset.value && lib.addMarker(preset.value.id, row.identifier);
+  if (added) editing.value = preset.value?.blocks.find((b) => b.marker && b.identifier === row.identifier) ?? null;
 }
 
 // —— 一块一块地改 ——
@@ -462,6 +497,7 @@ const HINT: Record<PresetCategory, string> = {
               <span class="block-tags">
                 <span class="tag">{{ ROLE[b.role] }}</span>
                 <span v-if="b.marker" class="tag accent">程序填充</span>
+                <span v-if="programTouched(b)" class="tag">改过</span>
                 <span v-if="b.triggers?.length" class="tag">只在 {{ b.triggers.map(triggerLabel).join(' / ') }}</span>
               </span>
             </div>
@@ -481,6 +517,13 @@ const HINT: Record<PresetCategory, string> = {
         <p class="text-[12px] text-ink-3 mt-1 mb-0 leading-relaxed">
           长按一块拖到想要的位置（电脑上用鼠标按住直接拖），从上到下就是发给模型的顺序。{{ HINT[preset.category] }} "加程序块"能把关掉、删掉的程序填充块加回来。文字里可以用 {{ MACROS }} 这些宏。
         </p>
+        <div v-if="!selecting && autoMarkers.length" data-testid="auto-markers">
+          <div class="field-label">预设里没放、程序有内容时会自己接上的</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button v-for="m in autoMarkers" :key="m.identifier" type="button" class="opt" @click="openAuto(m)">{{ m.name }}</button>
+          </div>
+        </div>
+        <OutsideTexts v-if="!selecting" :preset="preset" :roleplay="roleplay" @touch="touch" />
       </div>
 
       <SpriteParamsForm v-else-if="tab === 'params' && preset.category === 'sprite'" :key="preset.id" :preset="preset" @touch="touch" />
@@ -541,12 +584,10 @@ const HINT: Record<PresetCategory, string> = {
 
     <van-popup v-model:show="editOpen" position="bottom" round :style="{ maxHeight: '92%' }">
       <div v-if="editing" class="sheet" data-testid="block-editor">
-        <div class="sheet-title">{{ editing.marker ? '程序填充的块' : '编辑这一块' }}</div>
+        <div class="sheet-title">编辑这一块</div>
         <label class="field-label" for="be-name">名字</label>
         <input id="be-name" v-model="editing.name" class="input" autocomplete="off" @change="touch" />
-        <p v-if="editing.marker" class="text-[12.5px] text-ink-3 mt-2 mb-0 leading-relaxed">
-          内容由程序填：{{ markerName(editing.identifier) ?? editing.identifier }}。可以改名字、角色{{ roleplay ? '、位置' : '' }}，或者关掉、删掉。
-        </p>
+        <ProgramBlockEditor v-if="editing.marker" :key="editing.identifier" :block="editing" :preset="preset" @touch="touch" />
         <template v-else>
           <label class="field-label" for="be-content">内容</label>
           <textarea id="be-content" v-model="editing.content" class="textarea" rows="9" spellcheck="false" @change="touch" />

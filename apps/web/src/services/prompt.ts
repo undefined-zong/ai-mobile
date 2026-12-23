@@ -1,4 +1,4 @@
-import { characterPronoun, restActivity } from '@app/shared';
+import { characterPronoun, noteProgramText, restActivity } from '@app/shared';
 import { openaiReasoningEffort } from '@app/ai';
 import {
   anniversaryLine,
@@ -456,6 +456,7 @@ export function assembleForChat(chat: Chat, character: Character, history: Messa
   Object.assign(app, economyFills(persona, character));
   if (opts.quiet) app.proactive = { content: opts.quiet, source: `主动消息：这一次要${characterPronoun(character)}做的事` };
   if (opts.task) app.sceneTask = { content: opts.task.input, source: `场景任务：${opts.task.name}` };
+  for (const [id, f] of Object.entries(app)) noteProgramText(id, f.content, f.source);
   // 聊天记录：按消息设置的发送条数截取；预设中"仅格式提示词"的正则按深度执行（世界书扫描修改后的文本）
   // "已总结的消息不发送给 AI"：总结覆盖到的那条之前的不发（提示词里用时间线和取到的记忆代替）
   const msgSettings = useMessageSettingsStore();

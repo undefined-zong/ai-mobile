@@ -6,6 +6,7 @@ import {
   type Preset,
   type PresetCategory,
   type PresetFormats,
+  type ProgramText,
   type PromptBlock,
   type RegexScript,
   type SamplerParams,
@@ -49,6 +50,11 @@ export function looksLikePresetFile(json: unknown): boolean {
   return isObj(json) && json.format === PRESET_FILE_FORMAT;
 }
 
+function programFrom(raw: Obj): ProgramText {
+  const edits = (Array.isArray(raw.edits) ? raw.edits : []).filter(isObj).filter((e) => str(e.from)).map((e) => ({ from: str(e.from), to: str(e.to), ...(e.t === true ? { t: true as const } : {}) }));
+  return { ...(edits.length ? { edits } : {}), ...(str(raw.frame).trim() ? { frame: str(raw.frame) } : {}) };
+}
+
 function blockFrom(raw: unknown, i: number, warnings: string[]): PromptBlock | null {
   if (!isObj(raw)) {
     warnings.push(`第 ${i + 1} 块不是对象，跳过`);
@@ -73,6 +79,7 @@ function blockFrom(raw: unknown, i: number, warnings: string[]): PromptBlock | n
     ...(Array.isArray(raw.triggers) && raw.triggers.length ? { triggers: raw.triggers.map(String) } : {}),
     ...(raw.origin === 'app' ? { origin: 'app' as const } : {}),
     ...(isObj(raw.extra) ? { extra: raw.extra } : {}),
+    ...(isObj(raw.program) ? { program: programFrom(raw.program) } : {}),
   };
 }
 

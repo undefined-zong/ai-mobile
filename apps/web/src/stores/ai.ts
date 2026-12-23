@@ -23,7 +23,9 @@ import {
   followOf,
   followOptions,
   isTextRole,
+  setProgramLines,
   type AgentRole,
+  type ProgramLineId,
   type AgentRoute,
   type ApiChannel,
   type ConnectionKind,
@@ -294,6 +296,8 @@ export const useAiStore = defineStore('ai', () => {
   /** 输出修剪规则（SleepTogether 的全局正则）：所有文本功能的回复都过一遍 */
   const outputFilters = ref<string[]>([...DEFAULT_OUTPUT_FILTERS]);
   const textObfuscation = reactive<TextObfuscationSettings>({ ...DEFAULT_TEXT_OBFUSCATION });
+  /** 程序自己会说的几句里你改过的（预设编辑页最下面） */
+  const lines = ref<Partial<Record<ProgramLineId, string>>>({});
   /** 每个功能上次调用失败的报错（只在内存里）；之后成功了就清掉 */
   const lastErrors = reactive<Partial<Record<AgentRole, CallError>>>({});
 
@@ -303,8 +307,9 @@ export const useAiStore = defineStore('ai', () => {
       { key: 'apiFeatures', value: routes.value },
       { key: 'outputFilters', value: outputFilters.value },
       { key: 'textObfuscation', value: { ...textObfuscation } },
+      { key: 'programLines', value: { ...lines.value } },
     ],
-    () => [routes.value, outputFilters.value, textObfuscation],
+    () => [routes.value, outputFilters.value, textObfuscation, lines.value],
     {
       // 别的设备改了 API 设置（同步；Key 不同步，各自在自己的设备上填）：放进来
       apply: (changes) => {
@@ -312,6 +317,7 @@ export const useAiStore = defineStore('ai', () => {
           if (c.deleted) continue;
           if (c.key === 'apiFeatures' && Array.isArray(c.value)) routes.value = completeRoutes(c.value as Partial<AgentRoute>[]);
           else if (c.key === 'outputFilters' && Array.isArray(c.value)) setOutputFilters(c.value as string[]);
+          else if (c.key === 'programLines') setLines((c.value ?? {}) as typeof lines.value);
           else if (c.key === 'textObfuscation') Object.assign(textObfuscation, DEFAULT_TEXT_OBFUSCATION, c.value);
         }
       },
@@ -361,7 +367,7 @@ export const useAiStore = defineStore('ai', () => {
   );
 
   async function hydrate() {
-    const [saved, savedFilters, secrets, legacyConns, legacyRoutes, legacySlots, savedObfuscation] = await Promise.all([
+    const [saved, savedFilters, secrets, legacyConns, legacyRoutes, legacySlots, savedObfuscation, savedLines] = await Promise.all([
       getOne<Partial<AgentRoute>[]>('settings', 'apiFeatures'),
       getOne<string[]>('settings', 'outputFilters'),
       getEntries<string>('secrets'),
@@ -369,7 +375,9 @@ export const useAiStore = defineStore('ai', () => {
       getOne<LegacyRoute[]>('settings', 'routes'),
       getOne<LegacySlots>('settings', 'apiSlots'),
       getOne<Partial<TextObfuscationSettings>>('settings', 'textObfuscation'),
+      getOne<Partial<Record<ProgramLineId, string>>>('settings', 'programLines'),
     ]);
+    setLines(savedLines ?? {});
     const stored: Record<string, string> = {};
     for (const { key, value } of secrets) if (typeof value === 'string' && value) stored[key] = value;
     if (Array.isArray(saved)) {
@@ -500,6 +508,12 @@ export const useAiStore = defineStore('ai', () => {
     system.setOutputFilters(outputFilters.value);
   }
 
+  /** 改程序自己会说的一句；空着或和原来一样就是用原来的 */
+  function setLines(next: Partial<Record<ProgramLineId, string>>) {
+    lines.value = { ...next };
+    setProgramLines(lines.value);
+  }
+
   function status(role: AgentRole): RouteStatus {
     return system.status(role);
   }
@@ -539,6 +553,8 @@ export const useAiStore = defineStore('ai', () => {
     routes,
     outputFilters,
     textObfuscation,
+    lines,
+    setLines,
     lastErrors,
     system,
     hydrate,

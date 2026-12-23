@@ -1,5 +1,5 @@
 import { buildDeviceMessages, errorText, samplerRequest } from '@app/ai';
-import { describeCommand, MIN_TOY_INTERVAL, placeDeviceTags, SCALAR_KINDS, TOY_KIND_KEYS, TOY_KIND_LABEL, type Character, type PlacedCommand, type ToyCommand, type ToyKind } from '@app/shared';
+import { describeCommand, MIN_TOY_INTERVAL, placeDeviceTags, programLine, SCALAR_KINDS, TOY_KIND_KEYS, TOY_KIND_LABEL, type Character, type PlacedCommand, type ToyCommand, type ToyKind } from '@app/shared';
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
 import { useAiStore } from './ai';
@@ -477,7 +477,7 @@ export const useToyStore = defineStore('toys', () => {
         'device',
         { messages, ...samplerRequest(preset.sampler) },
         (text) => placeDeviceTags(text, opts.line),
-        `指令要写在 <device>…</device> 里：把${opts.character.name}这一句照抄一遍，在要变的地方插 <device>"键": 值</device>，不要别的写法、不要解释。`,
+        programLine('deviceRetry').replaceAll('〔角色〕', opts.character.name),
         { signal: opts.signal },
       );
       const placed = value.map((st) => ({ pos: st.pos, command: fitCommand(st.command) })).filter((st): st is PlacedCommand => !!st.command);

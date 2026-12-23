@@ -251,7 +251,7 @@ function upgradeBooks(list: Lorebook[], done: Set<string>): Lorebook[] {
  *   块的 identifier 写 "*" 是所有块。也只做一次。
  * - regexAdded：文件里新加的正则（写正则的 id）。本机那份没有一样的（查找、替换、作用范围都相同）就接在正则列表最后，开关照文件；
  * - categories：不按文件、按分类：这几类里复制、导入的预设（没有 seedFile；自带的按文件升级）做 patched（只认原句，原句不在就不动），
- *   加 regexAdded 的正则（照第一个文件里的，已经有一样的跳过）。
+ *   加 regexAdded 的正则（照第一个文件里的，已经有一样的跳过）、added 的块（同样照第一个文件，接在最后，已经有的跳过）。
  * 除了 categories，复制出来的、导入的预设不动；想整份回到文件的样子用"恢复成预设文件"。
  */
 interface SeedUpgrade {
@@ -1063,6 +1063,15 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     ] },
     renamed: { blocks: { rhythmRecent: ['最近几天的作息和穿着', '最近几天排过的（作息、手头的事、三餐、穿着、小事）'] } },
   },
+  {
+    // 主动消息禁止命令、定罪、监视、贬低的口气：单独一块放在最后（角色卡有后置指令时会顶掉预设那块"后置指令"，写在那里会丢），加上就开着，
+    // 复制、导入的主动消息预设也加；待跟进那句"拉你去做"换成约着一起做
+    id: 'proactive:tone',
+    file: 'proactive.json',
+    categories: ['proactive'],
+    added: ['proactiveTone'],
+    patched: { followupRules: [['还没做，你拉{{user}}去做。', '还没做，就问{{user}}打算几点，约着一起做。']] },
+  },
 ];
 
 /** 更新自带内容和所有预设的程序块位置，返回改了的那些。 */
@@ -1110,6 +1119,14 @@ function upgradeSeeded(list: Preset[], done: Set<string>): Preset[] {
     for (const file of u.files ?? (u.file ? [u.file] : [])) upgradeFile(list, u, file, changed);
     // 自带的已经按文件升级过（原句换过一遍），这里只管复制、导入的（没有 seedFile）
     if (u.categories && u.patched) for (const p of list) if (!p.seedFile && u.categories.includes(p.category) && patchBlocks(p, u.patched)) changed.add(p);
+    // 复制、导入的：新加的块接在最后
+    const addedSeed = u.categories && u.added ? SEEDS.find((s) => s.file === (u.files?.[0] ?? u.file))?.preset : undefined;
+    if (addedSeed) for (const p of list) if (!p.seedFile && u.categories!.includes(p.category)) for (const id of u.added!) {
+      const block = addedSeed.blocks.find((b) => b.identifier === id);
+      if (!block || p.blocks.some((b) => b.identifier === id)) continue;
+      p.blocks.push(clone(block));
+      changed.add(p);
+    }
     const regexSeed = u.categories && u.regexAdded ? SEEDS.find((s) => s.file === (u.files?.[0] ?? u.file))?.preset : undefined;
     if (regexSeed) for (const p of list) if (!p.seedFile && u.categories!.includes(p.category) && addSeedRegex(p, regexSeed, u.regexAdded!)) changed.add(p);
   }

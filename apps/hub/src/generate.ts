@@ -94,7 +94,7 @@ export async function generateMessage(context: ProactiveContext, credentials: Pr
     const system = new AgentSystem({ config: {
       routes: () => credentials.routes.map((r) => ({ ...r, dailyTokenBudget: 0 })),
       keyOf: (id) => credentials.keys[id] || null, textObfuscation: () => credentials.textObfuscation,
-    }, outputFilters: credentials.outputFilters });
+    }, outputFilters: credentials.outputFilters, lines: credentials.lines ?? {} });
     const attempt = system.router.attempts('proactive')[0]!;
     const request = proactivePrompt(context, t, now, attempt.endpoint.model);
     request.names = { user: context.persona.name, char: c.name };
