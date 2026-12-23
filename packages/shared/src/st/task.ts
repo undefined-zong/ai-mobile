@@ -1,5 +1,6 @@
 import type { Lorebook } from '../types/lorebook.ts';
 import { markerName, type Preset, type PromptBlock } from '../types/preset.ts';
+import { noteProgramText, renderProgramText } from '../programText.ts';
 import { substituteMacros, type MacroContext } from './macros.ts';
 import { estimateTokens } from './tokens.ts';
 import { scanWorldInfo } from './worldinfo.ts';
@@ -54,6 +55,8 @@ export interface TaskBlockReport {
   tokens: number;
   sent: boolean;
   note?: string;
+  /** 程序填充块：程序拼好的原文（还没换你改的字） */
+  raw?: string;
 }
 
 export interface TaskPromptResult {
@@ -88,8 +91,10 @@ export function assembleTaskPrompt(input: TaskPromptInput): TaskPromptResult {
   const sent: TaskBlockReport[] = [];
   for (const b of list) {
     const known = !b.marker || b.identifier in fills;
-    const content = (b.marker ? (fills[b.identifier] ?? '') : substituteMacros(b.content, ctx)).replace(/\r/g, '');
-    const report: TaskBlockReport = { identifier: b.identifier, name: b.name, role: b.role, enabled: b.enabled, marker: b.marker, content, tokens: estimateTokens(content), sent: false };
+    const raw = b.marker ? (fills[b.identifier] ?? '').replace(/\r/g, '') : undefined;
+    if (raw !== undefined) noteProgramText(b.identifier, raw);
+    const content = raw !== undefined ? renderProgramText(b.program, raw, (t) => substituteMacros(t, ctx)) : substituteMacros(b.content, ctx).replace(/\r/g, '');
+    const report: TaskBlockReport = { identifier: b.identifier, name: b.name, role: b.role, enabled: b.enabled, marker: b.marker, content, tokens: estimateTokens(content), sent: false, ...(raw !== undefined ? { raw } : {}) };
     blocks.push(report);
     if (!b.enabled) {
       report.note = '预设里关闭了';

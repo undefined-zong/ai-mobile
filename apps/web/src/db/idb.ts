@@ -7,7 +7,7 @@ import { reactive, watch, type WatchSource } from 'vue';
  */
 
 const DB_NAME = 'ai-mobile';
-const VERSION = 13;
+const VERSION = 14;
 /**
  * - settings：API 设置（按功能）、回复修剪等设置（以后随同步走）
  * - secrets：API Key，只存这台设备，永远不进同步数据
@@ -21,9 +21,10 @@ const VERSION = 13;
  *   索引 chat（[chatId, createdAt]）：打开 App 只把每个聊天最近的读进内存，往上翻再按时间往前读（v11）
  * - diaries：角色的日记（主动写日记每晚 22:00 写的、回忆页里让她现在写的），一篇一条（v12）
  * - album：相册（你从生成的图里存下来的，能删、能拖动排序），一张一条（v12）
+ * - programTexts：每个程序填充块上次拼出来的原文（预设编辑页给你看、直接改），只存在这台设备上（v14）
  * - syncState / syncOutbox：多设备同步（services/sync）：每条记录上次同步到哪一版、本机改了还没传的记录（发件箱）
  */
-export const STORES = ['characters', 'lorebooks', 'presets', 'chats', 'chatMessages', 'settings', 'secrets', 'assets', 'books', 'rhythm', 'gallery', 'memories', 'slices', 'summaries', 'profiles', 'live2d', 'moments', 'communities', 'communityPosts', 'diaries', 'album', 'syncState', 'syncOutbox', 'requestLog'] as const;
+export const STORES = ['characters', 'lorebooks', 'presets', 'chats', 'chatMessages', 'settings', 'secrets', 'assets', 'books', 'rhythm', 'gallery', 'memories', 'slices', 'summaries', 'profiles', 'live2d', 'moments', 'communities', 'communityPosts', 'diaries', 'album', 'syncState', 'syncOutbox', 'requestLog', 'programTexts'] as const;
 export type StoreName = (typeof STORES)[number];
 
 export const databaseState = reactive({ status: 'opening' as 'opening' | 'blocked' | 'ready' | 'error' | 'outdated' });

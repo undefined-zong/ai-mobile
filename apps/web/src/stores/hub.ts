@@ -426,6 +426,7 @@ export const useHubStore = defineStore('hub', () => {
       // 云端按槽位（api:功能、api:功能:backup）找 Key；本机按渠道存，这里换成槽位交过去
       keys: { [apiKeyId(source)]: ai.routeKey(source) ?? '', [apiKeyId(source, true)]: ai.routeKey(source, true) ?? '' },
       outputFilters: ai.outputFilters,
+      lines: ai.lines,
       textObfuscation: ai.textObfuscation,
     });
     const fingerprint = await hash(credentials);

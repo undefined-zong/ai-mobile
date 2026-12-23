@@ -22,7 +22,7 @@ export function ledgerRequest(context: LedgerContext, now: number, date: string,
 }
 
 export async function generateLedger(context: LedgerContext, credentials: ProactiveCredentials, date: string, now: number, day: SocialDay | null): Promise<{ entry: LedgerEntry; tokens: number }> {
-  const system = new AgentSystem({ config: { routes: () => credentials.routes.map((r) => ({ ...r, dailyTokenBudget: 0 })), keyOf: (k) => credentials.keys[k] || null, textObfuscation: () => credentials.textObfuscation }, outputFilters: credentials.outputFilters });
+  const system = new AgentSystem({ config: { routes: () => credentials.routes.map((r) => ({ ...r, dailyTokenBudget: 0 })), keyOf: (k) => credentials.keys[k] || null, textObfuscation: () => credentials.textObfuscation }, outputFilters: credentials.outputFilters, lines: credentials.lines ?? {} });
   const { value, result } = await system.json('economy', ledgerRequest(context, now, date, day), parseLedgerDraft, { signal: AbortSignal.timeout(150_000) });
   const entry: LedgerEntry = {
     id: ledgerId(context.character.id, date), characterId: context.character.id, date, unit: context.unit,

@@ -20,7 +20,7 @@ export * from './llm/types.ts';
 export * from './llm/obfuscation.ts';
 export { chatOnce, canChat } from './llm/client.ts';
 export { readAIStream } from './llm/stream.ts';
-export { fromOpenAIBody, normalizeTurns, postProcessMessages, START_PLACEHOLDER, toClaude, toGemini } from './llm/messages.ts';
+export { fromOpenAIBody, normalizeTurns, postProcessMessages, startPlaceholder, toClaude, toGemini } from './llm/messages.ts';
 export { claudeModelInfo, type ClaudeModelInfo } from './llm/claude.ts';
 export { claudeThinking, deepseekThinking, geminiThinking, openaiReasoningEffort } from './llm/reasoning.ts';
 export { isVertexOpenModel, parseServiceAccount, vertexOpenModelId, type ServiceAccount } from './llm/vertex.ts';

@@ -93,7 +93,7 @@ export async function arrangeFor(env: Env, row: ContextRow, credentials: Proacti
   try {
     const system = new AgentSystem({
       config: { routes: () => credentials.routes.map((r) => ({ ...r, dailyTokenBudget: 0 })), keyOf: (k) => credentials.keys[k] || null, textObfuscation: () => credentials.textObfuscation },
-      outputFilters: credentials.outputFilters,
+      outputFilters: credentials.outputFilters, lines: credentials.lines ?? {},
     });
     const { value, result } = await system.json(
       'parallel',

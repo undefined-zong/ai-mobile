@@ -96,7 +96,7 @@ export async function healthFor(env: Env, row: ContextRow, credentials: Proactiv
   try {
     const system = new AgentSystem({
       config: { routes: () => credentials.routes.map((r) => ({ ...r, dailyTokenBudget: 0 })), keyOf: (k) => credentials.keys[k] || null, textObfuscation: () => credentials.textObfuscation },
-      outputFilters: credentials.outputFilters,
+      outputFilters: credentials.outputFilters, lines: credentials.lines ?? {},
     });
     const signal = AbortSignal.timeout(LEASE_MS - 30_000);
     const day = ctx.days.find((d) => d.date === date);

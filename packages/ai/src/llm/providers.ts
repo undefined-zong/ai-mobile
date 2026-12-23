@@ -6,7 +6,7 @@ import { openrouterCacheOn } from '../channels.ts';
 import { dropCacheMarks, markCacheBreakpoints } from './cache.ts';
 import { mergeProvider, openrouterProvider, openrouterServedBy } from './openrouter.ts';
 import { claudeModelInfo } from './claude.ts';
-import { inlineNames, postProcessMessages, START_PLACEHOLDER, toClaude, toGemini, toOpenAIMessage } from './messages.ts';
+import { inlineNames, postProcessMessages, startPlaceholder, toClaude, toGemini, toOpenAIMessage } from './messages.ts';
 import {
   claudeReserve, claudeThinking, deepseekThinking, geminiHasThinkingConfig, geminiReserve, geminiThinking, openaiReasoningEffort, openaiReserve,
   openrouterReasoning, THINKING_RESERVE, thinksByName, withReserve,
@@ -59,7 +59,7 @@ export async function openaiCompatible(ep: Endpoint, req: ChatRequest, call: Pro
   const messages = postProcessMessages(source, req.processing ?? ep.promptProcessing ?? d.processing, req.names).map(toOpenAIMessage);
   // 全是 system（预设的上下文预算不够、聊天记录一条都没放进去时）：很多中转（转给 Claude、Gemini 的）没有对话轮就回空的或报错，
   // 补一条 user，同 Claude / Gemini 原生协议的做法
-  if (!messages.some((m) => m.role === 'user' || m.role === 'assistant')) messages.push({ role: 'user', content: START_PLACEHOLDER });
+  if (!messages.some((m) => m.role === 'user' || m.role === 'assistant')) messages.push({ role: 'user', content: startPlaceholder() });
   const body: Record<string, unknown> = {
     ...(minimal ? {} : (req.extraBody ?? {})),
     model: d.model ?? ep.model,

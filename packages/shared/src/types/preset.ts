@@ -4,12 +4,28 @@ import type { SyncMeta } from './common.ts';
  * 预设里的一块提示词，对应 ST Chat Completion 预设的 prompts[] + prompt_order。
  * marker 块不写内容，由程序填充：角色描述、世界书、聊天历史、记忆、当前环境、场景规则等。
  */
+/** 程序填充块里改过的一句：from 出现在哪就在哪换成 to；t：from、to 是模板句，〔名字〕是每次会变的地方 */
+export interface TextEdit {
+  from: string;
+  to: string;
+  t?: true;
+}
+
+/** 你在程序填充块上改的字（programText.ts） */
+export interface ProgramText {
+  edits?: TextEdit[];
+  /** 整块的外框，〔原文〕是程序拼好的内容；不写〔原文〕就是整块自己写 */
+  frame?: string;
+}
+
 export interface PromptBlock {
   identifier: string;
   name: string;
   role: 'system' | 'user' | 'assistant';
   content: string;
   marker: boolean;
+  /** 程序填充块：你改过的字 */
+  program?: ProgramText;
   enabled: boolean;
   /**
    * relative：按列表顺序；absolute：插到聊天历史倒数第 depth 条之前（ST 的 in-chat）。

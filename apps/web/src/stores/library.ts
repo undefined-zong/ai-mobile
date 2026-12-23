@@ -251,7 +251,7 @@ function upgradeBooks(list: Lorebook[], done: Set<string>): Lorebook[] {
  *   块的 identifier 写 "*" 是所有块。也只做一次。
  * - regexAdded：文件里新加的正则（写正则的 id）。本机那份没有一样的（查找、替换、作用范围都相同）就接在正则列表最后，开关照文件；
  * - categories：不按文件、按分类：这几类里复制、导入的预设（没有 seedFile；自带的按文件升级）做 patched（只认原句，原句不在就不动），
- *   加 regexAdded 的正则（照第一个文件里的，已经有一样的跳过）。
+ *   加 regexAdded 的正则（照第一个文件里的，已经有一样的跳过）、added 的块（同样照第一个文件，接在最后，已经有的跳过）。
  * 除了 categories，复制出来的、导入的预设不动；想整份回到文件的样子用"恢复成预设文件"。
  */
 interface SeedUpgrade {
@@ -1064,16 +1064,13 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     renamed: { blocks: { rhythmRecent: ['最近几天的作息和穿着', '最近几天排过的（作息、手头的事、三餐、穿着、小事）'] } },
   },
   {
-    // 主动消息别说教：口气单独一块，放在最后（角色卡有后置指令时会顶掉预设那块"后置指令"，写在那里会丢），加上就开着；
-    // "你的事快开始了"原来只说不许怎么说、没说能说什么，还引了"别偷懒"，他没话接就开始指点。整句还是旧的默认内容时换，复制、导入的主动消息预设里有这句也换
+    // 主动消息禁止命令、定罪、监视、贬低的口气：单独一块放在最后（角色卡有后置指令时会顶掉预设那块"后置指令"，写在那里会丢），加上就开着，
+    // 复制、导入的主动消息预设也加；待跟进那句"拉你去做"换成约着一起做
     id: 'proactive:tone',
     file: 'proactive.json',
     categories: ['proactive'],
     added: ['proactiveTone'],
-    patched: { planStart: [[
-      "【你的事快开始了】上面\"这一次要做的事\"写的是{{user}}今天安排里快开始的那一件（几点、做什么）。像顺口提一句那样告诉{{user}}，一两句。没有压力：不催，不说\"该去了\"\"要加油\"\"别偷懒\"；{{user}}累了就挪一挪、少做一点也没关系。",
-      "【你的事快开始了】\"这一次要做的事\"写的是{{user}}今天安排里快开始的那一件（几点、做什么）。时间和内容{{user}}自己排的，心里有数；你是正好惦记着{{user}}，借这件事来搭句话。一两句，只聊这一件，挑一个说：\n- 你好奇的：这件事里你想知道、想看、想听的那一处；\n- 你想要的：做完给你看一眼、拍一张、讲给你听；\n- 你这边的：你这会儿在干嘛，和这件事碰上了哪一点。\n长短和随意的程度像这样，话用你自己的口气说：\"十点半打拳？打完拍张照给我\"\"等下那节课讲什么，回来说给我听\"\"你去开会，我正好把这锅汤炖上\"。",
-    ]] },
+    patched: { followupRules: [['还没做，你拉{{user}}去做。', '还没做，就问{{user}}打算几点，约着一起做。']] },
   },
 ];
 
@@ -1122,6 +1119,14 @@ function upgradeSeeded(list: Preset[], done: Set<string>): Preset[] {
     for (const file of u.files ?? (u.file ? [u.file] : [])) upgradeFile(list, u, file, changed);
     // 自带的已经按文件升级过（原句换过一遍），这里只管复制、导入的（没有 seedFile）
     if (u.categories && u.patched) for (const p of list) if (!p.seedFile && u.categories.includes(p.category) && patchBlocks(p, u.patched)) changed.add(p);
+    // 复制、导入的：新加的块接在最后
+    const addedSeed = u.categories && u.added ? SEEDS.find((s) => s.file === (u.files?.[0] ?? u.file))?.preset : undefined;
+    if (addedSeed) for (const p of list) if (!p.seedFile && u.categories!.includes(p.category)) for (const id of u.added!) {
+      const block = addedSeed.blocks.find((b) => b.identifier === id);
+      if (!block || p.blocks.some((b) => b.identifier === id)) continue;
+      p.blocks.push(clone(block));
+      changed.add(p);
+    }
     const regexSeed = u.categories && u.regexAdded ? SEEDS.find((s) => s.file === (u.files?.[0] ?? u.file))?.preset : undefined;
     if (regexSeed) for (const p of list) if (!p.seedFile && u.categories!.includes(p.category) && addSeedRegex(p, regexSeed, u.regexAdded!)) changed.add(p);
   }
