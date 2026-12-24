@@ -1072,7 +1072,33 @@ const SEED_UPGRADES: SeedUpgrade[] = [
     added: ['proactiveTone'],
     patched: { followupRules: [['还没做，你拉{{user}}去做。', '还没做，就问{{user}}打算几点，约着一起做。']] },
   },
+  {
+    // 语音、视频通话加一块现在的时间，放在聊天记录后面；复制、导入的通话预设在 hydrate 里加（要知道通话选的是哪个预设）
+    id: 'chat-call:time',
+    file: 'chat-call.json',
+    added: ['callTime'],
+  },
 ];
+
+/**
+ * 复制、导入的通话预设加上"现在的时间"：通话选的那个，或者有块写着只在通话时发送的。返回改了的。
+ * 放在"后置指令"前面，没有后置指令就放最后；这块只在通话时发送，和聊天共用的预设不受影响
+ */
+function addCallTime(list: Preset[], callId: string | null | undefined): Preset[] {
+  const block = SEEDS.find((s) => s.file === 'chat-call.json')?.preset.blocks.find((b) => b.identifier === 'callTime');
+  if (!block) return [];
+  const changed: Preset[] = [];
+  for (const p of list) {
+    if (p.seedFile === 'chat-call.json' || p.blocks.some((b) => b.identifier === 'callTime')) continue;
+    if (p.id !== callId && !p.blocks.some((b) => b.triggers?.includes('call'))) continue;
+    const history = p.blocks.findIndex((b) => b.identifier === 'chatHistory');
+    const at = p.blocks.findIndex((b, i) => i > history && b.identifier === 'jailbreak');
+    p.blocks.splice(at < 0 ? p.blocks.length : at, 0, clone(block));
+    p.updatedAt = Date.now();
+    changed.push(p);
+  }
+  return changed;
+}
 
 /** 更新自带内容和所有预设的程序块位置，返回改了的那些。 */
 function upgradeSeeded(list: Preset[], done: Set<string>): Preset[] {
@@ -1354,6 +1380,11 @@ export const useLibraryStore = defineStore('library', () => {
         } else if (p.category === 'sprite' && moveCharNegativeIntoSprite(p)) migrated.push(p);
       }
       for (const p of migrated) p.updatedAt = Date.now();
+    }
+    const callTimeUpgrade = 'chat-call:time-other-presets';
+    if (!upgradesDone.has(callTimeUpgrade)) {
+      upgradesDone.add(callTimeUpgrade);
+      for (const p of addCallTime(list, uses.call)) if (!migrated.includes(p)) migrated.push(p);
     }
     // 每次打开都查：负责生图、但一块生图的块都没有的预设（别的分类拿来生图、后来新建导入的、被同步盖回旧版的）补上
     for (const p of ensureImageBlocks()) if (!migrated.includes(p)) migrated.push(p);
