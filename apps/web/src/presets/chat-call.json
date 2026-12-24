@@ -346,6 +346,19 @@
       }
     },
     {
+      "identifier": "callTime",
+      "name": "现在的时间（通话里每句更新）",
+      "role": "system",
+      "triggers": ["call", "call-open"],
+      "content": "【现在的时间】{{date}} {{weekday}} {{time}}（24 小时制）\n- 你每说一句前这里都会更新，以这里为准。聊天记录里的\"刚才\"\"今晚\"\"明天\"是说那句话时的，要对照现在的时间理解。\n- 早晚、饭点、该睡还是该起，都照这个时间来；{{user}}问几点、问日期就直接答，没问不用特意报时。\n- 时间说成口语，比如\"晚上十一点半\"\"快十二点了\"，不要念成\"23:30\"。",
+      "marker": false,
+      "enabled": true,
+      "injection": {
+        "position": "relative",
+        "depth": 4
+      }
+    },
+    {
       "identifier": "jailbreak",
       "name": "后置指令",
       "role": "system",
