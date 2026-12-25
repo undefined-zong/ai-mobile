@@ -18,7 +18,7 @@ import { useAppearanceStore } from '@/stores/appearance';
 import { useChatStore } from '@/stores/chat';
 import { usePersonaStore } from '@/stores/personas';
 import { useMessageSettingsStore } from '@/stores/messageSettings';
-import { hashText, isFrontendCode, splitFences } from '@/utils/html';
+import { hashText, isFrontendCode, splitBubbles, splitFences } from '@/utils/html';
 
 const props = defineProps<{
   message: Message;
@@ -166,13 +166,11 @@ function codeNote(closed: boolean): string {
 
 /**
  * 她的回复按空行分成几个气泡，像连着发了几条消息（我的 → 消息设置 → 回复分条显示）。
- * 有 $$ 公式块、HTML 排版时整段放一个气泡，免得把公式、标签拆断。
+ * $$ 公式块、HTML 标签（<details> 折叠块……）整块放一个气泡，不拆断；其余正文照样一段一个气泡
  */
 function bubbles(text: string): string[] {
   if (mine.value || narrator.value || !msgSettings.settings.splitBubbles) return [text];
-  if (text.includes('$$') || (htmlOn.value && /<[a-z][^>]*>/i.test(text))) return [text];
-  const out = text.split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean);
-  return out.length ? out : [text];
+  return splitBubbles(text, htmlOn.value);
 }
 
 // 表情包按在消息里的位置夹在字中间，不套气泡

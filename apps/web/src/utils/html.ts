@@ -50,6 +50,46 @@ export function isFrontendCode(code: string): boolean {
   return /html>|<head[\s>]|<body[\s>]/i.test(code);
 }
 
+/** 空元素：没有结束标签 */
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'keygen', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+const TAG = /<(\/?)([a-z][a-z0-9-]*)\b[^<>]*?(\/?)>/gi;
+
+/**
+ * 她的回复按空行分成几个气泡（我的 → 消息设置 → 回复分条显示）。
+ * 只在外面的空行处分：$$ 公式块里、还没闭合的 HTML 标签里（html 为 true 时，例如回复末尾的 <details> 折叠块）的空行不分，
+ * 那一块整个放在一个气泡里，前后的正文照样一段一个气泡
+ */
+export function splitBubbles(text: string, html: boolean): string[] {
+  // 单数位置是段落，双数位置是段落之间的空行
+  const pieces = text.split(/(\n\s*\n)/);
+  const out: string[] = [];
+  const open: string[] = [];
+  let math = false;
+  let buf = '';
+  for (let i = 0; i < pieces.length; i += 2) {
+    const para = pieces[i] ?? '';
+    buf += para;
+    if ((para.match(/\$\$/g)?.length ?? 0) % 2) math = !math;
+    if (html) {
+      for (const m of para.matchAll(TAG)) {
+        const name = m[2]!.toLowerCase();
+        if (m[1]) {
+          // 结束标签：关掉它和它里面没写结束标签的
+          const at = open.lastIndexOf(name);
+          if (at >= 0) open.length = at;
+        } else if (!m[3] && !VOID.has(name)) open.push(name);
+      }
+    }
+    if ((math || open.length) && i + 1 < pieces.length) {
+      buf += pieces[i + 1];
+      continue;
+    }
+    if (buf.trim()) out.push(buf.trim());
+    buf = '';
+  }
+  return out.length ? out : [text];
+}
+
 /** 块级标签：前后紧挨着的换行不再多出一行空行 */
 const BLOCK = new Set([
   'address', 'article', 'aside', 'blockquote', 'caption', 'center', 'colgroup', 'dd', 'details', 'div', 'dl', 'dt', 'fieldset', 'figcaption', 'figure',
