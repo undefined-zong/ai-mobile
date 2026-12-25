@@ -308,6 +308,17 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
   addLoreSlot('dialogueExamples', '示例对话', !!(lore.emTop.length || lore.emBottom.length), before(['chatHistory']));
   addLoreSlot('chatHistory', '聊天历史', !!history.length, blocks.length);
 
+  const triggered = (b: PromptBlock) =>
+    !b.triggers?.length || b.triggers.includes(type) || !!(input.task && b.triggers.includes(input.task)) || !!input.flags?.some((x) => b.triggers!.includes(x));
+  // 主动消息（后台）："这一次要做的事"放在聊天记录最后，同 ST 的 quiet prompt。
+  // 放在聊天记录前面时，最后一条是聊天记录后面的块（标签说明、后置指令）：Claude / Gemini 把中途的系统消息当 user，
+  // 角色就把那几句（[expr:smile] 之类）当成你刚发来的消息去接——"？又在给我发什么奇奇怪怪的代码"
+  const quietTask = type === 'quiet' && !!input.app?.proactive?.content.trim()
+    && blocks.some((b) => b.identifier === 'chatHistory' && b.enabled && triggered(b));
+  if (quietTask && !blocks.some((b) => b.identifier === 'proactive' && b.enabled && triggered(b))) {
+    blocks.push({ identifier: 'proactive', name: '主动消息', marker: true, enabled: true, role: 'system', origin: 'app', content: '', injection: { position: 'absolute', depth: 0 } });
+  }
+
   for (const b of blocks) {
     const report: BlockReport = {
       identifier: b.identifier,
@@ -336,8 +347,8 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
       }
       continue;
     }
-    if (b.triggers?.length && !b.triggers.includes(type) && !(input.task && b.triggers.includes(input.task)) && !input.flags?.some((f) => b.triggers!.includes(f))) {
-      report.note = `只在 ${b.triggers.map((t) => TYPE_LABEL[t] ?? t).join(' / ')} 时发送`;
+    if (!triggered(b)) {
+      report.note = `只在 ${(b.triggers ?? []).map((t) => TYPE_LABEL[t] ?? t).join(' / ')} 时发送`;
       continue;
     }
     if (b.identifier === 'chatHistory') {
@@ -360,8 +371,10 @@ export function assemblePrompt(input: AssembleInput): AssembleResult {
       report.note = '这一轮内容为空，不发送';
       continue;
     }
-    if (b.injection.position === 'absolute') {
-      injections.push({ depth: b.injection.depth, order: b.injection.order ?? 100, role: b.role, content, label: b.name, ext: false });
+    const atEnd = quietTask && b.identifier === 'proactive' && b.injection.position !== 'absolute';
+    if (b.injection.position === 'absolute' || atEnd) {
+      if (atEnd) report.placement = '主动消息时插在聊天记录最后';
+      injections.push({ depth: atEnd ? 0 : b.injection.depth, order: b.injection.order ?? 100, role: b.role, content, label: b.name, ext: false });
       continue;
     }
     report.sent = true;
