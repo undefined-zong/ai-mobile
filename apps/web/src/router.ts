@@ -15,6 +15,7 @@ import MapPage from '@/pages/MapPage.vue';
 import ParallelPage from '@/pages/ParallelPage.vue';
 import WorldPage from '@/pages/WorldPage.vue';
 import FocusPage from '@/pages/FocusPage.vue';
+import TalkPage from '@/pages/TalkPage.vue';
 import { useAppStore } from '@/stores/app';
 import ScenePage from '@/pages/ScenePage.vue';
 import ApiPage from '@/pages/me/ApiPage.vue';
@@ -64,7 +65,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: TabLayout,
-    // 首页跟着主题走：经典是消息页，像素小镇是世界页，聚焦是她
+    // 首页跟着主题走：经典是消息页，像素小镇是世界页，聚焦是她，对话专注是和她的对话（/talk，不在页签里）
     redirect: () => useAppStore().homePath,
     children: [
       { path: 'world', component: WorldPage, meta: { title: '地图' } },
@@ -91,6 +92,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/moments', redirect: '/social/moments' },
   { path: '/community/:id', component: CommunityPage, meta: { title: '社群' } },
   { path: '/chat/:id', component: ChatPage, meta: { title: '聊天' } },
+  // 对话专注主题的首页：当前陪着你的那个角色的聊天（ChatPage 按主题换样子）
+  { path: '/talk', component: TalkPage, meta: { title: '对话' } },
   { path: '/chat/:id/inspect', component: PromptInspectorPage, meta: { title: '查看提示词' } },
   // busy：正在通话、在场景里、在导入的页面，别的弹窗（每天"看一眼今天"）不在这里弹出来
   // immersive：铺满整屏，平板、电脑上也不放左侧导航栏、不分栏（layouts/AppShell.vue）

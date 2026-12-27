@@ -1,12 +1,20 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import Avatar from '@/components/common/Avatar.vue';
 import { screenState } from '@/screen';
+import { useAppStore } from '@/stores/app';
+import { useCharacterStore } from '@/stores/characters';
 import { useNavTabs } from './navTabs';
 
 /**
  * 页签页面的外壳。手机上底部一排页签；平板、电脑上页签在左侧导航栏（AppShell 里的 NavRail），这里就不出底栏。
+ * 对话专注主题没有页签：从对话的＋（去哪儿）、横幅进到这些页面时，底下只有一条"回到对话"。
  */
 const { tabs, isActive, immersive } = useNavTabs();
+const app = useAppStore();
+const chars = useCharacterStore();
+const talk = computed(() => app.homeTheme === 'talk');
+const her = computed(() => chars.byId(app.activeCharacterId) ?? chars.list[0]);
 </script>
 
 <template>
@@ -14,7 +22,13 @@ const { tabs, isActive, immersive } = useNavTabs();
     <main class="tab-main">
       <RouterView />
     </main>
-    <nav v-if="!screenState.rail" v-show="!immersive" class="tabbar" aria-label="主导航">
+    <nav v-if="talk" class="talkbar" aria-label="回到对话">
+      <RouterLink to="/talk" class="talk-back press">
+        <Avatar v-if="her" :character="her" :size="22" />
+        <span>回到对话</span>
+      </RouterLink>
+    </nav>
+    <nav v-else-if="!screenState.rail" v-show="!immersive" class="tabbar" aria-label="主导航">
       <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab-item" :class="{ 'is-active': isActive(t) }">
         <span class="relative">
           <Avatar v-if="t.avatar" :character="t.avatar" :size="24" class="tab-avatar" />
@@ -51,6 +65,29 @@ const { tabs, isActive, immersive } = useNavTabs();
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border-top: 1px solid var(--glass-line);
+}
+.talkbar {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: calc(44px + var(--safe-bottom));
+  padding-bottom: var(--safe-bottom);
+  background: var(--glass-strong);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid var(--glass-line);
+}
+.talk-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px 0 8px;
+  border-radius: 99px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  text-decoration: none;
 }
 .tab-item {
   display: flex;

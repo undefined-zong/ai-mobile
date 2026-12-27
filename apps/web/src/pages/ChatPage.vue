@@ -45,16 +45,30 @@ import { uid } from '@/utils/id';
 import { compressPhoto } from '@/utils/image';
 import { openPip, pipOpen, pipSupported, preparePip, releasePip } from '@/services/replyPip';
 
+/** id：对话专注的首页（/talk，TalkPage）直接给出是哪条聊天；平时看地址里的 /chat/:id */
+const props = defineProps<{ id?: string }>();
 const route = useRoute();
 const router = useRouter();
 const chatStore = useChatStore();
 const chars = useCharacterStore();
 const app = useAppStore();
 
-const chatId = computed(() => route.params.id as string);
+const chatId = computed(() => props.id ?? (route.params.id as string));
+/**
+ * 对话专注主题：只有对话。没有顶栏、背景图，消息不套气泡、不放头像，字大一号、铺满整行；
+ * 右上角一个不起眼的小开关，关掉就退出对话专注（回到之前的主题，这条聊天照常有顶栏）。
+ */
+const talkLook = computed(() => app.homeTheme === 'talk');
+function exitTalk() {
+  app.exitTalk();
+  // /talk 只是对话专注的首页：退出后换成这条聊天自己的地址，返回照常回消息列表
+  if (route.path === '/talk') void router.replace(`/chat/${chatId.value}`);
+}
 const chat = computed(() => chatStore.chatById(chatId.value));
 const character = computed(() => chars.byId(chat.value?.characterId));
 const mode = computed<'im' | 'stage'>(() => {
+  // 对话专注只有对话，不进剧场（这条聊天上次停在剧场也一样）
+  if (talkLook.value) return 'im';
   const q = route.query.mode;
   if (q === 'stage' || q === 'im') return q;
   return chat.value?.mode ?? 'im';
@@ -73,7 +87,7 @@ const preset = computed(() => presetFor(character.value));
  * 返回时没有上一页（从通知直接打开）就回到她（聚焦首页），别的主题回消息列表。
  */
 const focusLook = computed(() => app.homeTheme === 'focus');
-const backTo = computed(() => (focusLook.value ? app.homePath : '/chats'));
+const backTo = computed(() => (focusLook.value || talkLook.value ? app.homePath : '/chats'));
 /** 宽屏两栏里：消息列表就在左边，剧场模式左上角不放返回 */
 const splitRoot = useSplitRoot();
 /** 露出的那一截里脸在哪、多大：画面表里的 focus:chat，叠上这个角色的微调（「我的 → 立绘调试」打开后在这一截里拖） */
@@ -615,7 +629,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
 </script>
 
 <template>
-  <div v-if="chat && character" class="page chat-page" :class="{ 'focus-look': focusLook && mode === 'im' }" data-page="chat">
+  <div v-if="chat && character" class="page chat-page" :class="{ 'focus-look': focusLook && mode === 'im', 'talk-look': talkLook }" data-page="chat">
     <!-- IM 模式 -->
     <template v-if="mode === 'im'">
       <template v-if="focusLook">
@@ -628,7 +642,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
         </button>
         <div class="peek-space" aria-hidden="true" />
       </template>
-      <Wallpaper v-else :background="wall" />
+      <Wallpaper v-else-if="!talkLook" :background="wall" />
       <div :class="focusLook ? 'focus-sheet' : 'im-body'">
         <template v-if="focusLook">
           <Wallpaper :background="wall" />
@@ -646,6 +660,11 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
             </div>
           </div>
         </template>
+        <div v-else-if="talkLook" class="talk-top">
+          <button type="button" class="talk-exit" role="switch" aria-checked="true" aria-label="对话专注（关掉退出）" title="退出对话专注" data-testid="talk-exit" @click="exitTalk">
+            <span class="talk-switch" aria-hidden="true" />
+          </button>
+        </div>
         <PageHeader v-else fallback="/chats">
           <template #title>
             <RouterLink v-if="real" :to="`/me/characters/${character.id}`" class="real-title" :aria-label="`${chat.title} · 角色设定`">{{
@@ -678,7 +697,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
           </template>
         </PageHeader>
 
-        <div ref="scroller" class="page-scroll" :class="{ 'chat-bg': !hasWall && !focusLook }" @click="toolsFor = null" @scroll.passive="onScroll">
+        <div ref="scroller" class="page-scroll" :class="{ 'chat-bg': !hasWall && !focusLook && !talkLook, 'talk-scroll': talkLook }" @click="toolsFor = null" @scroll.passive="onScroll">
           <div class="py-3">
             <button v-if="shownFrom > 0" type="button" class="earlier press" data-testid="show-earlier" @click.stop="showEarlier">
               <span class="i-lucide-history" />查看更早的消息（{{ shownFrom }}）
@@ -687,7 +706,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
               <span :class="chatStore.earlierInDb[chatId] ? 'i-lucide-history' : 'i-lucide-cloud-download'" />{{ loadingOlder ? '正在读更早的消息…' : chatStore.earlierInDb[chatId] ? '加载更早的消息' : '从云端加载更早的消息' }}
             </button>
             <template v-for="r in rows" :key="r.id">
-              <div v-if="r.kind === 'divider'" class="divider num" :class="{ 'on-wall': hasWall }">{{ timeLabel(r.ts) }}</div>
+              <div v-if="r.kind === 'divider'" class="divider num" :class="{ 'on-wall': hasWall && !talkLook }">{{ timeLabel(r.ts) }}</div>
               <MessageItem
                 v-else-if="byId.get(r.id)"
                 :data-mid="r.id"
@@ -702,6 +721,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
                 :names="regexNames"
                 :index="indexOf.get(r.id)"
                 :last-index="messages.length - 1"
+                :plain="talkLook"
                 @toggle-tools="toggleTools(r.id)"
                 @swipe="(d) => chatStore.swipe(chatId, r.id, d)"
                 @regenerate="retry(r.id)"
@@ -942,6 +962,70 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
   .peek {
     animation: none;
   }
+}
+/*
+ * —— 对话专注：没有顶栏，只有最上面一条渐隐的底（盖住状态栏，消息从下面滑过去）和右上角的小开关 ——
+ * 开关平时很淡，看着像一个开着的小拨动开关，点一下退出
+ */
+.talk-top {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--safe-top) + 30px);
+  background: linear-gradient(to bottom, var(--bg) calc(var(--safe-top) + 10px), transparent);
+  pointer-events: none;
+}
+.talk-exit {
+  position: absolute;
+  top: var(--safe-top);
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 30px;
+  opacity: 0.32;
+  pointer-events: auto;
+  transition: opacity 0.2s;
+}
+.talk-exit:active {
+  opacity: 0.7;
+}
+.talk-switch {
+  position: relative;
+  width: 20px;
+  height: 11px;
+  border-radius: 99px;
+  background: var(--ink-3);
+}
+.talk-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bg);
+}
+.talk-scroll {
+  padding-top: calc(var(--safe-top) + 22px);
+}
+/* 时间条：一行淡淡的小字，不带底 */
+.chat-page.talk-look .divider {
+  margin: 14px auto 6px;
+  padding: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--ink-3);
+  opacity: 0.8;
+}
+.chat-page.talk-look .earlier {
+  background: none;
+  color: var(--ink-3);
 }
 /* 相册、系统相机的文件框：看不见，但能用 .click() 打开（iPhone 上 display: none 的有时打不开） */
 .file-hidden {
