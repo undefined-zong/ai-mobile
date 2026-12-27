@@ -1,59 +1,27 @@
 <script setup lang="ts">
-import { characterPronoun } from '@app/shared';
-import { applyRegexScripts, hasMath, type Character, type Message, type MessagePart, type RegexNames, type RegexScript } from '@app/shared';
-import { showToast } from 'vant';
-import { computed, ref } from 'vue';
-import { saveFiles, type SaveTarget } from '@/services/download';
+import { characterPronoun, hasMath } from '@app/shared';
+import { computed } from 'vue';
 import CodeBlock from './CodeBlock.vue';
 import HtmlFrame from './HtmlFrame.vue';
 import HtmlText from './HtmlText.vue';
 import MessageEditor from './MessageEditor.vue';
+import MessageTools from './MessageTools.vue';
 import PartCard from './PartCard.vue';
 import Avatar from '@/components/common/Avatar.vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
 import PersonaAvatar from '@/components/common/PersonaAvatar.vue';
 import RichText from '@/components/common/RichText.vue';
 import StickerImage from '@/components/common/StickerImage.vue';
+import { useMessageView, type MessageEmits, type MessageProps } from '@/composables/useMessageView';
 import { useAppearanceStore } from '@/stores/appearance';
 import { useChatStore } from '@/stores/chat';
 import { usePersonaStore } from '@/stores/personas';
-import { useMessageSettingsStore } from '@/stores/messageSettings';
 import { hashText, isFrontendCode, splitFences } from '@/utils/html';
 
-const props = defineProps<{
-  message: Message;
-  character: Character;
-  isLast: boolean;
-  streaming: boolean;
-  thinking: boolean;
-  /** 点了头像：在头像旁边展开重试 / 编辑 / 复制 / 删除 */
-  toolsOpen?: boolean;
-  /** 正在就地改这条 */
-  editing?: boolean;
-  /** 这个角色的对话预设里的正则（这里只跑"只改显示"的） */
-  regex?: readonly RegexScript[];
-  /** 正则里 {{char}} {{user}} 换成谁 */
-  names?: RegexNames;
-  /** 这一条是第几条（从 0 数）、最后一条是第几条：正则的深度、HTML 界面只在最后几条里运行 */
-  index?: number;
-  lastIndex?: number;
-}>();
-const emit = defineEmits<{
-  (e: 'toggle-tools'): void;
-  (e: 'swipe', dir: 1 | -1): void;
-  (e: 'regenerate'): void;
-  (e: 'edit'): void;
-  (e: 'copy', text: string): void;
-  (e: 'delete'): void;
-  (e: 'save-edit', text: string): void;
-  (e: 'cancel-edit'): void;
-  (e: 'choose', text: string): void;
-  (e: 'open-music', part: MessagePart): void;
-  (e: 'open-image', part: MessagePart): void;
-  (e: 'answer-date', ok: boolean): void;
-}>();
+const props = defineProps<MessageProps>();
+const emit = defineEmits<MessageEmits>();
 
-const mine = computed(() => props.message.role === 'user');
+const { mine, narrator, textParts, editText, copyText, canRetry, downloads, saving, saveAssets, open, msgSettings, htmlOn, framesOn, shown, codeNote } = useMessageView(props);
 
 /**
  * 你上传过头像时，你的消息右边也显示头像（没上传就不占地方）。
@@ -62,62 +30,12 @@ const mine = computed(() => props.message.role === 'user');
 const chatStore = useChatStore();
 const looks = useAppearanceStore();
 const personaStore = usePersonaStore();
-const real = computed(() => looks.settings.realStyle);
+const real = computed(() => looks.real);
 const avatarSize = computed(() => (real.value ? 40 : 34));
 const me = computed(() => personaStore.forChat(chatStore.chatById(props.message.chatId)));
 const showMyAvatar = computed(() => !!me.value && (real.value || !!looks.imageUrl(looks.avatarKey('persona', me.value.id) ?? me.value.avatar)));
-const narrator = computed(() => props.message.role === 'narrator' || props.message.role === 'system');
-const textParts = computed(() => props.message.parts.filter((p) => p.type === 'text' && p.text));
 const pokeParts = computed(() => props.message.parts.filter((p) => p.type === 'poke'));
 const cardParts = computed(() => props.message.parts.filter((p) => p.type !== 'text' && p.type !== 'poke' && p.type !== 'sticker'));
-const editText = computed(() => textParts.value.map((p) => (p.type === 'text' ? p.text : '')).join('\n'));
-/** 复制用的文字：文字部分；只有语音时是转出来的文字 */
-const copyText = computed(
-  () =>
-    editText.value.trim() ||
-    props.message.parts
-      .map((p) => (p.type === 'voice' ? p.transcript : ''))
-      .filter(Boolean)
-      .join('\n'),
-);
-
-// —— 消息操作平时藏着（沉浸），点头像在头像旁边展开 ——
-/** 只有最后一条能重试：她的回复是再出一个备选；你的消息（她还没回）是让她回一条 */
-const canRetry = computed(() => props.isLast);
-
-/** 这条消息里能存下来的素材：画的图、拍的照片、语音、饭照、学习 / 约会时画的、小屋照片、工坊的画 */
-const downloads = computed((): SaveTarget[] => {
-  const out: SaveTarget[] = [];
-  const day = new Date(props.message.createdAt).toISOString().slice(0, 10);
-  const add = (key: string | null | undefined, name: string, url?: string) => {
-    if (key || url) out.push({ key, url, name: `${name}_${day}` });
-  };
-  for (const p of props.message.parts) {
-    if (p.type === 'image' && (p.generated || p.photo)) add(p.assetKey, p.title || p.caption || (p.photo ? '照片' : '配图'));
-    else if (p.type === 'voice') add(p.assetKey, '语音');
-    else if (p.type === 'meal' || p.type === 'study' || p.type === 'date') {
-      if (p.type === 'meal' && p.photo) add(p.photo, `饭照_${p.food}`);
-      for (const i of p.images ?? []) add(i.assetKey, i.title || '画', i.url);
-    } else if (p.type === 'game' && (p.game === 'decor' || p.game === 'workshop') && p.photo) add(p.photo, p.game === 'decor' ? `小屋_${p.room}` : p.title);
-  }
-  return out;
-});
-const saving = ref(false);
-async function saveAssets() {
-  if (saving.value) return;
-  saving.value = true;
-  try {
-    const { saved, missing } = await saveFiles(downloads.value);
-    if (missing && !saved) showToast('找不到这条消息里的图片或语音了');
-    else if (missing) showToast(`有 ${missing} 个找不到了，其余的存好了`);
-  } catch (e) {
-    showToast(e instanceof Error ? e.message : String(e));
-  } finally {
-    saving.value = false;
-  }
-}
-/** 回复失败、被打断时自动展开，好直接点重试 */
-const open = computed(() => !props.editing && (!!props.toolsOpen || (!mine.value && props.isLast && !props.streaming && !!(props.message.meta.error || props.message.meta.interrupted))));
 
 /** 你没设头像时，点你的消息展开（点到卡片里的按钮、选了文字时不算） */
 function onColClick(e: MouseEvent) {
@@ -137,32 +55,11 @@ function segments(text: string) {
 }
 
 // —— 显示：预设里"只改显示"的正则 → 分出 ``` 代码块 → 文字（HTML 打开时按网页显示）、HTML 界面（沙盒小窗）、折起来的代码 ——
-const msgSettings = useMessageSettingsStore();
-/** 倒数第几条（0 = 最后一条） */
-const depth = computed(() => (props.index !== undefined && props.lastIndex !== undefined ? props.lastIndex - props.index : undefined));
-const htmlOn = computed(() => msgSettings.settings.html);
-/** HTML 界面只在最后几条消息里运行 */
-const framesOn = computed(() => htmlOn.value && depth.value !== undefined && depth.value < msgSettings.settings.frameLast);
-
 type Block =
   | { key: string; kind: 'text'; text: string }
   | { key: string; kind: 'frame'; code: string }
   | { key: string; kind: 'code'; code: string; lang: string; frontend: boolean; note: string }
   | { key: string; kind: 'sticker'; name: string; url: string };
-
-function shown(text: string): string {
-  if (!props.regex?.length || !props.names || narrator.value) return text;
-  return applyRegexScripts(props.regex, text, { target: 'display', placement: mine.value ? 'user_input' : 'ai_output', depth: depth.value, ...props.names });
-}
-
-/** 折叠的 HTML 页面未渲染的原因（我的 → 消息设置） */
-function codeNote(closed: boolean): string {
-  if (!htmlOn.value) return 'HTML 渲染已关闭';
-  if (!closed) return props.streaming ? '生成中' : '代码块不完整';
-  if (props.streaming) return '生成完成后渲染';
-  const n = msgSettings.settings.frameLast;
-  return n ? `仅渲染最近 ${n} 条` : '已设为不渲染';
-}
 
 /**
  * 她的回复按空行分成几个气泡，像连着发了几条消息（我的 → 消息设置 → 回复分条显示）。
@@ -226,21 +123,24 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
       </button>
       <div class="col" :class="{ editing, wide: wide && !editing }" @click="onColClick">
         <Transition name="tools">
-          <div v-if="open" class="tools" role="toolbar" aria-label="消息操作" @click.stop>
-            <template v-if="!mine && message.swipes.length > 1">
-              <button type="button" class="tool" aria-label="上一个回复" :disabled="streaming" @click="emit('swipe', -1)"><span class="i-lucide-chevron-left" /></button>
-              <span class="num count">{{ message.swipeIndex + 1 }}/{{ message.swipes.length }}</span>
-              <button type="button" class="tool" aria-label="下一个回复" :disabled="streaming" @click="emit('swipe', 1)"><span class="i-lucide-chevron-right" /></button>
-              <span class="sep" />
-            </template>
-            <button v-if="canRetry" type="button" class="tool" :aria-label="mine ? `让${character.pronoun}回复` : '重新生成'" :disabled="streaming" @click="emit('regenerate')">
-              <span class="i-lucide-refresh-cw" />
-            </button>
-            <button v-if="textParts.length" type="button" class="tool" aria-label="编辑" :disabled="streaming" @click="emit('edit')"><span class="i-lucide-pencil" /></button>
-            <button v-if="copyText" type="button" class="tool" aria-label="复制" @click="emit('copy', copyText)"><span class="i-lucide-copy" /></button>
-            <button v-if="downloads.length" type="button" class="tool" :aria-label="downloads.length > 1 ? `下载这条消息里的 ${downloads.length} 个文件` : '下载'" :disabled="saving" data-testid="message-download" @click="saveAssets"><span :class="saving ? 'i-lucide-loader-circle animate-spin' : 'i-lucide-download'" /></button>
-            <button type="button" class="tool danger" aria-label="删除" :disabled="streaming" @click="emit('delete')"><span class="i-lucide-trash-2" /></button>
-          </div>
+          <MessageTools
+            v-if="open"
+            :message="message"
+            :mine="mine"
+            :pronoun="character.pronoun"
+            :streaming="streaming"
+            :can-retry="canRetry"
+            :can-edit="textParts.length > 0"
+            :copy-text="copyText"
+            :downloads="downloads.length"
+            :saving="saving"
+            @swipe="(d) => emit('swipe', d)"
+            @regenerate="emit('regenerate')"
+            @edit="emit('edit')"
+            @copy="(t) => emit('copy', t)"
+            @save="saveAssets"
+            @delete="emit('delete')"
+          />
         </Transition>
         <span v-if="message.proactive" class="proactive">
           <span class="i-lucide-bell-ring text-[11px]" />{{ characterPronoun(character) }}主动找你
@@ -377,50 +277,6 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   gap: 4px;
   font-size: 11px;
   color: var(--accent-ink);
-}
-/* 头像旁边展开的一排操作：和头像一样高，排在气泡上面 */
-.tools {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 2px;
-  width: max-content;
-  height: 34px;
-  padding: 0 3px;
-  border-radius: 99px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-}
-.tool {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  color: var(--ink-2);
-  font-size: 15px;
-}
-.tool:active {
-  background: var(--panel);
-}
-.tool:disabled {
-  opacity: 0.35;
-}
-.tool.danger {
-  color: var(--bad);
-}
-.count {
-  padding: 0 1px;
-  font-size: 12px;
-  color: var(--ink-3);
-}
-.sep {
-  width: 1px;
-  height: 16px;
-  margin: 0 3px;
-  background: var(--border);
 }
 .tools-enter-active,
 .tools-leave-active {

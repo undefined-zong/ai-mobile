@@ -3,6 +3,7 @@ import { getLocation, type Character, type Chat, type Message } from '@app/share
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
+import { useAppStore } from '@/stores/app';
 import { useAppearanceStore } from '@/stores/appearance';
 import { messagePreview } from '@/utils/messagePreview';
 import { listTime } from '@/utils/time';
@@ -23,7 +24,9 @@ const current = computed(() => route.path === `/chat/${props.chat.id}` || route.
  * 名字不加粗、不写她在哪；置顶的那几行底色灰一点
  */
 const looks = useAppearanceStore();
-const real = computed(() => looks.settings.realStyle);
+const real = computed(() => looks.real);
+/** 对话专注主题：和聊天页一样整体大一号 */
+const app = useAppStore();
 </script>
 
 <template>
@@ -35,7 +38,7 @@ const real = computed(() => looks.settings.realStyle);
     :data-test="`chat-${chat.id}`"
   >
     <span v-if="real" class="ava-wrap">
-      <Avatar :character="character" :size="48" />
+      <Avatar :character="character" :size="app.chatOnly ? 53 : 48" />
       <span v-if="unread" class="unread corner num">{{ unread > 99 ? '99+' : unread }}</span>
     </span>
     <Avatar v-else :character="character" :size="52" :ring="unread > 0" />
@@ -44,7 +47,7 @@ const real = computed(() => looks.settings.realStyle);
         <span class="name font-600 text-[16px] truncate">{{ chat.title }}</span>
         <span v-if="where && !real" class="where"><span class="i-lucide-map-pin" /><span class="truncate">{{ where }}</span></span>
         <span v-if="chat.pinned && !real" class="i-lucide-pin text-[13px] text-ink-3 shrink-0" aria-label="置顶" />
-        <span class="ml-auto text-[12px] text-ink-3 num shrink-0">{{ last ? listTime(last.createdAt) : '' }}</span>
+        <span class="time ml-auto text-[12px] text-ink-3 num shrink-0">{{ last ? listTime(last.createdAt) : '' }}</span>
       </div>
       <div class="flex items-center gap-2 mt-1">
         <span v-if="typing" class="text-[13.5px] text-accent-ink">对方正在输入…</span>
@@ -127,6 +130,34 @@ const real = computed(() => looks.settings.realStyle);
 }
 .real-style .preview {
   font-size: 14px;
+}
+/* —— 对话专注主题：微信的消息列表按聊天页同样的比例放大（字 17 → 18.8） —— */
+.chat-only .row {
+  gap: 13px;
+  padding: 13px 16px 13px 17px;
+}
+.chat-only .row::after {
+  left: 83px;
+  transform: scaleY(0.5);
+}
+.chat-only .row.is-pinned {
+  background: var(--bar, var(--panel));
+}
+.chat-only .row:active,
+.chat-only .row.is-current {
+  background: var(--panel-2);
+}
+.chat-only .name {
+  font-size: 18.8px;
+  line-height: 1.3;
+}
+.chat-only .preview {
+  font-size: 15.5px;
+  color: var(--ink-3);
+}
+.chat-only .time {
+  font-family: var(--font-sans);
+  font-size: 13px;
 }
 .unread.corner {
   position: absolute;

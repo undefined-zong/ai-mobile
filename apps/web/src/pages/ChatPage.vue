@@ -11,6 +11,8 @@ import DrawSheet from '@/components/chat/DrawSheet.vue';
 import NoteSheet from '@/components/chat/NoteSheet.vue';
 import { noteToHer, recordNote } from '@/services/studyNotes';
 import MessageItem from '@/components/chat/MessageItem.vue';
+import WxHeader from '@/components/chat/wechat/WxHeader.vue';
+import WxMessage from '@/components/chat/wechat/WxMessage.vue';
 import MessageImageViewer from '@/components/chat/MessageImageViewer.vue';
 import Avatar from '@/components/common/Avatar.vue';
 import DialogBox from '@/components/stage/DialogBox.vue';
@@ -57,6 +59,8 @@ const character = computed(() => chars.byId(chat.value?.characterId));
 const mode = computed<'im' | 'stage'>(() => {
   const q = route.query.mode;
   if (q === 'stage' || q === 'im') return q;
+  // 对话专注主题：打开就是气泡，不管上次停在哪种看法（⋯ → 剧场模式照样能进）
+  if (app.chatOnly) return 'im';
   return chat.value?.mode ?? 'im';
 });
 const messages = computed(() => chatStore.list(chatId.value));
@@ -518,7 +522,7 @@ const hasWall = computed(() => !!looks.imageUrl(wall.value?.assetKey));
  * 真实风格（外观 → 真实风格，参考微信）：顶栏只有返回、居中的名字（她在打字时换成"对方正在输入…"）和 ⋯；
  * 语音、视频通话在输入栏的＋里，剧场模式在 ⋯ 里。时间条按微信的写法（今天只写时间）
  */
-const real = computed(() => looks.settings.realStyle);
+const real = computed(() => looks.real);
 const timeLabel = (ts: number) => (real.value ? wechatDividerTime(ts) : dividerTime(ts));
 const wallOpen = ref(false);
 
@@ -615,7 +619,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
 </script>
 
 <template>
-  <div v-if="chat && character" class="page chat-page" :class="{ 'focus-look': focusLook && mode === 'im' }" data-page="chat">
+  <div v-if="chat && character" class="page chat-page" :class="{ 'focus-look': focusLook && mode === 'im', 'has-wall': hasWall }" data-page="chat">
     <!-- IM 模式 -->
     <template v-if="mode === 'im'">
       <template v-if="focusLook">
@@ -646,6 +650,14 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
             </div>
           </div>
         </template>
+        <WxHeader
+          v-else-if="app.chatOnly"
+          :title="stream ? '对方正在输入…' : chat.title"
+          :to="`/me/characters/${character.id}`"
+          :unread="chatStore.totalUnread - chatStore.unread(chatId)"
+          @back="goBack('/chats')"
+          @more="moreOpen = true"
+        />
         <PageHeader v-else fallback="/chats">
           <template #title>
             <RouterLink v-if="real" :to="`/me/characters/${character.id}`" class="real-title" :aria-label="`${chat.title} · 角色设定`">{{
@@ -679,7 +691,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
         </PageHeader>
 
         <div ref="scroller" class="page-scroll" :class="{ 'chat-bg': !hasWall && !focusLook }" @click="toolsFor = null" @scroll.passive="onScroll">
-          <div class="py-3">
+          <div :class="app.chatOnly ? 'py-2' : 'py-3'">
             <button v-if="shownFrom > 0" type="button" class="earlier press" data-testid="show-earlier" @click.stop="showEarlier">
               <span class="i-lucide-history" />查看更早的消息（{{ shownFrom }}）
             </button>
@@ -688,7 +700,8 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
             </button>
             <template v-for="r in rows" :key="r.id">
               <div v-if="r.kind === 'divider'" class="divider num" :class="{ 'on-wall': hasWall }">{{ timeLabel(r.ts) }}</div>
-              <MessageItem
+              <component
+                :is="app.chatOnly ? WxMessage : MessageItem"
                 v-else-if="byId.get(r.id)"
                 :data-mid="r.id"
                 :message="byId.get(r.id)!"
@@ -703,17 +716,17 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
                 :index="indexOf.get(r.id)"
                 :last-index="messages.length - 1"
                 @toggle-tools="toggleTools(r.id)"
-                @swipe="(d) => chatStore.swipe(chatId, r.id, d)"
+                @swipe="(d: 1 | -1) => chatStore.swipe(chatId, r.id, d)"
                 @regenerate="retry(r.id)"
                 @edit="startEdit(r.id)"
                 @copy="copyMessage"
                 @delete="removeMessage(r.id)"
-                @save-edit="(t) => saveEdit(r.id, t)"
+                @save-edit="(t: string) => saveEdit(r.id, t)"
                 @cancel-edit="editingId = null"
-                @choose="(t) => chatStore.send(chatId, t)"
+                @choose="(t: string) => chatStore.send(chatId, t)"
                 @open-music="openMusic"
                 @open-image="openImage"
-                @answer-date="(ok) => answerDate(r.id, ok)"
+                @answer-date="(ok: boolean) => answerDate(r.id, ok)"
               />
             </template>
           </div>
@@ -1023,6 +1036,12 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
   padding: 2px 7px;
   background: rgba(0, 0, 0, 0.32);
   color: rgba(255, 255, 255, 0.86);
+}
+/* 对话专注：时间和上下两条消息隔得一样远（styles/wechat.css） */
+.chat-only .divider {
+  margin: 8.5px auto;
+  font-size: 14px;
+  line-height: 1.45;
 }
 .real-style .chat-bg {
   background: var(--bg);

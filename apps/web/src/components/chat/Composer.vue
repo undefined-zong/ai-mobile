@@ -3,8 +3,10 @@ import { SCENES, type SceneId } from '@app/shared';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { showToast } from 'vant';
 import { useRouter } from 'vue-router';
+import WxIcon from './wechat/WxIcon.vue';
 import StickerImage from '@/components/common/StickerImage.vue';
 import { VoiceRecorder, type VoiceRecording } from '@/services/recorder';
+import { useAppStore } from '@/stores/app';
 import { useAppearanceStore } from '@/stores/appearance';
 import { useStickerStore } from '@/stores/stickers';
 
@@ -25,7 +27,10 @@ const emit = defineEmits<{
 
 /** 真实风格（外观 → 真实风格，参考微信）：语音键是圆圈里的声波，输入框是白色小圆角方块，有字时＋换成绿色的"发送" */
 const looks = useAppearanceStore();
-const real = computed(() => looks.settings.realStyle);
+const real = computed(() => looks.real);
+/** 对话专注主题：三个圆圈图标、输入框的大小和位置照着微信截图；输入框里不写提示 */
+const app = useAppStore();
+const wx = computed(() => app.chatOnly && !props.compact);
 const text = ref('');
 const voiceMode = ref(false);
 const plusOpen = ref(false);
@@ -189,12 +194,13 @@ defineExpose({ focus: () => input.value?.focus() });
 </script>
 
 <template>
-  <div class="composer" :class="{ compact }">
+  <div class="composer" :class="{ compact, wx }">
     <div class="bar">
       <!-- 输入栏最前面放页面自己的按钮（聚焦首页的"一起"） -->
       <slot name="lead" />
       <button class="icon-btn shrink-0" :aria-label="voiceMode ? '切换到键盘' : '切换到语音'" @click="toggleVoice">
-        <span v-if="real" class="ring-ico" aria-hidden="true"><span :class="voiceMode ? 'i-lucide-keyboard' : 'i-lucide-wifi wave-ico'" /></span>
+        <WxIcon v-if="wx" :name="voiceMode ? 'keyboard' : 'voice'" />
+        <span v-else-if="real" class="ring-ico" aria-hidden="true"><span :class="voiceMode ? 'i-lucide-keyboard' : 'i-lucide-wifi wave-ico'" /></span>
         <span v-else :class="voiceMode ? 'i-lucide-keyboard' : 'i-lucide-mic'" class="text-[21px] text-ink-2" />
       </button>
       <button
@@ -216,7 +222,7 @@ defineExpose({ focus: () => input.value?.focus() });
         v-model="text"
         rows="1"
         class="field"
-        :placeholder="props.placeholder"
+        :placeholder="wx ? '' : props.placeholder"
         enterkeyhint="send"
         aria-label="输入消息"
         @input="autosize"
@@ -224,7 +230,8 @@ defineExpose({ focus: () => input.value?.focus() });
         @focus="plusOpen = false; stickerOpen = false"
       />
       <button v-if="!compact && packs.length" class="icon-btn shrink-0" :aria-label="stickerOpen ? '收起表情包' : '表情包'" :aria-expanded="stickerOpen" data-testid="sticker-toggle" @click="toggleStickers">
-        <span class="i-lucide-smile text-[23px]" :class="stickerOpen ? 'text-accent-ink' : 'text-ink-2'" />
+        <WxIcon v-if="wx" :name="stickerOpen ? 'keyboard' : 'smile'" />
+        <span v-else class="i-lucide-smile text-[23px]" :class="stickerOpen ? 'text-accent-ink' : 'text-ink-2'" />
       </button>
       <button v-if="busy" class="send stop" aria-label="停止生成" @click="emit('stop')">
         <template v-if="real">停止</template>
@@ -235,7 +242,8 @@ defineExpose({ focus: () => input.value?.focus() });
         <span v-else class="i-lucide-send-horizontal text-[18px]" />
       </button>
       <button v-else-if="!compact" class="icon-btn shrink-0" aria-label="更多" @click="togglePlus">
-        <span class="i-lucide-circle-plus text-[23px] text-ink-2 transition-transform" :class="{ 'rotate-45': plusOpen }" />
+        <WxIcon v-if="wx" name="plus" />
+        <span v-else class="i-lucide-circle-plus text-[23px] text-ink-2 transition-transform" :class="{ 'rotate-45': plusOpen }" />
       </button>
     </div>
     <div v-if="plusOpen" class="plus">
@@ -509,5 +517,51 @@ defineExpose({ focus: () => input.value?.focus() });
 .real-style .plus-icon {
   border-radius: 12px;
   background: var(--field, var(--surface));
+}
+/*
+ * 对话专注主题（<html>.chat-only）：从微信截图上量的——输入框高 46、圆角 8，三个圆圈 27，
+ * 圆心离左边 24、离右边 64 和 24，输入框正好在 48 到 287（375 宽的屏幕）
+ */
+.composer.wx {
+  border-top: 0;
+}
+.composer.wx .bar {
+  gap: 0;
+  padding: 8.5px 4px;
+}
+.composer.wx .bar .icon-btn {
+  height: 46px;
+  color: var(--ink);
+}
+.composer.wx .field,
+.composer.wx .hold {
+  min-height: 46px;
+  margin: 0 4px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 0.5px var(--field-line, var(--border));
+}
+.composer.wx .field {
+  padding: 11.5px 12px;
+  font-size: 18.8px;
+  line-height: 1.2234;
+}
+.composer.wx .hold {
+  font-size: 17px;
+  font-weight: 500;
+}
+.composer.wx .send {
+  height: 34px;
+  margin: 0 8px 6px 4px;
+  font-size: 16px;
+}
+.composer.wx .plus-icon {
+  background: var(--tile, var(--panel));
+}
+/* iPhone 主屏幕 App 的页面一直排到屏幕最底下：输入栏下面留出横条那一截，打字时键盘顶上来了就不留 */
+.ios-app .composer.wx {
+  padding-bottom: max(var(--safe-bottom), 29px);
+}
+.ios-app .composer.wx:has(.field:focus) {
+  padding-bottom: var(--safe-bottom);
 }
 </style>

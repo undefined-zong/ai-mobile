@@ -15,7 +15,7 @@ const looks = useAppearanceStore();
 // 墨水屏：点缀色一律黑（角色的粉、蓝在墨水屏上都是一片发灰的浅色，字看不清）；真实风格：一律微信绿
 const style = computed(() => {
   if (screenState.eink) return einkAccentPalette();
-  if (looks.settings.realStyle) return realAccentPalette(app.resolvedTheme);
+  if (looks.real) return realAccentPalette(app.resolvedTheme);
   return props.accent ? accentPalette(props.accent, app.resolvedTheme) : {};
 });
 </script>

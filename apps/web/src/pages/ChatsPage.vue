@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { getLocation, isRealPlace, type Character } from '@app/shared';
+import { showToast } from 'vant';
 import { computed } from 'vue';
 import ChatListItem from '@/components/chat/ChatListItem.vue';
+import WxIcon from '@/components/chat/wechat/WxIcon.vue';
 import Avatar from '@/components/common/Avatar.vue';
 import { useAppStore } from '@/stores/app';
 import { useAppearanceStore } from '@/stores/appearance';
@@ -18,7 +20,13 @@ const chars = useCharacterStore();
  * 下面整块白底，她们在哪那一行和聊天一样是一行，不写星期天气
  */
 const looks = useAppearanceStore();
-const real = computed(() => looks.settings.realStyle);
+const real = computed(() => looks.real);
+
+/** 对话专注主题：只剩这一页和聊天。左上角一个淡淡的小开关是唯一的出口，退出后换回进来之前的主题 */
+function leaveChatOnly() {
+  app.leaveChatOnly();
+  showToast('已退出对话专注，在「我的 → 主题」里能再打开');
+}
 
 /** 消息页只放"像真人"的东西：她们在哪、聊天。主动消息的排期在"我的 → 主动消息"里看，这里不提，免得出戏 */
 const shown = computed(() => chars.list.slice(0, 2));
@@ -44,9 +52,14 @@ const today = computed(() => {
   <div class="page" data-page="chats">
     <header v-if="real" class="real-nav">
       <div class="real-nav-row">
-        <span class="real-nav-side" />
+        <span class="real-nav-side">
+          <button v-if="app.chatOnly" type="button" class="leave" role="switch" aria-checked="true" aria-label="对话专注主题，关掉回到原来的主题" data-testid="leave-chat-only" @click="leaveChatOnly"><span /></button>
+        </span>
         <h1 class="real-nav-title">消息<template v-if="chat.totalUnread">({{ chat.totalUnread > 99 ? '99+' : chat.totalUnread }})</template></h1>
-        <div class="real-nav-side justify-end">
+        <div v-if="app.chatOnly" class="real-nav-side justify-end">
+          <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><WxIcon name="plus" class="add" /></RouterLink>
+        </div>
+        <div v-else class="real-nav-side justify-end">
           <button class="icon-btn" aria-label="搜索聊天记录"><span class="i-lucide-search text-[20px]" /></button>
           <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><span class="i-lucide-circle-plus text-[21px]" /></RouterLink>
         </div>
@@ -69,7 +82,7 @@ const today = computed(() => {
 
     <div class="page-scroll" :class="{ 'real-list': real }">
       <!-- 她们在哪：每人一行（各自小世界里的位置），点开进地图 -->
-      <RouterLink :to="app.mapPath" class="where-card press" aria-label="打开地图，看Ta们在哪">
+      <RouterLink v-if="!app.chatOnly" :to="app.mapPath" class="where-card press" aria-label="打开地图，看Ta们在哪">
         <span class="thumb"><span class="i-lucide-map" /></span>
         <div class="flex-1 min-w-0 grid gap-1.5">
           <div v-for="c in shown" :key="c.id" class="flex items-center gap-1.5 min-w-0 text-[13px] leading-tight">
@@ -135,6 +148,46 @@ const today = computed(() => {
   font-size: 17px;
   font-weight: 500;
   white-space: nowrap;
+}
+/* —— 对话专注主题 —— */
+.chat-only .real-nav {
+  border-bottom: 0.5px solid var(--bar-line, var(--border));
+}
+.chat-only .real-nav-row {
+  min-height: 44px;
+  height: auto;
+}
+.chat-only .real-nav-title {
+  font-size: 18.8px;
+  line-height: 1.3;
+}
+.add {
+  width: 23px;
+  height: 23px;
+}
+.leave {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px 0 10px;
+  opacity: 0.38;
+}
+.leave span {
+  position: relative;
+  width: 24px;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--ink-3);
+}
+.leave span::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--bar, var(--surface));
 }
 /* 平板、电脑：标题、按钮和下面居中的那一列对齐 */
 .has-rail .real-nav-row {

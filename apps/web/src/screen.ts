@@ -239,6 +239,8 @@ export function installScreen() {
   watchMedia('(orientation: landscape)', (v) => (screenState.landscape = v));
 
   const root = document.documentElement;
+  // iPhone / iPad 主屏幕上打开的 App（index.html 里说的那种排版）
+  root.classList.toggle('ios-app', (navigator as Navigator & { standalone?: boolean }).standalone === true);
   watchEffect(() => {
     const phoneColumn = screenState.layout === 'phone';
     screenState.rail = !phoneColumn && screenState.wide;

@@ -18,7 +18,13 @@ watchEffect(() => {
   const el = root.value;
   if (!el) return;
   const k = katexLib.value;
-  el.replaceChildren(safeHtmlFragment(props.text, (t) => richHtml(t, k, { actions: true })));
+  // 重新排的时候（还在往外写、公式刚加载好），你展开、收起过的折叠块保持原样
+  const toggled = [...el.querySelectorAll('details')].map((d) => d.open);
+  const next = safeHtmlFragment(props.text, (t) => richHtml(t, k, { actions: true }));
+  next.querySelectorAll('details').forEach((d, i) => {
+    if (i < toggled.length) d.open = toggled[i]!;
+  });
+  el.replaceChildren(next);
 });
 </script>
 

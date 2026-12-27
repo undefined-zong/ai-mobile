@@ -1,0 +1,167 @@
+/*
+ * 对话专注主题（我的 → 主题 → 对话专注；<html>.chat-only，stores/app.ts 的 chatOnly）。
+ * 尺寸都是从微信的截图上量的（375 宽的屏幕，1px = 1pt）：
+ *   头像 43，圆角 5，离屏幕边 12；头像到气泡 12；每条之间 17；
+ *   气泡圆角 4，内边距上下 10、左右 12.5；字 18.8，行距 23；单行气泡 10 + 23 + 10 = 43，正好和头像一样高；
+ *   尖角伸出去 5，尖端离气泡顶 20；一行最多 12 个字（气泡最宽到对面头像的里沿）。
+ * 所有角色、长话短话都用这一套，别给某一种消息单开字号、行距、宽度。颜色在 theme/palettes.ts 的 chatOnlyVars。
+ */
+:root.chat-only {
+  --avatar-radius: 11.6%;
+}
+/* iPhone 主屏幕 App：状态栏那一截是系统用页面底色填的（index.html），跟顶栏连成一片 */
+.chat-only body {
+  background: var(--bar, var(--bg));
+}
+
+.wx-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 8.5px 12px;
+}
+.wx-row.right {
+  flex-direction: row-reverse;
+}
+.wx-ava {
+  display: flex;
+  flex-shrink: 0;
+  width: var(--wx-ava);
+  height: var(--wx-ava);
+  border-radius: var(--avatar-radius);
+}
+.wx-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  /* 最宽到对面头像的里沿；平板、电脑上不拉成长长一行 */
+  --wx-room: min(100% - 2 * var(--wx-ava) - 12px, 380px);
+  max-width: var(--wx-room);
+  /* 正好放下整数个字：折行的气泡左右留白一样宽，右边不会多出半个字的空 */
+  max-width: calc(round(down, var(--wx-room) - 25px, 18.8px * var(--font-scale)) + 25.5px);
+}
+.right > .wx-main {
+  align-items: flex-end;
+}
+/* HTML 界面一般按手机宽度做、改消息的编辑框：占到屏幕另一边 */
+.wx-main.wide {
+  flex: 1;
+  max-width: none;
+}
+
+.wx-bubble {
+  position: relative;
+  max-width: 100%;
+  padding: 10px 12.5px;
+  border-radius: 4px;
+  background: var(--bubble-ai);
+  color: var(--ink);
+  font-size: 18.8px;
+  line-height: 1.2234;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wx-bubble.me {
+  background: var(--bubble-me);
+  color: var(--on-bubble-me);
+}
+/* 尖角：根上带一点弧、45° 收上去、尖端是圆的 */
+.wx-bubble::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  left: -5px;
+  width: 6px;
+  height: 14px;
+  background: inherit;
+  clip-path: path('M5 1C4.85 1.7 4.55 2.15 4 2.6L.5 6.05Q-.4 7 .5 7.95L4 11.4C4.55 11.85 4.85 12.3 5 13H6V1Z');
+}
+.right .wx-bubble::before {
+  right: -5px;
+  left: auto;
+  clip-path: path('M1 1C1.15 1.7 1.45 2.15 2 2.6L5.5 6.05Q6.4 7 5.5 7.95L2 11.4C1.45 11.85 1.15 12.3 1 13H0V1Z');
+}
+/* （动作）和说的话一样深、不斜：微信里字就一种 */
+.wx-bubble .action {
+  opacity: 1;
+  font-style: normal;
+}
+/* 折叠块：展开、收起一样宽，点一下不左右跳 */
+.wx-bubble.fold {
+  width: 380px;
+}
+.chat-only .wx-row .sticker-img {
+  border-radius: 0;
+}
+
+/* 居中的灰字：时间、拍一拍、来到哪里、旁白 */
+.wx-line {
+  padding: 8.5px 36px;
+  color: var(--ink-3);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+}
+.has-wall .wx-line > span {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.32);
+  color: rgba(255, 255, 255, 0.86);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.wx-tools {
+  display: flex;
+  padding: 4px calc(var(--wx-ava) + 24px) 0;
+}
+.wx-tools.right {
+  justify-content: flex-end;
+}
+.wx-tools-enter-active,
+.wx-tools-leave-active {
+  transition: opacity 0.16s;
+}
+.wx-tools-enter-from,
+.wx-tools-leave-to {
+  opacity: 0;
+}
+.wx-after {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 8.5px calc(var(--wx-ava) + 24px);
+  color: var(--warn);
+  font-size: 13px;
+}
+/* 她给的选项：点了就是你说的话，靠你这边 */
+.wx-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8.5px 12px 8.5px calc(var(--wx-ava) + 24px);
+}
+.wx-choices button {
+  padding: 7px 12px;
+  border-radius: 4px;
+  background: var(--bubble-ai);
+  color: var(--wx-link, var(--accent-ink));
+  font-size: 16px;
+  line-height: 1.3;
+  text-align: left;
+}
+
+/* 墨水屏：白气泡在白底上看不见，描一圈 */
+.eink .wx-bubble,
+.eink .wx-choices button {
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+/* 改消息的编辑框：和气泡一样的圆角、字号 */
+.chat-only .wx-main .box {
+  border-radius: 4px;
+  font-size: 18.8px;
+  line-height: 1.2234;
+}
