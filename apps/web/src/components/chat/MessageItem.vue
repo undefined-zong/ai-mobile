@@ -528,8 +528,9 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   font-style: italic;
 }
 /*
- * 对话专注（.plain）：不套气泡，字大一号、行距宽一点，消息铺满整行，全部靠左；左右只留 8px，字不贴着屏幕边。
- * 换人说话时上面一行小头像 + 名字（她的名字是点缀色），同一个人连着说的不再重复，段与段之间空开一点。
+ * 对话专注（.plain）：不套气泡，字大一号、行距宽一点，消息铺满整行；左右只留 8px，字不贴着屏幕边。
+ * 她的话靠左，你的话靠右（短的一句贴在右边，长的照样铺满）。
+ * 换人说话时上面一行小头像 + 名字（她的名字是点缀色；你的头像在最右边），同一个人连着说的不再重复，段与段之间空开一点。
  * 写成 .msg.plain …，压过上面真实风格（.real-style …）的气泡样式
  */
 .msg.plain {
@@ -538,16 +539,12 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
 .msg.plain.turn {
   padding-top: 14px;
 }
-.msg.plain .row,
-.mine.plain .row {
+.msg.plain .row {
   gap: 0;
-  justify-content: flex-start;
 }
-.msg.plain .col,
-.mine.plain .col {
+.msg.plain .col {
   flex: 1;
   max-width: 100%;
-  align-items: flex-start;
   gap: 6px;
 }
 .speaker {
@@ -567,6 +564,9 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
 }
 .msg.plain:not(.mine) .speaker-name {
   color: var(--accent-ink);
+}
+.mine.plain .speaker {
+  flex-direction: row-reverse;
 }
 .msg.plain .bubble,
 .msg.plain .bubble.ai,
@@ -590,9 +590,5 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
 .msg.plain .narration {
   max-width: 100%;
   font-size: 14.5px;
-}
-.mine.plain .tools-enter-from,
-.mine.plain .tools-leave-to {
-  transform: translateX(-6px);
 }
 </style>
