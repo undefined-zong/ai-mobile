@@ -702,6 +702,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
                 :names="regexNames"
                 :index="indexOf.get(r.id)"
                 :last-index="messages.length - 1"
+                :full="app.talkOnly"
                 @toggle-tools="toggleTools(r.id)"
                 @swipe="(d) => chatStore.swipe(chatId, r.id, d)"
                 @regenerate="retry(r.id)"

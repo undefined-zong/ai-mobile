@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { getLocation, isRealPlace, type Character } from '@app/shared';
+import { showToast } from 'vant';
 import { computed } from 'vue';
 import ChatListItem from '@/components/chat/ChatListItem.vue';
 import Avatar from '@/components/common/Avatar.vue';
-import { useAppStore } from '@/stores/app';
+import { HOME_THEME_LABEL, useAppStore } from '@/stores/app';
 import { useAppearanceStore } from '@/stores/appearance';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
@@ -19,6 +20,12 @@ const chars = useCharacterStore();
  */
 const looks = useAppearanceStore();
 const real = computed(() => looks.settings.realStyle);
+
+/** 对话专注主题（我的 → 主题）：这一页是首页，右上角多一个很淡的按钮退出 */
+function leaveTalk() {
+  app.leaveTalk();
+  showToast(`已回到「${HOME_THEME_LABEL[app.homeTheme]}」主题`);
+}
 
 /** 消息页只放"像真人"的东西：她们在哪、聊天。主动消息的排期在"我的 → 主动消息"里看，这里不提，免得出戏 */
 const shown = computed(() => chars.list.slice(0, 2));
@@ -49,6 +56,7 @@ const today = computed(() => {
         <div class="real-nav-side justify-end">
           <button class="icon-btn" aria-label="搜索聊天记录"><span class="i-lucide-search text-[20px]" /></button>
           <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><span class="i-lucide-circle-plus text-[21px]" /></RouterLink>
+          <button v-if="app.talkOnly" type="button" class="icon-btn leave" aria-label="退出对话专注" title="退出对话专注" data-testid="leave-talk" @click="leaveTalk"><span class="i-lucide-minimize-2 text-[15px]" /></button>
         </div>
       </div>
     </header>
@@ -64,6 +72,7 @@ const today = computed(() => {
       <div class="flex shrink-0">
         <button class="icon-btn" aria-label="搜索聊天记录"><span class="i-lucide-search text-[20px]" /></button>
         <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><span class="i-lucide-user-plus text-[20px]" /></RouterLink>
+        <button v-if="app.talkOnly" type="button" class="icon-btn leave" aria-label="退出对话专注" title="退出对话专注" data-testid="leave-talk" @click="leaveTalk"><span class="i-lucide-minimize-2 text-[15px]" /></button>
       </div>
     </header>
 
@@ -181,5 +190,13 @@ const today = computed(() => {
   color: var(--accent-ink);
   font-size: 22px;
   flex-shrink: 0;
+}
+/* 退出对话专注：平时很淡 */
+.leave {
+  opacity: 0.4;
+}
+.leave:active,
+.leave:focus-visible {
+  opacity: 1;
 }
 </style>

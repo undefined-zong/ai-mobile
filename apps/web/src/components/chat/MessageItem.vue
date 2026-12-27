@@ -14,10 +14,14 @@ import ErrorDetails from '@/components/common/ErrorDetails.vue';
 import PersonaAvatar from '@/components/common/PersonaAvatar.vue';
 import RichText from '@/components/common/RichText.vue';
 import StickerImage from '@/components/common/StickerImage.vue';
+import { screenState } from '@/screen';
+import { useAppStore } from '@/stores/app';
 import { useAppearanceStore } from '@/stores/appearance';
 import { useChatStore } from '@/stores/chat';
 import { usePersonaStore } from '@/stores/personas';
 import { useMessageSettingsStore } from '@/stores/messageSettings';
+import { realVars } from '@/theme/palettes';
+import { realAccentPalette } from '@/utils/color';
 import { hashText, isFrontendCode, splitFences } from '@/utils/html';
 
 const props = defineProps<{
@@ -37,6 +41,8 @@ const props = defineProps<{
   /** 这一条是第几条（从 0 数）、最后一条是第几条：正则的深度、HTML 界面只在最后几条里运行 */
   index?: number;
   lastIndex?: number;
+  /** 对话专注主题：真实风格的气泡，字放大，气泡和屏幕左右之间不留边 */
+  full?: boolean;
 }>();
 const emit = defineEmits<{
   (e: 'toggle-tools'): void;
@@ -62,7 +68,15 @@ const mine = computed(() => props.message.role === 'user');
 const chatStore = useChatStore();
 const looks = useAppearanceStore();
 const personaStore = usePersonaStore();
-const real = computed(() => looks.settings.realStyle);
+const real = computed(() => looks.settings.realStyle || !!props.full);
+/** 对话专注：外观里没开真实风格时，气泡自己带上微信的白和绿（墨水屏照旧黑白） */
+const app = useAppStore();
+const bubbleVars = computed(() => {
+  if (!props.full || looks.settings.realStyle || screenState.eink) return undefined;
+  const theme = app.resolvedTheme;
+  const mine = realAccentPalette(theme);
+  return { '--bubble-ai': realVars(theme)['--bubble-ai'], '--bubble-me': mine['--bubble-me'], '--on-bubble-me': mine['--on-bubble-me'] };
+});
 const avatarSize = computed(() => (real.value ? 40 : 34));
 const me = computed(() => personaStore.forChat(chatStore.chatById(props.message.chatId)));
 const showMyAvatar = computed(() => !!me.value && (real.value || !!looks.imageUrl(looks.avatarKey('persona', me.value.id) ?? me.value.avatar)));
@@ -204,7 +218,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
 </script>
 
 <template>
-  <div class="msg" :class="{ mine, narrator }" :data-role="message.role">
+  <div class="msg" :class="{ mine, narrator, real, full }" :style="bubbleVars" :data-role="message.role">
     <!-- 拍一拍：居中的一行提示 -->
     <div v-for="(p, i) in pokeParts" :key="`poke-${i}`" class="center-line">
       <PartCard :part="p" :character="character" :mine="mine" />
@@ -451,19 +465,19 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   font-size: 13.5px;
 }
 /*
- * 真实风格（参考微信，<html>.real-style）：小圆角方块的气泡，靠头像那一边有个小尖角（每个气泡都有，像连着发的几条）；
+ * 真实风格（参考微信；对话专注主题的气泡也用这一套）：小圆角方块的气泡，靠头像那一边有个小尖角（每个气泡都有，像连着发的几条）；
  * 她的白（夜里深灰）、你的绿，都不描边。尖角是转 45° 的小方块，垫在字下面（z-index: -1，气泡自己是一层）
  */
-.real-style .msg {
+.msg.real {
   padding: 7px 12px;
 }
-.real-style .row {
+.msg.real .row {
   gap: 11px;
 }
-.real-style .ava-btn {
+.msg.real .ava-btn {
   border-radius: var(--avatar-radius, 50%);
 }
-.real-style .bubble {
+.msg.real .bubble {
   position: relative;
   z-index: 0;
   min-height: 40px;
@@ -472,10 +486,10 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   font-size: 16px;
   line-height: 1.5;
 }
-.real-style .bubble.ai {
+.msg.real .bubble.ai {
   border: 0;
 }
-.real-style .bubble::before {
+.msg.real .bubble::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -486,20 +500,20 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   background: inherit;
   transform: rotate(45deg);
 }
-.real-style .bubble.ai::before {
+.msg.real .bubble.ai::before {
   left: -4px;
 }
-.real-style .bubble.me::before {
+.msg.real .bubble.me::before {
   right: -4px;
 }
-.real-style .proactive {
+.msg.real .proactive {
   color: var(--ink-3);
 }
-.real-style .frame {
+.msg.real .frame {
   width: calc(100% + 51px);
   margin-left: -51px;
 }
-.real-style .frame.frame-mine {
+.msg.real .frame.frame-mine {
   width: 100%;
   margin-left: 0;
 }
@@ -515,5 +529,25 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   font-size: 13px;
   color: var(--ink-3);
   font-style: italic;
+}
+/* 对话专注主题（我的 → 主题）：真实风格的气泡和头像，字放大、和屏幕左右之间不留边、能铺满一整行 */
+.msg.full {
+  --avatar-radius: 10%;
+  padding-left: 0;
+  padding-right: 0;
+}
+.msg.full .col {
+  max-width: 100%;
+}
+.msg.full .bubble {
+  font-size: 19px;
+}
+/* 字大了，尖角跟着往下挪，还对着第一行字和头像的正中 */
+.msg.full .bubble::before {
+  top: 17px;
+}
+.msg.full .narration,
+.msg.full .choice {
+  font-size: 16px;
 }
 </style>
