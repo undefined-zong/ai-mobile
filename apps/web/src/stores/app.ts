@@ -22,19 +22,22 @@ function readThemeSetting(): ThemeSetting {
  * - classic 经典：消息是首页，"地图"页签里看她的世界、选活动
  * - pixel 像素小镇："世界"页签是首页，上面是她的像素小镇，下面一键直达
  * - focus 聚焦：打开就是她（她此刻在的地方、她刚说的话），长回复可以滚动阅读，"一起"就地开始；地图是像素小镇，别的页面放在两侧
+ * - chat 对话专注：只有消息列表和聊天，没有页签；样子照着微信的截图量的（theme/palettes.ts 的 chatOnlyVars，<html>.chat-only）
  * 只存在这台设备上，和配色设置一样
  */
-export type HomeTheme = 'classic' | 'pixel' | 'focus';
-export const HOME_THEME_LABEL: Record<HomeTheme, string> = { classic: '经典', pixel: '像素小镇', focus: '聚焦' };
+export type HomeTheme = 'classic' | 'pixel' | 'focus' | 'chat';
+export const HOME_THEME_LABEL: Record<HomeTheme, string> = { classic: '经典', pixel: '像素小镇', focus: '聚焦', chat: '对话专注' };
 /** 各主题的首页 */
-const HOME_PATH: Record<HomeTheme, string> = { classic: '/chats', pixel: '/world', focus: '/focus' };
+const HOME_PATH: Record<HomeTheme, string> = { classic: '/chats', pixel: '/world', focus: '/focus', chat: '/chats' };
 /** "地图"入口跟随主题：像素小镇和聚焦都去她的像素小镇，"我的世界"的真实地图仍是 /map */
-const MAP_PATH: Record<HomeTheme, string> = { classic: '/map', pixel: '/world', focus: '/world' };
+const MAP_PATH: Record<HomeTheme, string> = { classic: '/map', pixel: '/world', focus: '/world', chat: '/map' };
 const HOME_THEME_KEY = 'ai-mobile:home-theme';
+/** 进对话专注之前用的是哪个主题：退出时换回它 */
+const HOME_THEME_BEFORE_CHAT_KEY = 'ai-mobile:home-theme-before-chat';
 
-function readHomeTheme(): HomeTheme {
+function readHomeTheme(key = HOME_THEME_KEY): HomeTheme {
   try {
-    const v = localStorage.getItem(HOME_THEME_KEY);
+    const v = localStorage.getItem(key);
     if (v && Object.hasOwn(HOME_THEME_LABEL, v)) return v as HomeTheme;
   } catch {
     // 无痕模式等情况下 localStorage 不可用
@@ -131,16 +134,25 @@ export const useAppStore = defineStore('app', () => {
   // 地址栏颜色（meta theme-color）跟着配色走，在 stores/appearance.ts 里设
 
   const homeTheme = ref<HomeTheme>(readHomeTheme());
-  /** 首页在哪：经典是消息页，像素小镇是世界页，聚焦是她 */
+  /** 对话专注：只有消息列表和聊天，页签都收起来 */
+  const chatOnly = computed(() => homeTheme.value === 'chat');
+  /** 首页在哪：经典、对话专注是消息页，像素小镇是世界页，聚焦是她 */
   const homePath = computed(() => HOME_PATH[homeTheme.value]);
   const mapPath = computed(() => MAP_PATH[homeTheme.value]);
   function setHomeTheme(t: HomeTheme) {
+    const before = homeTheme.value;
     homeTheme.value = t;
     try {
+      if (t === 'chat' && before !== 'chat') localStorage.setItem(HOME_THEME_BEFORE_CHAT_KEY, before);
       localStorage.setItem(HOME_THEME_KEY, t);
     } catch {
       // 忽略
     }
+  }
+  /** 退出对话专注：换回进来之前的主题 */
+  function leaveChatOnly() {
+    const before = readHomeTheme(HOME_THEME_BEFORE_CHAT_KEY);
+    setHomeTheme(before === 'chat' ? 'classic' : before);
   }
 
   /** 立绘调试开着时，各页的立绘上出现抓手，拖了就存进这个角色在这个画面的位置（PortraitSet.sceneLayouts） */
@@ -182,6 +194,8 @@ export const useAppStore = defineStore('app', () => {
     homePath,
     mapPath,
     setHomeTheme,
+    chatOnly,
+    leaveChatOnly,
     figureTuning,
     setFigureTuning,
     activeCharacterId,

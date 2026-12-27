@@ -8,6 +8,7 @@ import 'vant/es/dialog/style';
 import 'vant/es/image-preview/style';
 import './styles/tokens.css';
 import './styles/base.css';
+import './styles/wechat.css';
 import './styles/vant.css';
 import 'virtual:uno.css';
 import App from './App.vue';

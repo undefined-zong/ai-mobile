@@ -5,7 +5,7 @@ import { APPEARANCE_STORAGE_KEY, DEFAULT_APP_ICON, applyAppIcon, readAppIcon, ty
 import { invalidateInstallPrompt } from '@/pwa';
 import { useAppStore } from './app';
 import { screenState } from '@/screen';
-import { DEFAULT_PALETTE, EINK_VARS, paletteVars, realBar, realVars, seedsOf, type PaletteId } from '@/theme/palettes';
+import { DEFAULT_PALETTE, EINK_VARS, chatOnlyVars, paletteVars, realVars, seedsOf, type PaletteId } from '@/theme/palettes';
 import { realAccentPalette } from '@/utils/color';
 import { uid } from '@/utils/id';
 import { compressImage } from '@/utils/image';
@@ -154,6 +154,8 @@ export const useAppearanceStore = defineStore('appearance', () => {
 
   // —— 配色 ——
   const paletteId = computed<PaletteId>(() => (app.resolvedTheme === 'dark' ? s.nightPalette : s.dayPalette));
+  /** 现在是不是照着微信的样子：外观里开了真实风格，或者在对话专注主题里（它自己就是微信的样子，不改外观里的开关） */
+  const real = computed(() => s.realStyle || app.chatOnly);
   const paletteAccent = computed(() => seedsOf(paletteId.value, app.resolvedTheme).accent);
 
   function setPalette(id: PaletteId, which: 'both' | 'day' | 'night' = 'both') {
@@ -180,19 +182,23 @@ export const useAppearanceStore = defineStore('appearance', () => {
   }
 
   // 把配色变量注入到 <html>：默认配色不注入，用 tokens.css；墨水屏模式不管选的哪套，都注入纸白的那一份；
-  // 真实风格注入微信的那一份（墨水屏开着时还是纸白）。真实风格的形状（气泡、头像、顶栏……）看 <html> 上的 .real-style
+  // 真实风格注入微信的那一份（墨水屏开着时还是纸白）。真实风格的形状（气泡、头像、顶栏……）看 <html> 上的 .real-style，
+  // 对话专注主题再加 .chat-only：尺寸、颜色照着微信截图量的
   const root = document.documentElement;
   let injected: string[] = [];
   watch(
-    [paletteId, () => app.resolvedTheme, () => screenState.eink, () => s.realStyle],
-    ([id, mode, eink, real]) => {
+    [paletteId, () => app.resolvedTheme, () => screenState.eink, real, () => app.chatOnly],
+    ([id, mode, eink, wechat, chatOnly]) => {
       for (const k of injected) root.style.removeProperty(k);
       // 真实风格的微信绿也挂在 <html> 上：挂到 body 上的弹层（每日打卡、对话框、提示）不在 AccentScope 里面，也要是绿的
-      const vars = eink ? EINK_VARS : real ? { ...realVars(mode), ...realAccentPalette(mode) } : paletteVars(id, mode);
+      const wechatVars = chatOnly ? chatOnlyVars(mode) : realVars(mode);
+      const vars = eink ? EINK_VARS : wechat ? { ...wechatVars, ...realAccentPalette(mode) } : paletteVars(id, mode);
       injected = vars ? Object.keys(vars) : [];
       if (vars) for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
-      root.classList.toggle('real-style', real);
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', eink ? '#ffffff' : real ? realBar(mode) : seedsOf(id, mode).bg);
+      root.classList.toggle('real-style', wechat);
+      root.classList.toggle('chat-only', chatOnly);
+      // 地址栏、状态栏和顶栏连成一片
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', eink ? '#ffffff' : wechat ? wechatVars['--bar']! : seedsOf(id, mode).bg);
     },
     { immediate: true },
   );
@@ -279,6 +285,7 @@ export const useAppearanceStore = defineStore('appearance', () => {
 
   return {
     settings: s,
+    real,
     setAppIcon,
     paletteId,
     paletteAccent,

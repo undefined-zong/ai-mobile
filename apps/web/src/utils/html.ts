@@ -201,6 +201,205 @@ export function safeHtmlFragment(html: string, renderText: (text: string) => str
   return frag;
 }
 
+// —— 对话专注主题：一条回复拆成一个个气泡（每个旁边都有头像），折叠块（<details>）连同里面的代码块放在同一个气泡里 ——
+
+export type HtmlSegment =
+  /** 文字，可以带行内标签（<b>、<span style>……） */
+  | { kind: 'text'; text: string }
+  /** 最外层的一个块级标签（<div>、<table>……），里面的 ``` 代码块已经换成 <pre> */
+  | { kind: 'block'; text: string }
+  /** 折叠块：标题、里面的内容（原文，再用 splitHtmlBlocks 往下拆） */
+  | { kind: 'fold'; summary: string; body: string; open: boolean }
+  | Extract<FenceSegment, { kind: 'code' }>;
+
+interface FenceRange {
+  start: number;
+  end: number;
+  lang: string;
+  code: string;
+  closed: boolean;
+}
+
+/** ``` 代码块在原文里的位置，认法和 splitFences 一样 */
+function fenceRanges(text: string): FenceRange[] {
+  const out: FenceRange[] = [];
+  let fence: { start: number; close: RegExp; lang: string; lines: string[] } | null = null;
+  let at = 0;
+  for (const line of text.split('\n')) {
+    const next = at + line.length + 1;
+    if (fence) {
+      if (fence.close.test(line)) {
+        out.push({ start: fence.start, end: Math.min(next, text.length), lang: fence.lang, code: fence.lines.join('\n'), closed: true });
+        fence = null;
+      } else fence.lines.push(line);
+    } else {
+      const m = FENCE_OPEN.exec(line);
+      if (m && !(m[1]!.startsWith('`') && m[2]!.includes('`'))) {
+        const ch = m[1]!.startsWith('`') ? '`' : '~';
+        fence = { start: at, close: new RegExp(`^ {0,3}${ch}{${m[1]!.length},}\\s*$`), lang: m[2]!.trim(), lines: [] };
+      }
+    }
+    at = next;
+  }
+  if (fence) out.push({ start: fence.start, end: text.length, lang: fence.lang, code: fence.lines.join('\n'), closed: false });
+  return out;
+}
+
+const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+const TAG = /<(\/?)([a-z][\w-]*)((?:"[^"]*"|'[^']*'|[^<>"'])*)>/gi;
+
+/** 去掉注释（代码块里的不动）：注释里有空行时不能被拆成两段露出来 */
+function stripComments(text: string): string {
+  if (!text.includes('<!--')) return text;
+  let out = '';
+  let at = 0;
+  for (const f of [...fenceRanges(text), { start: text.length, end: text.length }]) {
+    out += text.slice(at, f.start).replace(/<!--[\s\S]*?(?:-->|$)/g, '') + text.slice(f.start, f.end);
+    at = f.end;
+  }
+  return out;
+}
+
+/** 里面有没有看得见的东西：只剩空标签、脚本、样式的一段不出气泡 */
+function hasContent(html: string): boolean {
+  if (!html.trim()) return false;
+  if (!html.includes('<')) return true;
+  const f = safeHtmlFragment(html, escapeHtml);
+  return !!f.textContent?.trim() || !!f.querySelector('img');
+}
+
+/**
+ * 把一段带 HTML 的文字拆成：文字、折叠块、别的块级标签、``` 代码块。
+ * <details> 里夹着的 ``` 代码块算在折叠块里面，不把它从中间切断（splitFences 会切断，只剩半个 <details>）。
+ */
+export function splitHtmlBlocks(source: string): HtmlSegment[] {
+  const text = stripComments(source);
+  const fences = fenceRanges(text);
+  // 找标签时把代码块涂掉（长度不变）：里面的 <div>、</details> 不算
+  let masked = text;
+  for (const f of fences) masked = masked.slice(0, f.start) + ' '.repeat(f.end - f.start) + masked.slice(f.end);
+  const tags = [...masked.matchAll(TAG)].map((m) => ({ close: !!m[1], name: m[2]!.toLowerCase(), attrs: m[3] ?? '', start: m.index, end: m.index + m[0].length }));
+
+  const out: HtmlSegment[] = [];
+  /** 最外层标签外面的一段：代码块单独拿出来，其余是文字 */
+  const outside = (from: number, to: number) => {
+    let at = from;
+    for (const f of fences) {
+      if (f.start < from || f.start >= to) continue;
+      const before = text.slice(at, f.start);
+      if (hasContent(before)) out.push({ kind: 'text', text: before });
+      at = f.end;
+      // 整个代码块就是一个折叠块（模型爱把 <details> 包在 ``` 里）：按折叠块显示
+      if (/^\s*<details[\s>]/i.test(f.code) && !isFrontendCode(f.code) && (!f.closed || /<\/details>\s*$/i.test(f.code))) out.push(...splitHtmlBlocks(f.code));
+      else out.push({ kind: 'code', lang: f.lang, code: f.code, closed: f.closed });
+    }
+    const rest = text.slice(at, to);
+    if (hasContent(rest)) out.push({ kind: 'text', text: rest });
+  };
+
+  let at = 0;
+  for (let i = 0; i < tags.length; i++) {
+    const t = tags[i]!;
+    if (t.start < at || t.close || VOID.has(t.name) || /\/\s*$/.test(t.attrs)) continue;
+    const dropped = DROP.has(t.name);
+    if (!dropped && !BLOCK.has(t.name)) continue;
+    // 对应的收尾标签；没写完（还在流式、忘了收尾）就算到最后，和浏览器一样
+    let depth = 1;
+    let end = text.length;
+    let inner = text.length;
+    for (let j = i + 1; j < tags.length; j++) {
+      const u = tags[j]!;
+      if (u.name !== t.name || /\/\s*$/.test(u.attrs)) continue;
+      depth += u.close ? -1 : 1;
+      if (depth) continue;
+      end = u.end;
+      inner = u.start;
+      break;
+    }
+    outside(at, t.start);
+    at = end;
+    if (dropped) continue;
+    const body = text.slice(t.end, inner);
+    if (t.name === 'details') {
+      const s = /^\s*<summary\b[^>]*>([\s\S]*?)(?:<\/summary>|$)/i.exec(body);
+      out.push({ kind: 'fold', summary: s?.[1]?.trim() ?? '', body: (s ? body.slice(s[0].length) : body).replace(/^\s*\n|\s+$/g, ''), open: /(?:^|\s)open(?:\s|=|$)/i.test(t.attrs) });
+      continue;
+    }
+    let html = text.slice(t.start, end);
+    for (const f of [...fences].reverse()) {
+      if (f.start < t.start || f.end > end) continue;
+      html = `${html.slice(0, f.start - t.start)}<pre><code>${escapeHtml(f.code)}</code></pre>\n${html.slice(f.end - t.start)}`;
+    }
+    if (hasContent(html)) out.push({ kind: 'block', text: html });
+  }
+  outside(at, text.length);
+  return out;
+}
+
+/** 按空行分段；行内标签、$$ 公式跨了空行的不从中间拆开 */
+export function splitParagraphs(text: string): string[] {
+  const out: string[] = [];
+  let buf = '';
+  for (const p of text.split(/\n\s*\n/)) {
+    buf = buf ? `${buf}\n\n${p}` : p;
+    let open = 0;
+    for (const m of buf.matchAll(TAG)) if (!VOID.has(m[2]!.toLowerCase()) && !/\/\s*$/.test(m[3] ?? '')) open += m[1] ? -1 : 1;
+    if (open > 0 || (buf.split('$$').length - 1) % 2) continue;
+    if (buf.trim()) out.push(buf.trim());
+    buf = '';
+  }
+  if (buf.trim()) out.push(buf.trim());
+  return out;
+}
+
+/** 一条最多多少个字宽（汉字算 1）：对话专注主题一行 12 个字，也就是四行 */
+const BUBBLE_EM = 48;
+/** 收尾只剩几个字时并进上一条，不单独发 */
+const TAIL_EM = 6;
+const SENTENCE_END = /(?:[。！？!?…～~]+|\.(?=\s))[”’」』）)】》"'*]*|\n/g;
+
+/** 大概占几个汉字宽：汉字、全角标点算 1，字母数字算 0.55 */
+function emWidth(text: string): number {
+  let n = 0;
+  for (const ch of text) n += ch.charCodeAt(0) >= 0x2e80 || /[\u2014\u2018-\u201d\u2026]/.test(ch) ? 1 : 0.55;
+  return n;
+}
+
+/** 到这里为止引号、括号、*动作*、公式、标签都是成对的：可以在这里断开 */
+function closed(text: string): boolean {
+  const count = (re: RegExp) => text.match(re)?.length ?? 0;
+  if (count(/[“‘「『（(《【]/g) > count(/[”’」』）)》】]/g)) return false;
+  if (count(/\*/g) % 2 || count(/\$/g) % 2 || count(/`/g) % 2 || count(/"/g) % 2) return false;
+  let open = 0;
+  for (const m of text.matchAll(TAG)) if (!VOID.has(m[2]!.toLowerCase()) && !/\/\s*$/.test(m[3] ?? '')) open += m[1] ? -1 : 1;
+  return open <= 0;
+}
+
+/**
+ * 长的一段在句子收尾的地方断开，分成几条：说话短的、说话长的角色用同一种气泡，长的只是多发几条，读起来一样省力。
+ * 从前往后一句句放，放不下就另起一条，所以还在往外写的时候，前面分好的不会变。
+ */
+export function splitLong(text: string): string[] {
+  if (emWidth(text) <= BUBBLE_EM) return [text];
+  const sentences: string[] = [];
+  let from = 0;
+  for (const m of text.matchAll(SENTENCE_END)) {
+    const end = m.index + m[0].length;
+    if (end <= from || !closed(text.slice(from, end))) continue;
+    sentences.push(text.slice(from, end));
+    from = end;
+  }
+  if (from < text.length) sentences.push(text.slice(from));
+  const out: string[] = [];
+  for (const s of sentences) {
+    const last = out.at(-1);
+    if (last !== undefined && emWidth(last) + emWidth(s) <= BUBBLE_EM) out[out.length - 1] = last + s;
+    else out.push(s);
+  }
+  if (out.length > 1 && emWidth(out.at(-1)!) < TAIL_EM) out.splice(-2, 2, out.at(-2)! + out.at(-1)!);
+  return out.map((t) => t.trim()).filter(Boolean);
+}
+
 /** 短一点的哈希（给 HTML 界面当 key：内容不变，小窗就不重新加载） */
 export function hashText(s: string): string {
   let h = 2166136261;

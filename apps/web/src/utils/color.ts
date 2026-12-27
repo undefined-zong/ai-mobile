@@ -99,7 +99,7 @@ export function realAccentPalette(theme: ThemeName): Record<string, string> {
     '--accent-ink': dark ? '#2fc876' : '#06934b',
     '--on-accent': '#ffffff',
     '--bubble-me': dark ? '#28b561' : '#95ec69',
-    '--on-bubble-me': dark ? '#06140b' : '#191919',
+    '--on-bubble-me': dark ? '#04120a' : '#191919',
     '--van-button-primary-color': '#ffffff',
   };
 }

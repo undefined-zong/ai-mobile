@@ -1,20 +1,30 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
 import { screenState } from '@/screen';
+import { useAppStore } from '@/stores/app';
 import { useNavTabs } from './navTabs';
+import PageHeader from './PageHeader.vue';
 
 /**
  * 页签页面的外壳。手机上底部一排页签；平板、电脑上页签在左侧导航栏（AppShell 里的 NavRail），这里就不出底栏。
+ * 对话专注主题没有页签，只有消息列表这一页；从聊天里点到别的页签页面（⋯ → 记忆本、＋ → 去哪儿）时，
+ * 顶上放一条带返回的顶栏，不然回不去。
  */
 const { tabs, isActive, immersive } = useNavTabs();
+const app = useAppStore();
+const route = useRoute();
+const needBack = computed(() => app.chatOnly && route.path !== '/chats');
 </script>
 
 <template>
   <div class="tab-layout">
-    <main class="tab-main">
+    <PageHeader v-if="needBack" fallback="/chats" />
+    <main class="tab-main" :class="{ 'under-header': needBack }">
       <RouterView />
     </main>
-    <nav v-if="!screenState.rail" v-show="!immersive" class="tabbar" aria-label="主导航">
+    <nav v-if="!screenState.rail && !app.chatOnly" v-show="!immersive" class="tabbar" aria-label="主导航">
       <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab-item" :class="{ 'is-active': isActive(t) }">
         <span class="relative">
           <Avatar v-if="t.avatar" :character="t.avatar" :size="24" class="tab-avatar" />
@@ -39,6 +49,10 @@ const { tabs, isActive, immersive } = useNavTabs();
   position: relative;
   flex: 1;
   min-height: 0;
+}
+/* 上面已经有一条顶栏让出了状态栏，里面的页面不再让一次 */
+.tab-main.under-header {
+  --safe-top: 0px;
 }
 .tabbar {
   flex-shrink: 0;

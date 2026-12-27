@@ -191,9 +191,27 @@ export function realVars(mode: ThemeName): Record<string, string> {
   };
 }
 
-/** 真实风格顶栏的颜色（地址栏、状态栏跟它连成一片） */
-export function realBar(mode: ThemeName): string {
-  return realVars(mode)['--bar'] as string;
+/**
+ * 对话专注主题（我的 → 主题 → 对话专注）的配色：在真实风格上，把夜里的颜色换成从微信截图上取的
+ *（顶栏 #222222、输入栏 #2E2E2E、输入框 #2C2C2C 加半个像素的细边、她的气泡 #2C2C2C、字 #D5D5D5）。
+ * --bar-line 顶栏下面的细线，--bar-badge 返回键旁边未读数的圆底，--field-line 输入框的细边，--tile ＋面板里图标的底，--wx-link 卡片按钮的字（微信的链接色）
+ */
+export function chatOnlyVars(mode: ThemeName): Record<string, string> {
+  const base = realVars(mode);
+  if (mode === 'dark') {
+    return {
+      ...base,
+      '--bar': '#222222',
+      '--bar-2': '#2e2e2e',
+      '--bar-line': '#393939',
+      '--bar-badge': '#393939',
+      '--field': '#2c2c2c',
+      '--field-line': '#363636',
+      '--tile': '#3c3c3c',
+      '--wx-link': '#7d90a9',
+    };
+  }
+  return { ...base, '--bar-line': '#d9d9d9', '--bar-badge': '#d9d9d9', '--field-line': 'transparent', '--tile': '#ffffff', '--wx-link': '#576b95' };
 }
 
 /**
