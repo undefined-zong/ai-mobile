@@ -678,7 +678,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
           </template>
         </PageHeader>
 
-        <div ref="scroller" class="page-scroll" :class="{ 'chat-bg': !hasWall && !focusLook, 'bare-on-wall': hasWall && app.talkOnly }" @click="toolsFor = null" @scroll.passive="onScroll">
+        <div ref="scroller" class="page-scroll" :class="{ 'chat-bg': !hasWall && !focusLook }" @click="toolsFor = null" @scroll.passive="onScroll">
           <div class="py-3">
             <button v-if="shownFrom > 0" type="button" class="earlier press" data-testid="show-earlier" @click.stop="showEarlier">
               <span class="i-lucide-history" />查看更早的消息（{{ shownFrom }}）
@@ -1024,18 +1024,6 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
   padding: 2px 7px;
   background: rgba(0, 0, 0, 0.32);
   color: rgba(255, 255, 255, 0.86);
-}
-/* 对话专注的字没有气泡垫着：有背景图时描一圈底色，图不动，字看得清 */
-.bare-on-wall :deep(.msg .bubble),
-.bare-on-wall :deep(.msg .narration) {
-  text-shadow:
-    0 0 2px var(--bg),
-    0 0 4px var(--bg),
-    0 0 8px var(--bg),
-    0 0 14px var(--bg);
-}
-.bare-on-wall :deep(.msg .narration) {
-  color: var(--ink-2);
 }
 .real-style .chat-bg {
   background: var(--bg);

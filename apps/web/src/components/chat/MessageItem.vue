@@ -38,7 +38,7 @@ const props = defineProps<{
   /** 这一条是第几条（从 0 数）、最后一条是第几条：正则的深度、HTML 界面只在最后几条里运行 */
   index?: number;
   lastIndex?: number;
-  /** 对话专注主题：字放大，不套气泡，左右不留边；头像嵌在开头，字绕着它走 */
+  /** 对话专注主题：字放大，气泡里和左右都不留边；头像嵌在开头，字绕着它走 */
   full?: boolean;
 }>();
 const emit = defineEmits<{
@@ -530,8 +530,8 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   font-style: italic;
 }
 /*
- * 对话专注主题（我的 → 主题）：字放大，不套气泡，左右不留边。头像嵌在开头，第二行起从屏幕边上写起。
- * 没有气泡就靠左右和颜色分：她的靠左、正文色；你的靠右、点缀色（墨水屏分不出颜色，加粗）
+ * 对话专注主题（我的 → 主题）：字放大，气泡贴着屏幕边，气泡里也不留 padding。头像嵌在开头，第二行起从边上写起。
+ * 圆角收小：字贴着气泡边，圆角大了会切到第一行和最后一行的字
  */
 .msg.full {
   padding: 8px 0;
@@ -546,20 +546,15 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   overflow: hidden;
   min-height: 0;
   padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
+  border-radius: 8px;
   font-size: 19px;
   line-height: 1.7;
 }
 .msg.full .bubble::before {
   content: none;
 }
-.msg.full .bubble.me {
-  color: var(--accent-ink);
-}
-.eink .msg.full .bubble.me {
-  font-weight: 600;
+.real-style .msg.full .bubble {
+  border-radius: 4px;
 }
 /* 和第一行字上下对齐；高度少算一点，第二行就不用再让它 */
 .ava-float {

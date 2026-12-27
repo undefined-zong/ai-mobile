@@ -1839,7 +1839,7 @@ CREATE TABLE usage (date TEXT, agent TEXT, tokens INTEGER, PRIMARY KEY (date, ag
 
 - **页签**：消息（未读角标；聚焦主题时换成她）/ 学业 / 社媒 / 地图 / 回忆（新日记小红点）/ 我的（`layouts/navTabs.ts`）。手机上在底部，二级页面不显示；平板、电脑上是左侧导航栏，二级页面也一直在（见下面"各种屏幕"）。
 - **对话专注主题**（"我的 → 主题"，`useAppStore().talkOnly`）：没有页签、导航栏，首页是消息列表（`#/chats`）。
-  - 消息列表、聊天的内容和顶栏都不少，只换样子：`ChatsPage`、`ChatListItem`、`MessageItem` 根元素上的 `full`——字放大、左右不留边、聊天不套气泡；头像（`MessageAvatar.vue`）浮在每条的开头，字绕着它走；
+  - 消息列表、聊天的内容和顶栏都不少，只换样子：`ChatsPage`、`ChatListItem`、`MessageItem` 根元素上的 `full`——字放大、左右不留边、气泡的 padding 是 0；头像（`MessageAvatar.vue`）浮在气泡的开头，字绕着它走；
   - 消息列表右上角一个很淡的按钮退出：换回进来之前的主题（`ai-mobile:home-theme-before-talk`）；
   - 别的页签页面（地图、回忆……）底下换成一条"回到消息"（`layouts/TabLayout.vue`）；宽屏上"消息"照样两栏，"我的"不分栏。
 - **消息显示**（我的 → 消息设置，§5.6）：只显示最近 N 条时，聊天顶部可展开更早的消息；HTML 渲染开启时，标签按白名单渲染，代码块中的完整 HTML 页面在沙盒 iframe 中运行（`components/chat/HtmlFrame.vue`），未渲染的折叠为代码（`components/chat/CodeBlock.vue`）。
