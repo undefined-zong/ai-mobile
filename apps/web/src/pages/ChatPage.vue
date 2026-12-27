@@ -157,14 +157,17 @@ async function fetchOlder() {
   }
 }
 
-/** 两条消息间隔超过 20 分钟插一条时间分隔 */
+/** 两条消息间隔超过 20 分钟插一条时间分隔；cont：紧接着上一条、同一个人说的（对话专注里不再写一遍是谁） */
 const rows = computed(() => {
-  const out: ({ kind: 'divider'; id: string; ts: number } | { kind: 'msg'; id: string })[] = [];
+  const out: ({ kind: 'divider'; id: string; ts: number } | { kind: 'msg'; id: string; cont: boolean })[] = [];
   let prev = 0;
+  let prevRole = '';
   for (const m of messages.value.slice(shownFrom.value)) {
-    if (m.createdAt - prev > 20 * 60_000) out.push({ kind: 'divider', id: `d-${m.id}`, ts: m.createdAt });
-    out.push({ kind: 'msg', id: m.id });
+    const gap = m.createdAt - prev > 20 * 60_000;
+    if (gap) out.push({ kind: 'divider', id: `d-${m.id}`, ts: m.createdAt });
+    out.push({ kind: 'msg', id: m.id, cont: !gap && prevRole === m.role });
     prev = m.createdAt;
+    prevRole = m.role;
   }
   return out;
 });
@@ -722,6 +725,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
                 :index="indexOf.get(r.id)"
                 :last-index="messages.length - 1"
                 :plain="talkLook"
+                :cont="r.kind === 'msg' && r.cont"
                 @toggle-tools="toggleTools(r.id)"
                 @swipe="(d) => chatStore.swipe(chatId, r.id, d)"
                 @regenerate="retry(r.id)"
