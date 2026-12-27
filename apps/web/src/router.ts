@@ -64,7 +64,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/',
     component: TabLayout,
-    // 首页跟着主题走：经典是消息页，像素小镇是世界页，聚焦是她
+    // 首页跟着主题走：经典是消息页，像素小镇是世界页，聚焦是她，对话专注是最近聊的那个聊天
     redirect: () => useAppStore().homePath,
     children: [
       { path: 'world', component: WorldPage, meta: { title: '地图' } },
@@ -91,6 +91,8 @@ export const routes: RouteRecordRaw[] = [
   { path: '/moments', redirect: '/social/moments' },
   { path: '/community/:id', component: CommunityPage, meta: { title: '社群' } },
   { path: '/chat/:id', component: ChatPage, meta: { title: '聊天' } },
+  // 对话专注主题的首页：就是聊天页，聊的是当前陪着你的角色（本机数据读完才知道是谁，所以不写在地址里）。换回别的主题后再退到这里就去那个主题的首页
+  { path: '/talk', component: ChatPage, meta: { title: '对话' }, beforeEnter: () => useAppStore().talkOnly || useAppStore().homePath },
   { path: '/chat/:id/inspect', component: PromptInspectorPage, meta: { title: '查看提示词' } },
   // busy：正在通话、在场景里、在导入的页面，别的弹窗（每天"看一眼今天"）不在这里弹出来
   // immersive：铺满整屏，平板、电脑上也不放左侧导航栏、不分栏（layouts/AppShell.vue）

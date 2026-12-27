@@ -24,13 +24,13 @@ import { usePoke } from '@/composables/usePoke';
 import { useVoiceSend } from '@/composables/useVoiceSend';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { useSplitRoot } from '@/layouts/split';
-import { goBack } from '@/router';
+import { goBack, leaveTo } from '@/router';
 import { assetUrl } from '@/services/assets';
 import { personaOf, presetFor } from '@/services/prompt';
 import { pendingForSummary, type SummaryOutcome } from '@/services/summary';
 import { loadOlder, syncState } from '@/services/sync';
 import { useAiStore } from '@/stores/ai';
-import { useAppStore } from '@/stores/app';
+import { HOME_THEME_LABEL, useAppStore } from '@/stores/app';
 import { useAppearanceStore } from '@/stores/appearance';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
@@ -51,10 +51,20 @@ const chatStore = useChatStore();
 const chars = useCharacterStore();
 const app = useAppStore();
 
-const chatId = computed(() => route.params.id as string);
+/**
+ * 对话专注主题（我的 → 主题）：聊天就是首页（/talk，聊的是当前陪着你的角色），没有顶栏，字放大、不套气泡、左右不留边，
+ * 只在右上角留一个很淡的按钮退出；一直是对话，不进剧场。从横幅、通知打开的 /chat/… 也是这个样子。
+ */
+const talk = computed(() => app.talkOnly);
+const chatId = computed(() => {
+  if (route.path !== '/talk') return route.params.id as string;
+  const latest = () => [...chatStore.chats].sort((a, b) => b.lastMessageAt - a.lastMessageAt)[0];
+  return (chatStore.chatOfCharacter(app.activeCharacterId) ?? latest())?.id as string;
+});
 const chat = computed(() => chatStore.chatById(chatId.value));
 const character = computed(() => chars.byId(chat.value?.characterId));
 const mode = computed<'im' | 'stage'>(() => {
+  if (talk.value) return 'im';
   const q = route.query.mode;
   if (q === 'stage' || q === 'im') return q;
   return chat.value?.mode ?? 'im';
@@ -521,6 +531,19 @@ const hasWall = computed(() => !!looks.imageUrl(wall.value?.assetKey));
 const real = computed(() => looks.settings.realStyle);
 const timeLabel = (ts: number) => (real.value ? wechatDividerTime(ts) : dividerTime(ts));
 const wallOpen = ref(false);
+/** 对话专注的字直接写在背景图上，没有气泡垫着：底色遮罩至少这么厚，字才看得清 */
+const TALK_MIN_DIM = 78;
+const shownWall = computed(() => (talk.value && wall.value ? { ...wall.value, dim: Math.max(wall.value.dim, TALK_MIN_DIM) } : wall.value));
+
+/** 退出对话专注：换回之前的主题，人还在这个聊天里 */
+function leaveTalk() {
+  const id = chatId.value;
+  const stay = nearBottom;
+  app.leaveTalk();
+  if (route.path === '/talk') leaveTo(id ? `/chat/${id}` : app.homePath);
+  if (stay) void scrollToBottom();
+  showToast(`已回到「${HOME_THEME_LABEL[app.homeTheme]}」主题`);
+}
 
 const presetLine = computed(() => (preset.value ? `正在用「${preset.value.name}」，点这里换` : '没有可用的预设，点这里看看'));
 const pendingSummary = computed(() => (chat.value ? pendingForSummary(chat.value, messages.value).length : 0));
@@ -628,7 +651,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
         </button>
         <div class="peek-space" aria-hidden="true" />
       </template>
-      <Wallpaper v-else :background="wall" />
+      <Wallpaper v-else :background="shownWall" />
       <div :class="focusLook ? 'focus-sheet' : 'im-body'">
         <template v-if="focusLook">
           <Wallpaper :background="wall" />
@@ -646,6 +669,9 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
             </div>
           </div>
         </template>
+        <div v-else-if="talk" class="talk-top">
+          <button type="button" class="talk-exit" aria-label="退出对话专注" title="退出对话专注" data-testid="leave-talk" @click="leaveTalk"><span class="i-lucide-minimize-2" /></button>
+        </div>
         <PageHeader v-else fallback="/chats">
           <template #title>
             <RouterLink v-if="real" :to="`/me/characters/${character.id}`" class="real-title" :aria-label="`${chat.title} · 角色设定`">{{
@@ -702,6 +728,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
                 :names="regexNames"
                 :index="indexOf.get(r.id)"
                 :last-index="messages.length - 1"
+                :full="talk"
                 @toggle-tools="toggleTools(r.id)"
                 @swipe="(d) => chatStore.swipe(chatId, r.id, d)"
                 @regenerate="retry(r.id)"
@@ -718,7 +745,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
             </template>
           </div>
         </div>
-        <Composer :key="chatId" :busy="!!stream" :voice-busy="recognizing > 0" @send="onSend" @stop="chatStore.stop(chatId)" @voice="onVoice" @voice-error="(e) => showErrorDialog('录音失败', e)" @action="onAction" @sticker="(st) => chatStore.sendSticker(chatId, st)" />
+        <Composer :key="chatId" :busy="!!stream" :placeholder="talk ? `对${character.name}说点什么…` : undefined" :voice-busy="recognizing > 0" @send="onSend" @stop="chatStore.stop(chatId)" @voice="onVoice" @voice-error="(e) => showErrorDialog('录音失败', e)" @action="onAction" @sticker="(st) => chatStore.sendSticker(chatId, st)" />
       </div>
       <!-- 相册（可以多选）、系统相机：真的系统选择器，选完先预览再发 -->
       <input ref="albumInput" type="file" accept="image/*" multiple class="file-hidden" aria-hidden="true" tabindex="-1" data-testid="album-input" @change="onPhotoFiles" />
@@ -832,7 +859,10 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
 
     <MessageImageViewer v-model:show="imageOpen" :part="imagePart" :character="character" :chat-id="chatId" />
   </div>
-  <div v-else class="page items-center justify-center text-ink-3" data-page="chat-missing">找不到这个聊天</div>
+  <div v-else class="page items-center justify-center text-ink-3" data-page="chat-missing">
+    找不到这个聊天
+    <button v-if="talk" type="button" class="mt-3 text-[14px] text-accent-ink" @click="leaveTalk">退出对话专注</button>
+  </div>
 </template>
 
 <style scoped>
@@ -941,6 +971,32 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
   .focus-sheet,
   .peek {
     animation: none;
+  }
+}
+/* —— 对话专注主题：没有顶栏，最上面只有薄薄一条，右边一个很淡的退出按钮 —— */
+.talk-top {
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--safe-top);
+}
+.talk-exit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 28px;
+  color: var(--ink-3);
+  font-size: 14px;
+  opacity: 0.5;
+}
+.talk-exit:active,
+.talk-exit:focus-visible {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .talk-exit:hover {
+    opacity: 1;
   }
 }
 /* 相册、系统相机的文件框：看不见，但能用 .click() 打开（iPhone 上 display: none 的有时打不开） */

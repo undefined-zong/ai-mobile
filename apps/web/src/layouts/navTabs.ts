@@ -42,7 +42,7 @@ export function useNavTabs() {
       { to: '/memories', label: '回忆', icon: 'i-lucide-book-heart', badge: 0, dot: true },
       { to: '/me', label: '我的', icon: 'i-lucide-user-round', badge: 0 },
     ];
-    // 主题（我的 → 主题）：三种主题页签顺序一样；"地图"去哪见 app.mapPath
+    // 主题（我的 → 主题）：有页签的三种主题页签顺序一样（对话专注没有页签）；"地图"去哪见 app.mapPath
     const map: NavTab = { to: app.mapPath, label: '地图', icon: 'i-lucide-map', badge: 0, also: ['/map', '/world'] };
     // 聚焦：第一个页签是她（头像 + 名字），消息列表收在她页面的"换人"面板里，也算在这个页签下
     if (app.homeTheme === 'focus') {

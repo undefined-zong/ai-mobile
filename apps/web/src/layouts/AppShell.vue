@@ -14,18 +14,18 @@ import SplitEmpty from './SplitEmpty.vue';
  * - 手机：就是路由页面本身（页签页面的底部页签在 TabLayout 里）；
  * - 平板：左边一条导航栏（NavRail），右边是页面；
  * - 宽屏：消息、我的 再分成左右两栏——左边是消息列表 / 我的，右边是点开的聊天 / 设置页，没点开时是一句提示。
- * 通话、一起做的事这类铺满整屏的页面（路由上标了 immersive）、聚焦主题的首页不放导航栏，也不分栏。
+ * 通话、一起做的事这类铺满整屏的页面（路由上标了 immersive）、聚焦主题的首页不放导航栏，也不分栏；对话专注主题哪一页都不放、不分。
  */
 const route = useRoute();
 const app = useAppStore();
 
 const immersive = computed(() => !!route.meta.immersive || (app.homeTheme === 'focus' && route.path === '/focus'));
-const showRail = computed(() => screenState.rail && !immersive.value);
+const showRail = computed(() => screenState.rail && !immersive.value && !app.talkOnly);
 
 type Section = 'chats' | 'me';
 /** 现在是不是两栏：在哪一块 */
 const section = computed<Section | null>(() => {
-  if (!screenState.split || immersive.value) return null;
+  if (!screenState.split || immersive.value || app.talkOnly) return null;
   const p = route.path;
   if (p === '/chats' || p.startsWith('/chat/')) return 'chats';
   if (p === '/me' || p.startsWith('/me/')) return 'me';

@@ -37,6 +37,8 @@ const props = defineProps<{
   /** 这一条是第几条（从 0 数）、最后一条是第几条：正则的深度、HTML 界面只在最后几条里运行 */
   index?: number;
   lastIndex?: number;
+  /** 对话专注主题：字放大，不套气泡、不放头像、左右不留边；点这一条展开操作 */
+  full?: boolean;
 }>();
 const emit = defineEmits<{
   (e: 'toggle-tools'): void;
@@ -65,7 +67,7 @@ const personaStore = usePersonaStore();
 const real = computed(() => looks.settings.realStyle);
 const avatarSize = computed(() => (real.value ? 40 : 34));
 const me = computed(() => personaStore.forChat(chatStore.chatById(props.message.chatId)));
-const showMyAvatar = computed(() => !!me.value && (real.value || !!looks.imageUrl(looks.avatarKey('persona', me.value.id) ?? me.value.avatar)));
+const showMyAvatar = computed(() => !props.full && !!me.value && (real.value || !!looks.imageUrl(looks.avatarKey('persona', me.value.id) ?? me.value.avatar)));
 const narrator = computed(() => props.message.role === 'narrator' || props.message.role === 'system');
 const textParts = computed(() => props.message.parts.filter((p) => p.type === 'text' && p.text));
 const pokeParts = computed(() => props.message.parts.filter((p) => p.type === 'poke'));
@@ -119,10 +121,11 @@ async function saveAssets() {
 /** 回复失败、被打断时自动展开，好直接点重试 */
 const open = computed(() => !props.editing && (!!props.toolsOpen || (!mine.value && props.isLast && !props.streaming && !!(props.message.meta.error || props.message.meta.interrupted))));
 
-/** 你没设头像时，点你的消息展开（点到卡片里的按钮、选了文字时不算） */
-function onColClick(e: MouseEvent) {
-  if (!mine.value || showMyAvatar.value || props.editing) return;
-  if ((e.target as Element).closest('button, a, input, textarea')) return;
+/** 你没设头像时，点你的消息展开；对话专注里都没有头像，点哪条展开哪条，空白处也算（点到卡片里的按钮、折叠的标题、选了文字时不算） */
+function onRowClick(e: MouseEvent) {
+  if (props.editing) return;
+  if (!props.full && (!mine.value || showMyAvatar.value || !(e.target as Element).closest('.col'))) return;
+  if ((e.target as Element).closest('button, a, input, textarea, summary')) return;
   if (window.getSelection()?.toString()) return;
   e.stopPropagation();
   emit('toggle-tools');
@@ -204,7 +207,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
 </script>
 
 <template>
-  <div class="msg" :class="{ mine, narrator }" :data-role="message.role">
+  <div class="msg" :class="{ mine, narrator, full }" :data-role="message.role">
     <!-- 拍一拍：居中的一行提示 -->
     <div v-for="(p, i) in pokeParts" :key="`poke-${i}`" class="center-line">
       <PartCard :part="p" :character="character" :mine="mine" />
@@ -220,11 +223,13 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
       </template>
     </template>
 
-    <div v-else-if="blocks.length || cardParts.length || streaming || message.meta.error || message.meta.interrupted" class="row">
-      <button v-if="!mine" type="button" class="ava-btn mt-0.5" :aria-label="`${character.name}这条消息的操作`" :aria-expanded="open" @click.stop="emit('toggle-tools')">
+    <div v-else-if="blocks.length || cardParts.length || streaming || message.meta.error || message.meta.interrupted" class="row" @click="onRowClick">
+      <!-- 对话专注没有头像：给读屏、键盘留一个看不见的按钮 -->
+      <button v-if="full" type="button" class="sr-only" :aria-label="`${mine ? '' : character.name}这条消息的操作`" :aria-expanded="open" @click.stop="emit('toggle-tools')" />
+      <button v-else-if="!mine" type="button" class="ava-btn mt-0.5" :aria-label="`${character.name}这条消息的操作`" :aria-expanded="open" @click.stop="emit('toggle-tools')">
         <Avatar :character="character" :size="avatarSize" />
       </button>
-      <div class="col" :class="{ editing, wide: wide && !editing }" @click="onColClick">
+      <div class="col" :class="{ editing, wide: wide && !editing }">
         <Transition name="tools">
           <div v-if="open" class="tools" role="toolbar" aria-label="消息操作" @click.stop>
             <template v-if="!mine && message.swipes.length > 1">
@@ -515,5 +520,52 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   font-size: 13px;
   color: var(--ink-3);
   font-style: italic;
+}
+/*
+ * 对话专注主题（我的 → 主题）：字放大，不套气泡、不放头像，左右不留边，一行从头写到尾。
+ * 没有气泡就靠左右和颜色分：她的靠左、正文色；你的靠右、点缀色（墨水屏分不出颜色，加粗）
+ */
+.msg.full {
+  padding: 8px 0;
+}
+.msg.full .row {
+  position: relative;
+  gap: 0;
+}
+.msg.full .col {
+  flex: 1;
+  max-width: 100%;
+  gap: 12px;
+}
+.msg.full .bubble {
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 19px;
+  line-height: 1.7;
+}
+.msg.full .bubble::before {
+  content: none;
+}
+.msg.full .bubble.me {
+  color: var(--accent-ink);
+}
+.eink .msg.full .bubble.me {
+  font-weight: 600;
+}
+.msg.full .frame {
+  width: 100%;
+  margin-left: 0;
+}
+.msg.full .narration {
+  max-width: 100%;
+  font-size: 16px;
+  color: var(--ink-2);
+}
+.msg.full .choice {
+  font-size: 16px;
 }
 </style>
