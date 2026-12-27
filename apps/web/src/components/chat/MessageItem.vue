@@ -8,7 +8,6 @@ import CodeBlock from './CodeBlock.vue';
 import HtmlFrame from './HtmlFrame.vue';
 import HtmlText from './HtmlText.vue';
 import MessageEditor from './MessageEditor.vue';
-import MessageAvatar from './MessageAvatar.vue';
 import PartCard from './PartCard.vue';
 import Avatar from '@/components/common/Avatar.vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
@@ -38,7 +37,7 @@ const props = defineProps<{
   /** 这一条是第几条（从 0 数）、最后一条是第几条：正则的深度、HTML 界面只在最后几条里运行 */
   index?: number;
   lastIndex?: number;
-  /** 对话专注主题：字放大，气泡里和左右都不留边；头像嵌在开头，字绕着它走 */
+  /** 对话专注主题：字放大，气泡和屏幕左右之间不留边 */
   full?: boolean;
 }>();
 const emit = defineEmits<{
@@ -201,13 +200,6 @@ const blocks = computed<Block[]>(() => {
   });
   return out;
 });
-/** 对话专注：头像嵌在哪——第一样东西是字就嵌进这段字里，正在想就和三个点一行，都没有（只有卡片、正在编辑）就自己一行 */
-const avaIn = computed(() => {
-  if (!props.full || (mine.value && !showMyAvatar.value)) return null;
-  if (props.streaming && props.thinking && !props.message.text) return 'typing';
-  const first = blocks.value[0];
-  return !props.editing && first?.kind === 'text' ? first.key : 'row';
-});
 const lastTextKey = computed(() => [...blocks.value].reverse().find((b) => b.kind === 'text')?.key);
 /** 有 HTML 界面时这一条占满整行（界面一般按手机宽度做的） */
 const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
@@ -231,7 +223,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
     </template>
 
     <div v-else-if="blocks.length || cardParts.length || streaming || message.meta.error || message.meta.interrupted" class="row">
-      <button v-if="!mine && !full" type="button" class="ava-btn mt-0.5" :aria-label="`${character.name}这条消息的操作`" :aria-expanded="open" @click.stop="emit('toggle-tools')">
+      <button v-if="!mine" type="button" class="ava-btn mt-0.5" :aria-label="`${character.name}这条消息的操作`" :aria-expanded="open" @click.stop="emit('toggle-tools')">
         <Avatar :character="character" :size="avatarSize" />
       </button>
       <div class="col" :class="{ editing, wide: wide && !editing }" @click="onColClick">
@@ -252,19 +244,16 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
             <button type="button" class="tool danger" aria-label="删除" :disabled="streaming" @click="emit('delete')"><span class="i-lucide-trash-2" /></button>
           </div>
         </Transition>
-        <MessageAvatar v-if="avaIn === 'row'" :character="character" :persona="me" :mine="mine" :open="open" @toggle="emit('toggle-tools')" />
         <span v-if="message.proactive" class="proactive">
           <span class="i-lucide-bell-ring text-[11px]" />{{ characterPronoun(character) }}主动找你
         </span>
         <div v-if="streaming && thinking && !message.text" class="bubble ai">
-          <MessageAvatar v-if="avaIn === 'typing'" class="ava-float" :character="character" :persona="me" :mine="mine" :open="open" @toggle="emit('toggle-tools')" />
           <span class="typing-dot" /> <span class="typing-dot" /> <span class="typing-dot" />
         </div>
         <MessageEditor v-if="editing" :text="editText" :mine="mine" :allow-empty="cardParts.length > 0" @save="(t) => emit('save-edit', t)" @cancel="emit('cancel-edit')" />
         <template v-else>
           <template v-for="b in blocks" :key="b.key">
             <div v-if="b.kind === 'text'" class="bubble" :class="[mine ? 'me' : 'ai', { 'stream-caret': !htmlOn && streaming && b.key === lastTextKey }]">
-              <MessageAvatar v-if="b.key === avaIn" class="ava-float" :class="{ mine }" :character="character" :persona="me" :mine="mine" :open="open" @toggle="emit('toggle-tools')" />
               <!-- HTML 渲染打开：标签按白名单显示（<details> 折叠……），标签外的字照常（动作淡一点、公式） -->
               <HtmlText v-if="htmlOn" :text="b.text" :caret="streaming && b.key === lastTextKey" />
               <!-- 有公式（一起读专业书时的批注、讲题）：公式用 KaTeX 显示，括号里的动作照样淡一点 -->
@@ -294,7 +283,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
         <span v-if="message.meta.interrupted" class="text-[12px] text-warn">回复被打断了 · 点上面的 ↻ 重新生成</span>
         <ErrorDetails v-if="message.meta.error" class="err-details" :detail="message.meta.errorDetail ?? message.meta.error" title="回复失败（点上面的 ↻ 重新生成）" max-height="220px" />
       </div>
-      <button v-if="mine && !full && showMyAvatar && me" type="button" class="ava-btn mt-0.5" aria-label="这条消息的操作" :aria-expanded="open" @click.stop="emit('toggle-tools')">
+      <button v-if="mine && showMyAvatar && me" type="button" class="ava-btn mt-0.5" aria-label="这条消息的操作" :aria-expanded="open" @click.stop="emit('toggle-tools')">
         <PersonaAvatar :persona="me" :size="avatarSize" />
       </button>
     </div>
@@ -529,55 +518,18 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   color: var(--ink-3);
   font-style: italic;
 }
-/*
- * 对话专注主题（我的 → 主题）：字放大，气泡贴着屏幕边，气泡里也不留 padding。头像嵌在开头，第二行起从边上写起。
- * 圆角收小：字贴着气泡边，圆角大了会切到第一行和最后一行的字
- */
+/* 对话专注主题（我的 → 主题）：气泡、头像都是原来的样子，只是字放大、气泡和屏幕左右之间不留边、能铺满一整行 */
 .msg.full {
-  padding: 8px 0;
+  padding-left: 0;
+  padding-right: 0;
 }
 .msg.full .col {
-  flex: 1;
   max-width: 100%;
-  gap: 12px;
 }
 .msg.full .bubble {
-  max-width: 100%;
-  overflow: hidden;
-  min-height: 0;
-  padding: 0;
-  border-radius: 8px;
   font-size: 19px;
-  line-height: 1.7;
 }
-.msg.full .bubble::before {
-  content: none;
-}
-.real-style .msg.full .bubble {
-  border-radius: 4px;
-}
-/* 和第一行字上下对齐；高度少算一点，第二行就不用再让它 */
-.ava-float {
-  float: left;
-  margin: calc((1.7em - 32px) / 2) 8px -8px 0;
-}
-.ava-float.mine {
-  float: right;
-  margin-left: 8px;
-  margin-right: 0;
-}
-/* 字和头像要在同一层里排：自成一块的话会躲着头像排成一栏，短的一句也会提前换行。伸出去的由外面这层裁掉 */
-.msg.full .bubble :deep(.html-body) {
-  display: inline;
-}
-.msg.full .frame {
-  width: 100%;
-  margin-left: 0;
-}
-.msg.full .narration {
-  max-width: 100%;
-  font-size: 16px;
-}
+.msg.full .narration,
 .msg.full .choice {
   font-size: 16px;
 }

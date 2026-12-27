@@ -21,8 +21,7 @@ const chars = useCharacterStore();
 const looks = useAppearanceStore();
 const real = computed(() => looks.settings.realStyle);
 
-/** 对话专注主题（我的 → 主题）：这一页是首页，东西都在，字放大、左右不留边；右上角多一个很淡的按钮退出 */
-const full = computed(() => app.talkOnly);
+/** 对话专注主题（我的 → 主题）：这一页是首页，右上角多一个很淡的按钮退出 */
 function leaveTalk() {
   app.leaveTalk();
   showToast(`已回到「${HOME_THEME_LABEL[app.homeTheme]}」主题`);
@@ -49,7 +48,7 @@ const today = computed(() => {
 </script>
 
 <template>
-  <div class="page" :class="{ full }" data-page="chats">
+  <div class="page" data-page="chats">
     <header v-if="real" class="real-nav">
       <div class="real-nav-row">
         <span class="real-nav-side" />
@@ -57,14 +56,14 @@ const today = computed(() => {
         <div class="real-nav-side justify-end">
           <button class="icon-btn" aria-label="搜索聊天记录"><span class="i-lucide-search text-[20px]" /></button>
           <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><span class="i-lucide-circle-plus text-[21px]" /></RouterLink>
-          <button v-if="full" type="button" class="icon-btn leave" aria-label="退出对话专注" title="退出对话专注" data-testid="leave-talk" @click="leaveTalk"><span class="i-lucide-minimize-2 text-[15px]" /></button>
+          <button v-if="app.talkOnly" type="button" class="icon-btn leave" aria-label="退出对话专注" title="退出对话专注" data-testid="leave-talk" @click="leaveTalk"><span class="i-lucide-minimize-2 text-[15px]" /></button>
         </div>
       </div>
     </header>
     <header v-else class="gutter pt-[calc(var(--safe-top)+14px)] pb-1 flex items-end gap-2">
       <div class="flex-1 min-w-0">
         <h1 class="m-0 text-[28px] font-700 leading-tight">消息</h1>
-        <div class="today flex items-center gap-1 text-[12.5px] text-ink-3 mt-0.5 whitespace-nowrap">
+        <div class="flex items-center gap-1 text-[12.5px] text-ink-3 mt-0.5 whitespace-nowrap">
           <span :class="weather.mine?.icon ?? 'i-lucide-calendar'" class="shrink-0" /><span class="truncate">{{ today }}</span>
           <RouterLink v-if="!weather.mine && !weather.mineEntry.loading" to="/me/environment" class="text-accent-ink shrink-0">设置城市</RouterLink>
           <span class="i-lucide-cloud-check text-good shrink-0 ml-0.5" role="img" aria-label="已同步" title="已同步" />
@@ -73,7 +72,7 @@ const today = computed(() => {
       <div class="flex shrink-0">
         <button class="icon-btn" aria-label="搜索聊天记录"><span class="i-lucide-search text-[20px]" /></button>
         <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><span class="i-lucide-user-plus text-[20px]" /></RouterLink>
-        <button v-if="full" type="button" class="icon-btn leave" aria-label="退出对话专注" title="退出对话专注" data-testid="leave-talk" @click="leaveTalk"><span class="i-lucide-minimize-2 text-[15px]" /></button>
+        <button v-if="app.talkOnly" type="button" class="icon-btn leave" aria-label="退出对话专注" title="退出对话专注" data-testid="leave-talk" @click="leaveTalk"><span class="i-lucide-minimize-2 text-[15px]" /></button>
       </div>
     </header>
 
@@ -82,7 +81,7 @@ const today = computed(() => {
       <RouterLink :to="app.mapPath" class="where-card press" aria-label="打开地图，看Ta们在哪">
         <span class="thumb"><span class="i-lucide-map" /></span>
         <div class="flex-1 min-w-0 grid gap-1.5">
-          <div v-for="c in shown" :key="c.id" class="who flex items-center gap-1.5 min-w-0 text-[13px] leading-tight">
+          <div v-for="c in shown" :key="c.id" class="flex items-center gap-1.5 min-w-0 text-[13px] leading-tight">
             <Avatar :character="c" :size="20" />
             <span class="truncate"
               ><b class="font-600">{{ c.name }}</b><span class="text-ink-3"> · {{ whereOf(c) }} · {{ c.status }}</span></span
@@ -192,47 +191,12 @@ const today = computed(() => {
   font-size: 22px;
   flex-shrink: 0;
 }
-/* —— 对话专注主题：东西都在，字放大，左右不留边（平板、电脑上还是居中一列） —— */
-.page.full .gutter {
-  padding-left: var(--col-pad, 0px);
-  padding-right: var(--col-pad, 0px);
-}
-.page.full .real-nav-row {
-  padding: 0;
-}
-.page.full .today {
-  font-size: 15px;
-}
-.page.full .page-scroll {
-  padding-bottom: var(--safe-bottom);
-}
-.page.full .where-card {
-  gap: 12px;
-  margin: 10px 0 4px;
-  padding: 10px 0;
-  border-left: 0;
-  border-right: 0;
-  border-radius: 0;
-}
-.page.full .thumb {
-  width: 64px;
-  height: 56px;
-  border-radius: 0;
-  font-size: 26px;
-}
-.page.full .who {
-  font-size: 16px;
-}
+/* 退出对话专注：平时很淡 */
 .leave {
   opacity: 0.4;
 }
 .leave:active,
 .leave:focus-visible {
   opacity: 1;
-}
-@media (hover: hover) {
-  .leave:hover {
-    opacity: 1;
-  }
 }
 </style>

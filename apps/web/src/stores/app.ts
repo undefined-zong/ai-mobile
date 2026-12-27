@@ -22,7 +22,7 @@ function readThemeSetting(): ThemeSetting {
  * - classic 经典：消息是首页，"地图"页签里看她的世界、选活动
  * - pixel 像素小镇："世界"页签是首页，上面是她的像素小镇，下面一键直达
  * - focus 聚焦：打开就是她（她此刻在的地方、她刚说的话），长回复可以滚动阅读，"一起"就地开始；地图是像素小镇，别的页面放在两侧
- * - talk 对话专注：没有页签，首页是消息列表；字放大，气泡里和左右都不留边；消息列表右上角一个很淡的按钮退出
+ * - talk 对话专注：没有页签，首页是消息列表；聊天的字放大，气泡和屏幕左右之间不留边；消息列表右上角一个很淡的按钮退出
  * 只存在这台设备上，和配色设置一样
  */
 export type HomeTheme = 'classic' | 'pixel' | 'focus' | 'talk';
@@ -137,7 +137,7 @@ export const useAppStore = defineStore('app', () => {
   /** 首页在哪：经典是消息页，像素小镇是世界页，聚焦是她，对话专注也是消息页（没有页签） */
   const homePath = computed(() => HOME_PATH[homeTheme.value]);
   const mapPath = computed(() => MAP_PATH[homeTheme.value]);
-  /** 对话专注：没有页签、导航栏，消息列表和聊天换成铺满的样子 */
+  /** 对话专注：没有页签、导航栏，聊天的字放大、左右不留边 */
   const talkOnly = computed(() => homeTheme.value === 'talk');
   let beforeTalk = readHomeTheme(BEFORE_TALK_KEY);
   function setHomeTheme(t: HomeTheme) {
