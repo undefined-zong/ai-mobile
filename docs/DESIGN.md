@@ -1830,7 +1830,6 @@ CREATE TABLE usage (date TEXT, agent TEXT, tokens INTEGER, PRIMARY KEY (date, ag
 |---|---|---|
 | `#/chats` | 消息列表：一条很小的"她们在哪"（缩略地图 + 每人一行）、会话列表（一个角色一条） | `pages/ChatsPage.vue` |
 | `#/chat/:id?mode=im\|stage` | 聊天：IM 气泡 / 剧场立绘（可戳）；按消息设置只显示最近 N 条、渲染 HTML 和前端卡 | `pages/ChatPage.vue`、`components/chat/MessageItem.vue` |
-| `#/talk` | 对话专注主题的首页：当前陪着你的角色的聊天，没有顶栏和页签 | `pages/ChatPage.vue` |
 | `#/chat/:id/inspect` | 查看提示词 | `pages/PromptInspectorPage.vue` |
 | `#/call/:charId(?incoming=1)` | 通话 / 来电 | `pages/CallPage.vue` |
 | `#/map?world=&focus=` | 地图：切换每个角色的小世界和"我的世界"（真实世界）；她的位置、此刻建议、能一起做的事；家、附近可以带她去的地方、今天的你 | `pages/MapPage.vue`、`components/map/WorldMap.vue`、`stores/realworld.ts` |
@@ -1839,10 +1838,10 @@ CREATE TABLE usage (date TEXT, agent TEXT, tokens INTEGER, PRIMARY KEY (date, ag
 | `#/me` 及 `#/me/*`、`#/import` | 我的、角色卡、人设（家务系统 `#/me/personas/:id/housework`、健康系统 `#/me/personas/:id/health`）、健康计划（`#/me/health`）、世界书、预设（含正则）、消息设置（`#/me/messages`）、API 与智能体、语音、主动消息、节律（`#/me/rhythm`）、环境与作息、同步、外观、导入 | `pages/MePage.vue`、`pages/me/*` |
 
 - **页签**：消息（未读角标；聚焦主题时换成她）/ 学业 / 社媒 / 地图 / 回忆（新日记小红点）/ 我的（`layouts/navTabs.ts`）。手机上在底部，二级页面不显示；平板、电脑上是左侧导航栏，二级页面也一直在（见下面"各种屏幕"）。
-- **对话专注主题**（"我的 → 主题"，`useAppStore().talkOnly`）：首页是 `#/talk`，就是聊天页，聊的是当前陪着你的角色（启动时是最近聊过的那个；本机数据读完才知道是谁，所以不写在地址里）。
-  - 哪一页都没有页签、导航栏，不分栏；页签页面（地图、回忆……）底下换成一条"回到对话"（`layouts/TabLayout.vue`）；
-  - 聊天页没有顶栏，不进剧场，右上角一个很淡的按钮退出：换回进来之前的主题（`ai-mobile:home-theme-before-talk`），从 `#/talk` 换到这个聊天的 `#/chat/:id`；
-  - 消息的样子是 `MessageItem` 的 `full`：不套气泡、不放头像、左右不留边、字放大，点这一条展开操作。
+- **对话专注主题**（"我的 → 主题"，`useAppStore().talkOnly`）：没有页签、导航栏，首页是消息列表（`#/chats`）。
+  - 消息列表、聊天的内容和顶栏都不少，只换样子：`ChatsPage`、`ChatListItem`、`MessageItem` 根元素上的 `full`——字放大、左右不留边、聊天不套气泡；头像（`MessageAvatar.vue`）浮在每条的开头，字绕着它走；
+  - 消息列表右上角一个很淡的按钮退出：换回进来之前的主题（`ai-mobile:home-theme-before-talk`）；
+  - 别的页签页面（地图、回忆……）底下换成一条"回到消息"（`layouts/TabLayout.vue`）；宽屏上"消息"照样两栏，"我的"不分栏。
 - **消息显示**（我的 → 消息设置，§5.6）：只显示最近 N 条时，聊天顶部可展开更早的消息；HTML 渲染开启时，标签按白名单渲染，代码块中的完整 HTML 页面在沙盒 iframe 中运行（`components/chat/HtmlFrame.vue`），未渲染的折叠为代码（`components/chat/CodeBlock.vue`）。
 - **不出戏**：
   - 消息页只放"像真人"的东西：她们在哪、聊天；
@@ -1867,7 +1866,7 @@ CREATE TABLE usage (date TEXT, agent TEXT, tokens INTEGER, PRIMARY KEY (date, ag
     - 和整页一样宽的一层（页头、页签条、底部按钮条、场景里浮在画面上的面板）用 `--col-pad` 让出两边，写成 `calc(12px + var(--col-pad, 0px))`，或者加 `.gutter`（16px）。`--col-pad` 是"这一层比那一列宽出来的一半"，在列里面的元素算出来就是 0，手机上没有这个变量；
     - 底部弹出的面板居中、最宽 `--sheet-max`（560px），离底边留一点、四个角都圆；要宽一点的加 `class="sheet-wide"`（760px），别的宽度在面板上设 `--sheet-w`。面板里面按面板的宽度排就用容器查询（`@container`，捏人是这样），不看窗口；
     - 组件里按屏幕换排法时用 `screenState`（`wide`、`wider`、`short`、`landscape`、`rail`、`split`、`eink`），给根元素绑类。scoped 样式里不要写 `:global(.has-rail) .x`：会编成不带作用域的 `.has-rail { … }`，整页都跟着变。
-  - 铺满整屏的页面（路由上标了 `immersive`：通话、一起做的事；聚焦主题的首页）不放导航栏、不分栏（对话专注主题哪一页都不放、不分），画面铺满，上面的字和按钮居中：
+  - 铺满整屏的页面（路由上标了 `immersive`：通话、一起做的事；聚焦主题的首页）不放导航栏、不分栏（对话专注主题哪一页都不放导航栏），画面铺满，上面的字和按钮居中：
     - 一起做的事：背景、立绘、分屏的画面铺满；计划、她说的话、输入框、按钮条按 `--col-pad` 让到中间；
     - 通话：内容最宽 560px；横过来的手机分左右两栏，左边她，右边字幕和按钮；
     - 聚焦主题的首页：矮屏时两侧的按钮从页顶排下来、只留图标，底下的对话框和输入框照样有地方；

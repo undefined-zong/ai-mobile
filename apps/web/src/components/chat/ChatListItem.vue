@@ -3,6 +3,7 @@ import { getLocation, type Character, type Chat, type Message } from '@app/share
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
+import { useAppStore } from '@/stores/app';
 import { useAppearanceStore } from '@/stores/appearance';
 import { messagePreview } from '@/utils/messagePreview';
 import { listTime } from '@/utils/time';
@@ -24,30 +25,33 @@ const current = computed(() => route.path === `/chat/${props.chat.id}` || route.
  */
 const looks = useAppearanceStore();
 const real = computed(() => looks.settings.realStyle);
+/** 对话专注主题：字和头像放大，左右不留边 */
+const app = useAppStore();
+const full = computed(() => app.talkOnly);
 </script>
 
 <template>
   <RouterLink
     :to="`/chat/${chat.id}`"
     class="row press"
-    :class="{ 'is-current': current, 'is-pinned': chat.pinned }"
+    :class="{ 'is-current': current, 'is-pinned': chat.pinned, full }"
     :aria-current="current ? 'page' : undefined"
     :data-test="`chat-${chat.id}`"
   >
     <span v-if="real" class="ava-wrap">
-      <Avatar :character="character" :size="48" />
+      <Avatar :character="character" :size="full ? 64 : 48" />
       <span v-if="unread" class="unread corner num">{{ unread > 99 ? '99+' : unread }}</span>
     </span>
-    <Avatar v-else :character="character" :size="52" :ring="unread > 0" />
+    <Avatar v-else :character="character" :size="full ? 64 : 52" :ring="unread > 0" />
     <div class="flex-1 min-w-0">
       <div class="flex items-center gap-2">
         <span class="name font-600 text-[16px] truncate">{{ chat.title }}</span>
         <span v-if="where && !real" class="where"><span class="i-lucide-map-pin" /><span class="truncate">{{ where }}</span></span>
         <span v-if="chat.pinned && !real" class="i-lucide-pin text-[13px] text-ink-3 shrink-0" aria-label="置顶" />
-        <span class="ml-auto text-[12px] text-ink-3 num shrink-0">{{ last ? listTime(last.createdAt) : '' }}</span>
+        <span class="time ml-auto text-[12px] text-ink-3 num shrink-0">{{ last ? listTime(last.createdAt) : '' }}</span>
       </div>
       <div class="flex items-center gap-2 mt-1">
-        <span v-if="typing" class="text-[13.5px] text-accent-ink">对方正在输入…</span>
+        <span v-if="typing" class="preview text-[13.5px] text-accent-ink">对方正在输入…</span>
         <span v-else class="preview flex-1 min-w-0 text-[13.5px] text-ink-2 truncate">
           {{ preview }}
         </span>
@@ -149,5 +153,24 @@ const real = computed(() => looks.settings.realStyle);
   line-height: 20px;
   text-align: center;
   flex-shrink: 0;
+}
+/* —— 对话专注主题 —— */
+.row.full {
+  gap: 12px;
+  padding: 10px 0;
+}
+.row.full .name {
+  font-size: 20px;
+}
+.row.full .preview {
+  font-size: 17px;
+}
+.row.full .where,
+.row.full .time {
+  font-size: 14px;
+}
+/* 没看过的那一圈描在头像外面，左边给它留出位置 */
+.row.full .has-ring {
+  margin: 0 -4px 0 4px;
 }
 </style>

@@ -102,12 +102,12 @@ const HOME_THEMES: { key: HomeTheme; desc: string }[] = [
   { key: 'classic', desc: '消息是首页，在「地图」页签里看Ta的世界、选活动' },
   { key: 'pixel', desc: '「地图」是首页：上面是Ta的像素小镇，下面一键直达要一起做的事' },
   { key: 'focus', desc: '打开就是Ta：Ta此刻在的地方、刚说的话，长回复上下滚动，直接回Ta；点「完整对话」看聊天记录，「地图」是像素小镇，「一起」就地开始' },
-  { key: 'talk', desc: '只有对话：没有页签和顶栏，字更大，不套气泡、左右不留边；点右上角很淡的按钮退出' },
+  { key: 'talk', desc: '没有底部页签，首页是消息列表；字更大，聊天不套气泡，左右不留边；点消息列表右上角很淡的按钮退出' },
 ];
 function pickHomeTheme(t: HomeTheme) {
   app.setHomeTheme(t);
   themeOpen.value = false;
-  // 对话专注没有页签，"我的"也就不留了：直接去对话
+  // 对话专注没有页签，停在"我的"就没地方去了：直接去消息列表
   if (t === 'talk') void router.replace(app.homePath);
 }
 /** 整理到的那条不在内存里的聊天（内存里只放了最近的）：打开面板时按本机库里的全部消息数，和开始补整理时一样 */

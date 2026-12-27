@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import Avatar from '@/components/common/Avatar.vue';
+import { useRoute } from 'vue-router';
 import { screenState } from '@/screen';
 import { useAppStore } from '@/stores/app';
 import { useNavTabs } from './navTabs';
 
 /**
  * 页签页面的外壳。手机上底部一排页签；平板、电脑上页签在左侧导航栏（AppShell 里的 NavRail），这里就不出底栏。
- * 对话专注主题没有页签：从聊天的＋、通知走到这些页面时，底下只有一条"回到对话"。
+ * 对话专注主题没有页签：首页（消息）底下什么都不放，走到别的页签页面（地图、回忆……）时底下一条"回到消息"。
  */
 const app = useAppStore();
+const route = useRoute();
 const { tabs, isActive, immersive } = useNavTabs();
 </script>
 
@@ -17,8 +19,8 @@ const { tabs, isActive, immersive } = useNavTabs();
     <main class="tab-main">
       <RouterView />
     </main>
-    <RouterLink v-if="app.talkOnly" :to="app.homePath" class="to-talk press" data-testid="back-to-talk"><span class="i-lucide-chevron-left text-[17px]" />回到对话</RouterLink>
-    <nav v-else-if="!screenState.rail" v-show="!immersive" class="tabbar" aria-label="主导航">
+    <RouterLink v-if="app.talkOnly && route.path !== app.homePath" :to="app.homePath" class="to-chats press" data-testid="back-to-chats"><span class="i-lucide-chevron-left text-[17px]" />回到消息</RouterLink>
+    <nav v-else-if="!app.talkOnly && !screenState.rail" v-show="!immersive" class="tabbar" aria-label="主导航">
       <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab-item" :class="{ 'is-active': isActive(t) }">
         <span class="relative">
           <Avatar v-if="t.avatar" :character="t.avatar" :size="24" class="tab-avatar" />
@@ -57,7 +59,7 @@ const { tabs, isActive, immersive } = useNavTabs();
   border-top: 1px solid var(--glass-line);
 }
 /* 对话专注：代替页签的一条 */
-.to-talk {
+.to-chats {
   flex-shrink: 0;
   display: flex;
   align-items: center;
