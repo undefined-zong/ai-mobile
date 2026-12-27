@@ -37,10 +37,8 @@ const props = defineProps<{
   /** 这一条是第几条（从 0 数）、最后一条是第几条：正则的深度、HTML 界面只在最后几条里运行 */
   index?: number;
   lastIndex?: number;
-  /** 对话专注主题：不套气泡，字大一号、铺满整行；一段话上面一行小头像 + 名字，点它或点消息展开操作 */
+  /** 对话专注主题：字大一号，气泡和左右不留白 */
   plain?: boolean;
-  /** 紧接着上一条、同一个人说的：对话专注里不再写一遍是谁 */
-  cont?: boolean;
 }>();
 const emit = defineEmits<{
   (e: 'toggle-tools'): void;
@@ -123,11 +121,10 @@ async function saveAssets() {
 /** 回复失败、被打断时自动展开，好直接点重试 */
 const open = computed(() => !props.editing && (!!props.toolsOpen || (!mine.value && props.isLast && !props.streaming && !!(props.message.meta.error || props.message.meta.interrupted))));
 
-/** 你没设头像时、对话专注（不放头像）时，点消息展开（点到卡片里的按钮、链接、折叠块，选了文字时不算） */
+/** 你没设头像时，点你的消息展开（点到卡片里的按钮、选了文字时不算） */
 function onColClick(e: MouseEvent) {
-  if (props.editing) return;
-  if (!props.plain && (!mine.value || showMyAvatar.value)) return;
-  if ((e.target as Element).closest('button, a, input, textarea, summary, iframe')) return;
+  if (!mine.value || showMyAvatar.value || props.editing) return;
+  if ((e.target as Element).closest('button, a, input, textarea')) return;
   if (window.getSelection()?.toString()) return;
   e.stopPropagation();
   emit('toggle-tools');
@@ -209,7 +206,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
 </script>
 
 <template>
-  <div class="msg" :class="{ mine, narrator, plain, turn: plain && !cont }" :data-role="message.role">
+  <div class="msg" :class="{ mine, narrator, plain }" :data-role="message.role">
     <!-- 拍一拍：居中的一行提示 -->
     <div v-for="(p, i) in pokeParts" :key="`poke-${i}`" class="center-line">
       <PartCard :part="p" :character="character" :mine="mine" />
@@ -226,16 +223,10 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
     </template>
 
     <div v-else-if="blocks.length || cardParts.length || streaming || message.meta.error || message.meta.interrupted" class="row">
-      <button v-if="!mine && !plain" type="button" class="ava-btn mt-0.5" :aria-label="`${character.name}这条消息的操作`" :aria-expanded="open" @click.stop="emit('toggle-tools')">
+      <button v-if="!mine" type="button" class="ava-btn mt-0.5" :aria-label="`${character.name}这条消息的操作`" :aria-expanded="open" @click.stop="emit('toggle-tools')">
         <Avatar :character="character" :size="avatarSize" />
       </button>
       <div class="col" :class="{ editing, wide: wide && !editing }" @click="onColClick">
-        <!-- 对话专注：换人说话时一行小头像 + 名字（不套气泡时靠它分清是谁） -->
-        <button v-if="plain && !cont" type="button" class="speaker" :aria-label="`${mine ? '这条' : `${character.name}这条`}消息的操作`" :aria-expanded="open" @click.stop="emit('toggle-tools')">
-          <PersonaAvatar v-if="mine && me" :persona="me" :size="24" />
-          <Avatar v-else-if="!mine" :character="character" :size="24" />
-          <span class="speaker-name">{{ mine ? (me?.name ?? '我') : character.name }}</span>
-        </button>
         <Transition name="tools">
           <div v-if="open" class="tools" role="toolbar" aria-label="消息操作" @click.stop>
             <template v-if="!mine && message.swipes.length > 1">
@@ -292,7 +283,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
         <span v-if="message.meta.interrupted" class="text-[12px] text-warn">回复被打断了 · 点上面的 ↻ 重新生成</span>
         <ErrorDetails v-if="message.meta.error" class="err-details" :detail="message.meta.errorDetail ?? message.meta.error" title="回复失败（点上面的 ↻ 重新生成）" max-height="220px" />
       </div>
-      <button v-if="mine && showMyAvatar && me && !plain" type="button" class="ava-btn mt-0.5" aria-label="这条消息的操作" :aria-expanded="open" @click.stop="emit('toggle-tools')">
+      <button v-if="mine && showMyAvatar && me" type="button" class="ava-btn mt-0.5" aria-label="这条消息的操作" :aria-expanded="open" @click.stop="emit('toggle-tools')">
         <PersonaAvatar :persona="me" :size="avatarSize" />
       </button>
     </div>
@@ -527,68 +518,17 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   color: var(--ink-3);
   font-style: italic;
 }
-/*
- * 对话专注（.plain）：不套气泡，字大一号、行距宽一点，消息铺满整行；左右只留 8px，字不贴着屏幕边。
- * 她的话靠左，你的话靠右（短的一句贴在右边，长的照样铺满）。
- * 换人说话时上面一行小头像 + 名字（她的名字是点缀色；你的头像在最右边），同一个人连着说的不再重复，段与段之间空开一点。
- * 写成 .msg.plain …，压过上面真实风格（.real-style …）的气泡样式
- */
+/* 对话专注（.plain）：字大一号，气泡里左右、消息左右都不留白；写成 .msg.plain …，压过上面真实风格（.real-style …）的 */
 .msg.plain {
-  padding: 3px 8px;
-}
-.msg.plain.turn {
-  padding-top: 14px;
-}
-.msg.plain .row {
-  gap: 0;
+  padding-left: 0;
+  padding-right: 0;
 }
 .msg.plain .col {
-  flex: 1;
   max-width: 100%;
-  gap: 6px;
 }
-.speaker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  padding: 0;
-}
-.speaker-name {
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--ink-2);
-}
-.msg.plain:not(.mine) .speaker-name {
-  color: var(--accent-ink);
-}
-.mine.plain .speaker {
-  flex-direction: row-reverse;
-}
-.msg.plain .bubble,
-.msg.plain .bubble.ai,
-.msg.plain .bubble.me {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--ink);
+.msg.plain .bubble {
+  padding-left: 0;
+  padding-right: 0;
   font-size: 18px;
-  line-height: 1.75;
-}
-.msg.plain .bubble::before {
-  display: none;
-}
-.msg.plain .frame {
-  width: 100%;
-  margin-left: 0;
-}
-.msg.plain .narration {
-  max-width: 100%;
-  font-size: 14.5px;
 }
 </style>

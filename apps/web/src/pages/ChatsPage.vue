@@ -47,6 +47,7 @@ const today = computed(() => {
         <span class="real-nav-side" />
         <h1 class="real-nav-title">消息<template v-if="chat.totalUnread">({{ chat.totalUnread > 99 ? '99+' : chat.totalUnread }})</template></h1>
         <div class="real-nav-side justify-end">
+          <button v-if="app.homeTheme === 'talk'" type="button" class="talk-exit" role="switch" aria-checked="true" aria-label="对话专注（关掉退出）" title="退出对话专注" data-testid="talk-exit" @click="app.exitTalk()"><span class="talk-switch" aria-hidden="true" /></button>
           <button class="icon-btn" aria-label="搜索聊天记录"><span class="i-lucide-search text-[20px]" /></button>
           <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><span class="i-lucide-circle-plus text-[21px]" /></RouterLink>
         </div>
@@ -61,7 +62,8 @@ const today = computed(() => {
           <span class="i-lucide-cloud-check text-good shrink-0 ml-0.5" role="img" aria-label="已同步" title="已同步" />
         </div>
       </div>
-      <div class="flex shrink-0">
+      <div class="flex shrink-0 items-center">
+        <button v-if="app.homeTheme === 'talk'" type="button" class="talk-exit" role="switch" aria-checked="true" aria-label="对话专注（关掉退出）" title="退出对话专注" data-testid="talk-exit" @click="app.exitTalk()"><span class="talk-switch" aria-hidden="true" /></button>
         <button class="icon-btn" aria-label="搜索聊天记录"><span class="i-lucide-search text-[20px]" /></button>
         <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><span class="i-lucide-user-plus text-[20px]" /></RouterLink>
       </div>
@@ -99,6 +101,35 @@ const today = computed(() => {
 </template>
 
 <style scoped>
+/* 对话专注：退出用的开关，很淡的一个小拨动开关（开着），点一下回到之前的主题 */
+.talk-exit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  opacity: 0.32;
+}
+.talk-exit:active {
+  opacity: 0.7;
+}
+.talk-switch {
+  position: relative;
+  width: 20px;
+  height: 11px;
+  border-radius: 99px;
+  background: var(--ink-3);
+}
+.talk-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bg);
+}
 .where-card {
   display: flex;
   align-items: center;

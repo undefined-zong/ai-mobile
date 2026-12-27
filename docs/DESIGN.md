@@ -1838,7 +1838,7 @@ CREATE TABLE usage (date TEXT, agent TEXT, tokens INTEGER, PRIMARY KEY (date, ag
 | `#/me` 及 `#/me/*`、`#/import` | 我的、角色卡、人设（家务系统 `#/me/personas/:id/housework`、健康系统 `#/me/personas/:id/health`）、健康计划（`#/me/health`）、世界书、预设（含正则）、消息设置（`#/me/messages`）、API 与智能体、语音、主动消息、节律（`#/me/rhythm`）、环境与作息、同步、外观、导入 | `pages/MePage.vue`、`pages/me/*` |
 
 - **页签**：消息（未读角标；聚焦主题时换成她）/ 学业 / 社媒 / 地图 / 回忆（新日记小红点）/ 我的（`layouts/navTabs.ts`）。手机上在底部，二级页面不显示；平板、电脑上是左侧导航栏，二级页面也一直在（见下面"各种屏幕"）。
-- **对话专注主题**（我的 → 主题，`app.homeTheme === 'talk'`）：首页是 `#/talk`（`pages/TalkPage.vue`：当前陪着你的那个角色的聊天，交给 `ChatPage` 显示）。这个主题下哪一页都没有页签和左侧导航栏、宽屏不分栏（`layouts/AppShell.vue`）；从对话的＋进到页签页面（地图……）时底下只有一条"回到对话"（`layouts/TabLayout.vue`）。聊天页不放顶栏、背景图，不进剧场，消息走 `MessageItem` 的 `plain`：不套气泡、她靠左你靠右、18px 字、左右 8px，换人说话时一行小头像 + 名字（`cont`：紧接着上一条、同一个人说的不重复）；右上角的小开关（`data-testid="talk-exit"`）调 `app.exitTalk()` 回到进来之前的主题（记在本机 `ai-mobile:home-theme-before-talk`），在 `#/talk` 上时换成这条聊天自己的地址。
+- **对话专注主题**（我的 → 主题，`app.homeTheme === 'talk'`）：页签只留「消息」（`navTabs.ts`），首页是 `#/chats`；聊天消息走 `MessageItem` 的 `plain`：18px 字，气泡里左右、消息左右都不留白；消息页右上角的小开关（`data-testid="talk-exit"`）调 `app.exitTalk()` 回到进来之前的主题（记在本机 `ai-mobile:home-theme-before-talk`）。
 - **消息显示**（我的 → 消息设置，§5.6）：只显示最近 N 条时，聊天顶部可展开更早的消息；HTML 渲染开启时，标签按白名单渲染，代码块中的完整 HTML 页面在沙盒 iframe 中运行（`components/chat/HtmlFrame.vue`），未渲染的折叠为代码（`components/chat/CodeBlock.vue`）。
 - **不出戏**：
   - 消息页只放"像真人"的东西：她们在哪、聊天；

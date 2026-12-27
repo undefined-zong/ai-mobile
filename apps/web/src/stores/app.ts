@@ -22,13 +22,13 @@ function readThemeSetting(): ThemeSetting {
  * - classic 经典：消息是首页，"地图"页签里看她的世界、选活动
  * - pixel 像素小镇："世界"页签是首页，上面是她的像素小镇，下面一键直达
  * - focus 聚焦：打开就是她（她此刻在的地方、她刚说的话），长回复可以滚动阅读，"一起"就地开始；地图是像素小镇，别的页面放在两侧
- * - talk 对话专注：只有和她的对话（/talk），没有底部页签、左侧导航栏和顶栏；字更大、不套气泡、消息铺满，右上角一个小开关退出
+ * - talk 对话专注：底部页签只留「消息」；聊天里字大一号，气泡和左右不留白；消息页右上角一个不明显的开关退出
  * 只存在这台设备上，和配色设置一样
  */
 export type HomeTheme = 'classic' | 'pixel' | 'focus' | 'talk';
 export const HOME_THEME_LABEL: Record<HomeTheme, string> = { classic: '经典', pixel: '像素小镇', focus: '聚焦', talk: '对话专注' };
 /** 各主题的首页 */
-const HOME_PATH: Record<HomeTheme, string> = { classic: '/chats', pixel: '/world', focus: '/focus', talk: '/talk' };
+const HOME_PATH: Record<HomeTheme, string> = { classic: '/chats', pixel: '/world', focus: '/focus', talk: '/chats' };
 /** "地图"入口跟随主题：像素小镇和聚焦都去她的像素小镇，"我的世界"的真实地图仍是 /map */
 const MAP_PATH: Record<HomeTheme, string> = { classic: '/map', pixel: '/world', focus: '/world', talk: '/map' };
 const HOME_THEME_KEY = 'ai-mobile:home-theme';
@@ -134,7 +134,7 @@ export const useAppStore = defineStore('app', () => {
   // 地址栏颜色（meta theme-color）跟着配色走，在 stores/appearance.ts 里设
 
   const homeTheme = ref<HomeTheme>(readHomeTheme());
-  /** 首页在哪：经典是消息页，像素小镇是世界页，聚焦是她，对话专注是和她的对话 */
+  /** 首页在哪：经典、对话专注是消息页，像素小镇是世界页，聚焦是她 */
   const homePath = computed(() => HOME_PATH[homeTheme.value]);
   const mapPath = computed(() => MAP_PATH[homeTheme.value]);
   function setHomeTheme(t: HomeTheme) {

@@ -44,6 +44,8 @@ export function useNavTabs() {
     ];
     // 主题（我的 → 主题）：三种主题页签顺序一样；"地图"去哪见 app.mapPath
     const map: NavTab = { to: app.mapPath, label: '地图', icon: 'i-lucide-map', badge: 0, also: ['/map', '/world'] };
+    // 对话专注：只留「消息」
+    if (app.homeTheme === 'talk') return [chats];
     // 聚焦：第一个页签是她（头像 + 名字），消息列表收在她页面的"换人"面板里，也算在这个页签下
     if (app.homeTheme === 'focus') {
       const her: NavTab = { to: '/focus', label: focused.value?.name ?? '消息', icon: 'i-lucide-message-circle', badge: chat.totalUnread, avatar: focused.value, also: ['/chats', '/chat'] };
