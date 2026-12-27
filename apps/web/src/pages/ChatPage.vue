@@ -73,8 +73,6 @@ const preset = computed(() => presetFor(character.value));
  * 返回时没有上一页（从通知直接打开）就回到她（聚焦首页），别的主题回消息列表。
  */
 const focusLook = computed(() => app.homeTheme === 'focus');
-/** 对话专注主题：消息字大一号，气泡和左右不留白（MessageItem 的 plain） */
-const talkLook = computed(() => app.homeTheme === 'talk');
 const backTo = computed(() => (focusLook.value ? app.homePath : '/chats'));
 /** 宽屏两栏里：消息列表就在左边，剧场模式左上角不放返回 */
 const splitRoot = useSplitRoot();
@@ -704,7 +702,6 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
                 :names="regexNames"
                 :index="indexOf.get(r.id)"
                 :last-index="messages.length - 1"
-                :plain="talkLook"
                 @toggle-tools="toggleTools(r.id)"
                 @swipe="(d) => chatStore.swipe(chatId, r.id, d)"
                 @regenerate="retry(r.id)"

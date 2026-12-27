@@ -37,8 +37,6 @@ const props = defineProps<{
   /** 这一条是第几条（从 0 数）、最后一条是第几条：正则的深度、HTML 界面只在最后几条里运行 */
   index?: number;
   lastIndex?: number;
-  /** 对话专注主题：字大一号，气泡和左右不留白 */
-  plain?: boolean;
 }>();
 const emit = defineEmits<{
   (e: 'toggle-tools'): void;
@@ -206,7 +204,7 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
 </script>
 
 <template>
-  <div class="msg" :class="{ mine, narrator, plain }" :data-role="message.role">
+  <div class="msg" :class="{ mine, narrator }" :data-role="message.role">
     <!-- 拍一拍：居中的一行提示 -->
     <div v-for="(p, i) in pokeParts" :key="`poke-${i}`" class="center-line">
       <PartCard :part="p" :character="character" :mine="mine" />
@@ -517,18 +515,5 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   font-size: 13px;
   color: var(--ink-3);
   font-style: italic;
-}
-/* 对话专注（.plain）：字大一号，气泡里左右、消息左右都不留白；写成 .msg.plain …，压过上面真实风格（.real-style …）的 */
-.msg.plain {
-  padding-left: 0;
-  padding-right: 0;
-}
-.msg.plain .col {
-  max-width: 100%;
-}
-.msg.plain .bubble {
-  padding-left: 0;
-  padding-right: 0;
-  font-size: 18px;
 }
 </style>

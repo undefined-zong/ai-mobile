@@ -96,13 +96,12 @@ const msgSettings = useMessageSettingsStore();
 const every = computed(() => msgSettings.summaryEvery());
 const backfillOpen = ref(false);
 
-// —— 主题：首页长什么样（经典 / 像素小镇 / 聚焦 / 对话专注），和昼 / 夜配色分开 ——
+// —— 主题：首页长什么样（经典 / 像素小镇 / 聚焦），和昼 / 夜配色分开 ——
 const themeOpen = ref(false);
 const HOME_THEMES: { key: HomeTheme; desc: string }[] = [
   { key: 'classic', desc: '消息是首页，在「地图」页签里看Ta的世界、选活动' },
   { key: 'pixel', desc: '「地图」是首页：上面是Ta的像素小镇，下面一键直达要一起做的事' },
   { key: 'focus', desc: '打开就是Ta：Ta此刻在的地方、刚说的话，长回复上下滚动，直接回Ta；点「完整对话」看聊天记录，「地图」是像素小镇，「一起」就地开始' },
-  { key: 'talk', desc: '底部页签只留「消息」，聊天里字更大，气泡和左右不留白，消息更满；消息页右上角一个小开关，点一下退出' },
 ];
 function pickHomeTheme(t: HomeTheme) {
   app.setHomeTheme(t);
