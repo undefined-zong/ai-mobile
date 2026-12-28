@@ -47,6 +47,7 @@ const today = computed(() => {
         <span class="real-nav-side" />
         <h1 class="real-nav-title">消息<template v-if="chat.totalUnread">({{ chat.totalUnread > 99 ? '99+' : chat.totalUnread }})</template></h1>
         <div class="real-nav-side justify-end">
+          <button v-if="app.talkTheme" type="button" class="talk-exit" role="switch" aria-checked="true" aria-label="对话专注" title="退出对话专注" data-testid="talk-exit" @click="app.leaveTalk()"><span aria-hidden="true" /></button>
           <button class="icon-btn" aria-label="搜索聊天记录"><span class="i-lucide-search text-[20px]" /></button>
           <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><span class="i-lucide-circle-plus text-[21px]" /></RouterLink>
         </div>
@@ -62,6 +63,7 @@ const today = computed(() => {
         </div>
       </div>
       <div class="flex shrink-0">
+        <button v-if="app.talkTheme" type="button" class="talk-exit" role="switch" aria-checked="true" aria-label="对话专注" title="退出对话专注" data-testid="talk-exit" @click="app.leaveTalk()"><span aria-hidden="true" /></button>
         <button class="icon-btn" aria-label="搜索聊天记录"><span class="i-lucide-search text-[20px]" /></button>
         <RouterLink to="/import" class="icon-btn" aria-label="导入角色卡"><span class="i-lucide-user-plus text-[20px]" /></RouterLink>
       </div>
@@ -110,6 +112,32 @@ const today = computed(() => {
   border: 1px solid var(--border);
   color: inherit;
   text-decoration: none;
+}
+/* 退出对话专注：一个很淡的小开关（开着的样子），点得到的地方和旁边的按钮一样大 */
+.talk-exit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  color: var(--ink-3);
+  opacity: 0.45;
+}
+.talk-exit > span {
+  display: flex;
+  justify-content: flex-end;
+  width: 22px;
+  height: 12px;
+  padding: 2px;
+  border-radius: 99px;
+  background: currentColor;
+}
+.talk-exit > span::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--bg);
 }
 /* —— 真实风格 —— */
 .real-nav {

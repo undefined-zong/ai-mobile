@@ -37,6 +37,8 @@ const props = defineProps<{
   /** 这一条是第几条（从 0 数）、最后一条是第几条：正则的深度、HTML 界面只在最后几条里运行 */
   index?: number;
   lastIndex?: number;
+  /** 对话专注主题：气泡用真实风格（仿微信）的样子，气泡和左右的边距去掉，铺满整行 */
+  full?: boolean;
 }>();
 const emit = defineEmits<{
   (e: 'toggle-tools'): void;
@@ -62,7 +64,7 @@ const mine = computed(() => props.message.role === 'user');
 const chatStore = useChatStore();
 const looks = useAppearanceStore();
 const personaStore = usePersonaStore();
-const real = computed(() => looks.settings.realStyle);
+const real = computed(() => looks.settings.realStyle || !!props.full);
 const avatarSize = computed(() => (real.value ? 40 : 34));
 const me = computed(() => personaStore.forChat(chatStore.chatById(props.message.chatId)));
 const showMyAvatar = computed(() => !!me.value && (real.value || !!looks.imageUrl(looks.avatarKey('persona', me.value.id) ?? me.value.avatar)));
@@ -204,7 +206,8 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
 </script>
 
 <template>
-  <div class="msg" :class="{ mine, narrator }" :data-role="message.role">
+  <!-- full：真实风格的那套样式只用在这一条里（平时 .real-style 挂在 <html> 上） -->
+  <div class="msg" :class="{ mine, narrator, full, 'real-style': full }" :data-role="message.role">
     <!-- 拍一拍：居中的一行提示 -->
     <div v-for="(p, i) in pokeParts" :key="`poke-${i}`" class="center-line">
       <PartCard :part="p" :character="character" :mine="mine" />
@@ -500,6 +503,29 @@ const wide = computed(() => blocks.value.some((b) => b.kind === 'frame'));
   margin-left: -51px;
 }
 .real-style .frame.frame-mine {
+  width: 100%;
+  margin-left: 0;
+}
+/* 对话专注主题：上面真实风格的气泡，去掉气泡里和消息左右的边距，长的从头像铺到屏幕边 */
+.msg.full {
+  --avatar-radius: 10%;
+  padding: 6px 0;
+}
+.msg.full .row {
+  gap: 7px;
+}
+.msg.full .col {
+  max-width: 100%;
+}
+.msg.full .bubble {
+  padding-left: 0;
+  padding-right: 0;
+}
+.msg.full .frame {
+  width: calc(100% + 47px);
+  margin-left: -47px;
+}
+.msg.full .frame.frame-mine {
   width: 100%;
   margin-left: 0;
 }

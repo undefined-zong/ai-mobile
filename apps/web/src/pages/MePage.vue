@@ -96,16 +96,19 @@ const msgSettings = useMessageSettingsStore();
 const every = computed(() => msgSettings.summaryEvery());
 const backfillOpen = ref(false);
 
-// —— 主题：首页长什么样（经典 / 像素小镇 / 聚焦），和昼 / 夜配色分开 ——
+// —— 主题：首页长什么样（经典 / 像素小镇 / 聚焦 / 对话专注），和昼 / 夜配色分开 ——
 const themeOpen = ref(false);
 const HOME_THEMES: { key: HomeTheme; desc: string }[] = [
   { key: 'classic', desc: '消息是首页，在「地图」页签里看Ta的世界、选活动' },
   { key: 'pixel', desc: '「地图」是首页：上面是Ta的像素小镇，下面一键直达要一起做的事' },
   { key: 'focus', desc: '打开就是Ta：Ta此刻在的地方、刚说的话，长回复上下滚动，直接回Ta；点「完整对话」看聊天记录，「地图」是像素小镇，「一起」就地开始' },
+  { key: 'talk', desc: '没有底部页签，只有消息和聊天；气泡是仿微信的样子，左右不留边，消息更满。消息页右上角一个很淡的开关退出' },
 ];
 function pickHomeTheme(t: HomeTheme) {
   app.setHomeTheme(t);
   themeOpen.value = false;
+  // 对话专注里没有"我的"这个页签：直接去消息页
+  if (t === 'talk') void router.push(app.homePath);
 }
 /** 整理到的那条不在内存里的聊天（内存里只放了最近的）：打开面板时按本机库里的全部消息数，和开始补整理时一样 */
 const storedPending = ref<Record<string, number>>({});

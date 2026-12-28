@@ -22,19 +22,22 @@ function readThemeSetting(): ThemeSetting {
  * - classic 经典：消息是首页，"地图"页签里看她的世界、选活动
  * - pixel 像素小镇："世界"页签是首页，上面是她的像素小镇，下面一键直达
  * - focus 聚焦：打开就是她（她此刻在的地方、她刚说的话），长回复可以滚动阅读，"一起"就地开始；地图是像素小镇，别的页面放在两侧
+ * - talk 对话专注：没有页签，只有消息页和聊天；聊天的气泡是真实风格（仿微信）的样子，左右不留边；消息页右上角一个很淡的开关退出
  * 只存在这台设备上，和配色设置一样
  */
-export type HomeTheme = 'classic' | 'pixel' | 'focus';
-export const HOME_THEME_LABEL: Record<HomeTheme, string> = { classic: '经典', pixel: '像素小镇', focus: '聚焦' };
+export type HomeTheme = 'classic' | 'pixel' | 'focus' | 'talk';
+export const HOME_THEME_LABEL: Record<HomeTheme, string> = { classic: '经典', pixel: '像素小镇', focus: '聚焦', talk: '对话专注' };
 /** 各主题的首页 */
-const HOME_PATH: Record<HomeTheme, string> = { classic: '/chats', pixel: '/world', focus: '/focus' };
-/** "地图"入口跟随主题：像素小镇和聚焦都去她的像素小镇，"我的世界"的真实地图仍是 /map */
-const MAP_PATH: Record<HomeTheme, string> = { classic: '/map', pixel: '/world', focus: '/world' };
+const HOME_PATH: Record<HomeTheme, string> = { classic: '/chats', pixel: '/world', focus: '/focus', talk: '/chats' };
+/** "地图"入口跟随主题：像素小镇和聚焦都去她的像素小镇，"我的世界"的真实地图仍是 /map；对话专注跟着进来之前的主题 */
+const MAP_PATH: Record<Exclude<HomeTheme, 'talk'>, string> = { classic: '/map', pixel: '/world', focus: '/world' };
 const HOME_THEME_KEY = 'ai-mobile:home-theme';
+/** 进对话专注之前是哪种主题：退出时回到它 */
+const BEFORE_TALK_KEY = 'ai-mobile:home-theme-before-talk';
 
-function readHomeTheme(): HomeTheme {
+function readHomeTheme(key: string): HomeTheme {
   try {
-    const v = localStorage.getItem(HOME_THEME_KEY);
+    const v = localStorage.getItem(key);
     if (v && Object.hasOwn(HOME_THEME_LABEL, v)) return v as HomeTheme;
   } catch {
     // 无痕模式等情况下 localStorage 不可用
@@ -130,17 +133,29 @@ export const useAppStore = defineStore('app', () => {
   watch(() => screenState.eink, applyTheme);
   // 地址栏颜色（meta theme-color）跟着配色走，在 stores/appearance.ts 里设
 
-  const homeTheme = ref<HomeTheme>(readHomeTheme());
-  /** 首页在哪：经典是消息页，像素小镇是世界页，聚焦是她 */
+  const homeTheme = ref<HomeTheme>(readHomeTheme(HOME_THEME_KEY));
+  const beforeTalk = ref<HomeTheme>(readHomeTheme(BEFORE_TALK_KEY));
+  /** 对话专注：没有页签，聊天的气泡是真实风格的样子、左右不留边 */
+  const talkTheme = computed(() => homeTheme.value === 'talk');
+  /** 首页在哪：经典、对话专注是消息页，像素小镇是世界页，聚焦是她 */
   const homePath = computed(() => HOME_PATH[homeTheme.value]);
-  const mapPath = computed(() => MAP_PATH[homeTheme.value]);
+  const mapPath = computed(() => {
+    const t = homeTheme.value === 'talk' ? beforeTalk.value : homeTheme.value;
+    return MAP_PATH[t === 'talk' ? 'classic' : t];
+  });
   function setHomeTheme(t: HomeTheme) {
+    if (t === 'talk' && homeTheme.value !== 'talk') beforeTalk.value = homeTheme.value;
     homeTheme.value = t;
     try {
       localStorage.setItem(HOME_THEME_KEY, t);
+      localStorage.setItem(BEFORE_TALK_KEY, beforeTalk.value);
     } catch {
       // 忽略
     }
+  }
+  /** 退出对话专注：回到进来之前的主题 */
+  function leaveTalk() {
+    setHomeTheme(beforeTalk.value === 'talk' ? 'classic' : beforeTalk.value);
   }
 
   /** 立绘调试开着时，各页的立绘上出现抓手，拖了就存进这个角色在这个画面的位置（PortraitSet.sceneLayouts） */
@@ -182,6 +197,8 @@ export const useAppStore = defineStore('app', () => {
     homePath,
     mapPath,
     setHomeTheme,
+    talkTheme,
+    leaveTalk,
     figureTuning,
     setFigureTuning,
     activeCharacterId,

@@ -1,4 +1,4 @@
-import { mix, rgba, type ThemeName } from '@/utils/color';
+import { mix, realAccentPalette, rgba, type ThemeName } from '@/utils/color';
 
 /**
  * 配色（参考 math-reader 的"主题设置"）：每套都有白天、夜里两版。
@@ -189,6 +189,12 @@ export function realVars(mode: ThemeName): Record<string, string> {
     '--bar-2': '#f7f7f7',
     '--field': '#ffffff',
   };
+}
+
+/** 真实风格的气泡颜色：她的白（夜里深灰）、你的绿。对话专注主题的聊天只借气泡，别的颜色还是选的配色 */
+export function realBubbleVars(mode: ThemeName): Record<string, string> {
+  const pick = (vars: Record<string, string>, ...keys: string[]) => Object.fromEntries(keys.map((k) => [k, vars[k] as string]));
+  return { ...pick(realVars(mode), '--bubble-ai'), ...pick(realAccentPalette(mode), '--bubble-me', '--on-bubble-me') };
 }
 
 /** 真实风格顶栏的颜色（地址栏、状态栏跟它连成一片） */

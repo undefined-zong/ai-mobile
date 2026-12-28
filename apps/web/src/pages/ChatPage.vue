@@ -25,6 +25,7 @@ import { useVoiceSend } from '@/composables/useVoiceSend';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { useSplitRoot } from '@/layouts/split';
 import { goBack } from '@/router';
+import { screenState } from '@/screen';
 import { assetUrl } from '@/services/assets';
 import { personaOf, presetFor } from '@/services/prompt';
 import { pendingForSummary, type SummaryOutcome } from '@/services/summary';
@@ -38,6 +39,7 @@ import { useMemoryStore } from '@/stores/memory';
 import { useMessageSettingsStore } from '@/stores/messageSettings';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useWeatherStore } from '@/stores/weather';
+import { realBubbleVars } from '@/theme/palettes';
 import { dividerTime, hhmm, wechatDividerTime } from '@/utils/time';
 import { copyWithToast, showErrorDialog } from '@/utils/errors';
 import { cameraSupported } from '@/utils/camera';
@@ -519,6 +521,8 @@ const hasWall = computed(() => !!looks.imageUrl(wall.value?.assetKey));
  * 语音、视频通话在输入栏的＋里，剧场模式在 ⋯ 里。时间条按微信的写法（今天只写时间）
  */
 const real = computed(() => looks.settings.realStyle);
+/** 对话专注主题：气泡换成真实风格的样子和颜色、左右不留边（MessageItem 的 full），顶栏、背景、输入栏都和平时一样。墨水屏还是纸白黑字 */
+const talkBubbles = computed(() => (app.talkTheme && !screenState.eink ? realBubbleVars(app.resolvedTheme) : undefined));
 const timeLabel = (ts: number) => (real.value ? wechatDividerTime(ts) : dividerTime(ts));
 const wallOpen = ref(false);
 
@@ -615,7 +619,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
 </script>
 
 <template>
-  <div v-if="chat && character" class="page chat-page" :class="{ 'focus-look': focusLook && mode === 'im' }" data-page="chat">
+  <div v-if="chat && character" class="page chat-page" :class="{ 'focus-look': focusLook && mode === 'im', 'talk-look': app.talkTheme && mode === 'im' }" data-page="chat">
     <!-- IM 模式 -->
     <template v-if="mode === 'im'">
       <template v-if="focusLook">
@@ -678,7 +682,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
           </template>
         </PageHeader>
 
-        <div ref="scroller" class="page-scroll" :class="{ 'chat-bg': !hasWall && !focusLook }" @click="toolsFor = null" @scroll.passive="onScroll">
+        <div ref="scroller" class="page-scroll" :class="{ 'chat-bg': !hasWall && !focusLook }" :style="talkBubbles" @click="toolsFor = null" @scroll.passive="onScroll">
           <div class="py-3">
             <button v-if="shownFrom > 0" type="button" class="earlier press" data-testid="show-earlier" @click.stop="showEarlier">
               <span class="i-lucide-history" />查看更早的消息（{{ shownFrom }}）
@@ -702,6 +706,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
                 :names="regexNames"
                 :index="indexOf.get(r.id)"
                 :last-index="messages.length - 1"
+                :full="app.talkTheme"
                 @toggle-tools="toggleTools(r.id)"
                 @swipe="(d) => chatStore.swipe(chatId, r.id, d)"
                 @regenerate="retry(r.id)"
@@ -942,6 +947,11 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
   .peek {
     animation: none;
   }
+}
+/* —— 对话专注主题：平板、电脑上消息也铺满，不再居中让出两边（顶栏、输入栏跟着对齐） —— */
+.talk-look {
+  --read-max: 100vw;
+  --col-pad: 0px;
 }
 /* 相册、系统相机的文件框：看不见，但能用 .click() 打开（iPhone 上 display: none 的有时打不开） */
 .file-hidden {

@@ -42,7 +42,9 @@ export function useNavTabs() {
       { to: '/memories', label: '回忆', icon: 'i-lucide-book-heart', badge: 0, dot: true },
       { to: '/me', label: '我的', icon: 'i-lucide-user-round', badge: 0 },
     ];
-    // 主题（我的 → 主题）：三种主题页签顺序一样；"地图"去哪见 app.mapPath
+    // 对话专注：别的页签都去掉，只留消息；消息页自己连这一条也不放（见 immersive），走到别的页签页面时靠它回来
+    if (app.talkTheme) return [chats];
+    // 主题（我的 → 主题）：另外三种主题页签顺序一样；"地图"去哪见 app.mapPath
     const map: NavTab = { to: app.mapPath, label: '地图', icon: 'i-lucide-map', badge: 0, also: ['/map', '/world'] };
     // 聚焦：第一个页签是她（头像 + 名字），消息列表收在她页面的"换人"面板里，也算在这个页签下
     if (app.homeTheme === 'focus') {
@@ -56,8 +58,8 @@ export function useNavTabs() {
     return [t.to, ...(t.also ?? [])].some((p) => route.path === p || route.path.startsWith(`${p}/`));
   }
 
-  /** 聚焦主题的首页铺满整屏：两侧的按钮代替页签 */
-  const immersive = computed(() => app.homeTheme === 'focus' && route.path === '/focus');
+  /** 不放页签的页面：聚焦主题的首页（铺满整屏，两侧的按钮代替页签）、对话专注主题的消息页 */
+  const immersive = computed(() => (app.homeTheme === 'focus' && route.path === '/focus') || (app.talkTheme && route.path === '/chats'));
 
   return { tabs, isActive, immersive };
 }

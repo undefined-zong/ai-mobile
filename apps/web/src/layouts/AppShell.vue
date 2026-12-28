@@ -15,12 +15,14 @@ import SplitEmpty from './SplitEmpty.vue';
  * - 平板：左边一条导航栏（NavRail），右边是页面；
  * - 宽屏：消息、我的 再分成左右两栏——左边是消息列表 / 我的，右边是点开的聊天 / 设置页，没点开时是一句提示。
  * 通话、一起做的事这类铺满整屏的页面（路由上标了 immersive）、聚焦主题的首页不放导航栏，也不分栏。
+ * 对话专注主题：消息列表和聊天不放导航栏，两栏照样有。
  */
 const route = useRoute();
 const app = useAppStore();
 
 const immersive = computed(() => !!route.meta.immersive || (app.homeTheme === 'focus' && route.path === '/focus'));
-const showRail = computed(() => screenState.rail && !immersive.value);
+const talking = computed(() => app.talkTheme && (route.path === '/chats' || route.path.startsWith('/chat/')));
+const showRail = computed(() => screenState.rail && !immersive.value && !talking.value);
 
 type Section = 'chats' | 'me';
 /** 现在是不是两栏：在哪一块 */
