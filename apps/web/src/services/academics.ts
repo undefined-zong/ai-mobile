@@ -59,7 +59,7 @@ import { usePlannerStore } from '@/stores/planner';
 
 /** 学业用途选中的预设 */
 export function academicsPreset(): Preset | undefined {
-  return useLibraryStore().presetForUse('academics');
+  return useLibraryStore().taskPreset('academics');
 }
 
 type Status = { ok: true } | { ok: false; reason: string; fix: string };

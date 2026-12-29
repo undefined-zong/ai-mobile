@@ -13,6 +13,7 @@ import {
   getScene,
   inviteGameLabel,
   isRealPlace,
+  loreSceneOf,
   MEAL_LABEL,
   pokeLine,
   portraitTags,
@@ -27,6 +28,7 @@ import {
   type ChatTurn,
   type ControlTagKind,
   type GenerationType,
+  type LoreSceneId,
   type Message,
   type MessagePart,
   type AgentRole,
@@ -46,12 +48,13 @@ import { useRealWorldStore } from '@/stores/realworld';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useWeatherStore } from '@/stores/weather';
 import { economyFills, homeBlock, lifeFlags } from './homeBlock';
+import { loreSource } from './loreScope';
 import { studyFill, studyWatchOf } from './studyBlock';
 import { memoryBlocks } from './memoryBlocks';
 import { recallForTurn, type RecallForTurn } from './recall';
 
 /**
- * 每一轮的提示词：把这条聊天、角色卡、绑定的世界书、预设交给共享的拼装器（packages/shared/src/st/assemble.ts，
+ * 每一轮的提示词：把这条聊天、角色卡、这一次的世界书（绑给角色的、绑了场景的、全局打开的）、预设交给共享的拼装器（packages/shared/src/st/assemble.ts，
  * 按 SillyTavern 的规则拼），App 自己的记忆 / 摘要 / 环境 / 场景规则在这里填好内容传进去。
  * 发送和"查看提示词"用的是同一个函数，所以查看到的就是真实请求。
  */
@@ -322,7 +325,7 @@ export function sceneTags(scene: ReturnType<typeof getScene>, character: Charact
 }
 
 function tagsLine(scene: ReturnType<typeof getScene>, character: Character, allowed = sceneTags(scene, character)): string {
-  // 表情包能发哪些、怎么写由绑在她身上的表情包世界书说（§5.7），这里不列
+  // 表情包能发哪些、怎么写由这一次带上的表情包世界书说（§5.7），这里不列
   const tags = allowed.filter((t) => t !== 'sticker').map((t) => `- ${CONTROL_TAG_DOCS[t].syntax}：${CONTROL_TAG_DOCS[t].desc}`);
   return `回复里可以夹带这些隐藏标签（对方看不到，程序会执行）：\n${tags.join('\n')}\n${expressionPromptLines(character.portraits, { poses: allowed.includes('pose') })}`;
 }
@@ -382,6 +385,10 @@ export interface ChatPrompt extends AssembleResult {
   turnStats: { total: number; dropped: number; regexed: number; last?: number; summarized?: number };
   /** 这一轮带上的记忆（取到的和为什么） */
   recall: RecallForTurn;
+  /** 这一轮算哪个场景（带哪些世界书按它选） */
+  loreScene: LoreSceneId | null;
+  /** 带上的世界书各是因为什么：世界书 id →「小克 · 所有场景」「所有角色 · 健身」「全局」 */
+  loreFrom: Record<string, string>;
 }
 
 export interface ChatAssembleOptions {
@@ -429,7 +436,10 @@ export function assembleForChat(chat: Chat, character: Character, history: Messa
   if (!preset) throw new MissingPresetError(use === 'chat' ? '对话' : useLabel(use));
   const persona = personaOf(chat);
   const model = modelOf(opts.agent);
-  const books = character.lorebookIds.map((id) => lib.lorebookById(id)).filter((b) => !!b);
+  // 副对话跟着主对话这一轮的场景走
+  const loreScene = loreSceneOf(use === 'secondary' ? (sceneUse(chat.currentScene) ?? 'chat') : use);
+  const books = lib.lorebooksFor(loreScene, character);
+  const loreFrom = Object.fromEntries(books.map((b) => [b.id, loreSource(b, character, loreScene)]));
   const lastUser = [...history].reverse().find((m) => m.role === 'user');
   const prevUser = [...history].reverse().filter((m) => m.role === 'user')[1];
   const now = opts.now ?? new Date();
@@ -491,7 +501,7 @@ export function assembleForChat(chat: Chat, character: Character, history: Messa
   // 和 AgentSystem 相同：API 页面明确选了强度就覆盖预设；自动时保留预设值。
   const effort = openaiReasoningEffort(useAiStore().routeOf(opts.agent ?? 'main').params?.reasoningEffort);
   if (effort) request.reasoning_effort = effort;
-  return { ...result, preset, use, persona, request, turnStats: { ...turnStats, last, summarized: history.length - sendable.length }, recall };
+  return { ...result, preset, use, persona, request, turnStats: { ...turnStats, last, summarized: history.length - sendable.length }, recall, loreScene, loreFrom };
 }
 
 /** 发给模型的消息（去掉来源说明） */

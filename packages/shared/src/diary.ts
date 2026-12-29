@@ -1,3 +1,4 @@
+import { packLorebooks } from './loreScenes.ts';
 import { nullable, str } from './modelText.ts';
 import type { TaskPresetLike } from './st/task.ts';
 import { shiftDate, zonedDateKey, zonedInstant } from './timezone.ts';
@@ -128,9 +129,7 @@ export function packDiaryContext(input: DiaryContext): DiaryContext {
       blocks: preset.blocks.map(({ extra: _extra, ...block }) => block),
       sampler: preset.sampler,
       worldInfoEnabled: preset.worldInfoEnabled,
-      lorebooks: preset.lorebooks?.map(({ extra: _extra, entries, ...book }) => ({
-        ...book, entries: entries.map(({ extra: _entryExtra, ...entry }) => entry),
-      })),
+      lorebooks: preset.lorebooks && packLorebooks(preset.lorebooks),
     } : null,
   };
 }

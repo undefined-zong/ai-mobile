@@ -181,10 +181,10 @@ function slotNote(position: string): string | null {
             </div>
             <div class="text-[12px] text-ink-2 leading-relaxed">{{ l.reason }}</div>
             <div v-if="l.activated && slotNote(l.position)" class="text-[12px] text-[var(--warn)] leading-relaxed">{{ slotNote(l.position) }}</div>
-            <div class="text-[11px] text-ink-3 truncate">{{ l.bookName }} · #{{ l.uid }}</div>
+            <div class="text-[11px] text-ink-3 truncate">{{ l.bookName }} · #{{ l.uid }}<template v-if="p.loreFrom[l.bookId]"> · {{ p.loreFrom[l.bookId] }}</template></div>
           </div>
         </div>
-        <p v-if="!p.lore.log.length" class="text-[13px] text-ink-3 text-center py-6 m-0">这个角色没有绑定世界书</p>
+        <p v-if="!p.lore.log.length" class="text-[13px] text-ink-3 text-center py-6 m-0">这一轮没有带世界书：{{ character?.name ?? '这个角色' }}在这个场景里没有选世界书，也没有全局打开的</p>
         <p v-else class="text-[12px] text-ink-3 m-0 leading-relaxed">
           默认看最近 2 条消息，按世界书和条目的扫描深度设置调整；常驻条目总是触发，"延迟到递归"的条目只在递归扫描时参与。仅使用各本世界书明确设置的 token 预算，0 表示不额外限制。
           触发了的条目还要看预设里对应的位置（例如"世界书（角色前）"）开没开，才会发出去。

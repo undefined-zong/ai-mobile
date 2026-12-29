@@ -1,5 +1,5 @@
 import { samplerRequest } from '@app/ai';
-import { assembleTaskPrompt, type Character } from '@app/shared';
+import { assembleTaskPrompt, type Character, type LoreCharacter } from '@app/shared';
 import { useAiStore } from '@/stores/ai';
 import { useLibraryStore } from '@/stores/library';
 import type { Novel, NovelChapter } from '@/stores/workshop';
@@ -20,7 +20,7 @@ export const NOTE_MARK = '【记进设定】';
 
 export interface NovelCallOptions {
   /** 她的名字（预设里的 {{char}}）和你的名字（{{user}}） */
-  character?: Pick<Character, 'name' | 'pronoun' | 'presetId' | 'lorebookIds'> | null;
+  character?: Pick<Character, 'name' | 'pronoun' | 'presetId' | keyof LoreCharacter> | null;
   userName: string;
   signal?: AbortSignal;
   onText?(text: string): void;
@@ -114,7 +114,7 @@ async function run(novel: Novel, task: NovelTask, ask: string, opts: NovelCallOp
   const status = novelStatus();
   if (!status.live) throw new Error(status.reason);
   const lib = useLibraryStore();
-  const preset = lib.withLorebooks(lib.presetForUse('novel', opts.character), opts.character);
+  const preset = lib.taskPreset('novel', opts.character);
   if (!preset) throw new MissingPresetError('小说');
   const { messages } = assembleTaskPrompt({
     preset,

@@ -10,7 +10,7 @@ import { useStickerStore } from '@/stores/stickers';
 
 /**
  * 我的 → 表情包（stores/stickers.ts，设计文档 §5.7）：每套表情包是一本世界书。
- * 这里看图、点名字把这本世界书绑给谁（同角色卡 → 世界书里勾选）、删掉这本世界书；
+ * 这里看图、点名字把这本世界书绑给谁（同角色卡 → 世界书里勾选）、点「所有人」全局打开、删掉这本世界书；
  * 粘贴文字或选 .txt 文件（一行"名字--链接"，第一行可以写套名和来源）照模板建一本新的
  */
 const store = useStickerStore();
@@ -33,7 +33,15 @@ function importPaste() {
   }
   paste.value = '';
   open.value = store.packs.find((p) => p.bookId === book.id)?.id ?? null;
-  showToast(`建好了世界书「${book.name}」，点下面的名字绑到角色上`);
+  showToast(`建好了世界书「${book.name}」，点下面的名字绑到角色上，或者点「所有人」`);
+}
+
+/** 全局打开 / 关掉（同世界书编辑页的"全局打开"） */
+function toggleGlobal(p: StickerPack) {
+  const b = lib.lorebookById(p.bookId);
+  if (!b) return;
+  b.global = !b.global;
+  b.updatedAt = Date.now();
 }
 
 async function importFiles(e: Event) {
@@ -47,13 +55,15 @@ async function importFiles(e: Event) {
 async function remove(p: StickerPack) {
   const yes = await showConfirmDialog({
     title: `删掉世界书「${p.bookName}」？`,
-    message: '绑着它的角色就发不了这套了；聊天里已经发过的还在。',
+    message: '能发它的角色就发不了这套了；聊天里已经发过的还在。',
     confirmButtonText: '删掉',
   }).then(
     () => true,
     () => false,
   );
-  if (yes) lib.removeLorebook(p.bookId);
+  if (!yes) return;
+  chars.forgetLorebook(p.bookId);
+  lib.removeLorebook(p.bookId);
 }
 </script>
 
@@ -61,7 +71,7 @@ async function remove(p: StickerPack) {
   <div class="page" data-page="stickers">
     <PageHeader title="表情包" fallback="/me" />
     <div class="page-scroll pb-10">
-      <p class="note mt-2">每套表情包是一本世界书：绑给谁，谁就能在聊天里发这套（点下面的名字，或者在角色卡 → 世界书里勾）。你在输入框旁边的笑脸里每套都能发。图片是链接，要联网才看得到。</p>
+      <p class="note mt-2">每套表情包是一本世界书：绑给谁，谁就能在聊天里发这套（点下面的名字，或者在角色卡 → 世界书里勾）；点「所有人」就是全局打开，每个角色都能发，再点名字能让Ta单独不发。你在输入框旁边的笑脸里每套都能发。图片是链接，要联网才看得到。</p>
 
       <div v-for="p in store.packs" :key="p.id" class="pack" :data-testid="`pack-${p.name}`">
         <div class="pack-head">
@@ -84,13 +94,23 @@ async function remove(p: StickerPack) {
         <div v-if="chars.list.length" class="who">
           <span class="who-label">绑给</span>
           <button
+            type="button"
+            class="chip"
+            :class="{ on: lib.lorebookById(p.bookId)?.global }"
+            :aria-pressed="!!lib.lorebookById(p.bookId)?.global"
+            :data-testid="`pack-global-${p.name}`"
+            @click="toggleGlobal(p)"
+          >
+            所有人
+          </button>
+          <button
             v-for="c in chars.list"
             :key="c.id"
             type="button"
             class="chip"
-            :class="{ on: store.isBound(p.bookId, c.id) }"
-            :aria-pressed="store.isBound(p.bookId, c.id)"
-            @click="store.toggleBind(p.bookId, c.id)"
+            :class="{ on: store.canSend(p.bookId, c.id) }"
+            :aria-pressed="store.canSend(p.bookId, c.id)"
+            @click="store.toggleSend(p.bookId, c.id)"
           >
             {{ c.name }}
           </button>

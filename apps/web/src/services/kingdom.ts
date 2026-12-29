@@ -11,7 +11,7 @@ import { useLibraryStore } from '@/stores/library';
 
 /** 独立任务提示词不依赖聊天会话，也不会把未加入对局的角色送入王国世界。 */
 function kingdomRequest(run: KingdomRun, task: string, input: unknown) {
-  const preset = useLibraryStore().presetForUse('game-kingdom');
+  const preset = useLibraryStore().taskPreset('game-kingdom');
   if (!preset) throw new MissingPresetError('一起游戏 · 王国模拟');
   return {
     ...samplerRequest(preset.sampler),
@@ -70,7 +70,7 @@ export async function drawKingdomNpc(run: KingdomRun, npc: KingdomNpc, signal: A
   const appearanceTags = card ? imageAppearance(card) : npc.appearanceTags;
   onStage('queued');
   return enqueueImage('user', async () => {
-    const preset = useLibraryStore().presetForUse('game-kingdom-image');
+    const preset = useLibraryStore().taskPreset('game-kingdom-image');
     const image = await illustrate(useAiStore().system, {
       mode: 'portrait', moment: 'kingdom-portrait', size: 'portrait',
       character: { name: npc.name, appearanceTags, negativeTags: card?.negativeTags,

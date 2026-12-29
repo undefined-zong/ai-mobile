@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { previewImages } from '@/services/imageViewer';
-import { availableExpressions, DIARY_TIME_LABEL, diaryEnabled, diaryImageOn, expressionLabel, hasPortraits, imageAppearance, isFandom, isTokenMoney, MONEY_LEVELS, moneyText, WEATHER_PROVIDER_LABEL, type WeatherProviderChoice } from '@app/shared';
+import { availableExpressions, DIARY_TIME_LABEL, diaryEnabled, diaryImageOn, expressionLabel, hasPortraits, imageAppearance, isFandom, isTokenMoney, loreScenesOf, MONEY_LEVELS, moneyText, WEATHER_PROVIDER_LABEL, type Lorebook, type WeatherProviderChoice } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -9,6 +9,7 @@ import Avatar from '@/components/common/Avatar.vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
 import ImagePick from '@/components/common/ImagePick.vue';
 import Segmented from '@/components/common/Segmented.vue';
+import LoreCharacterSheet from '@/components/settings/LoreCharacterSheet.vue';
 import PresetPicker from '@/components/settings/PresetPicker.vue';
 import Live2DSettings from '@/components/settings/Live2DSettings.vue';
 import HomeMusicSettings from '@/components/settings/HomeMusicSettings.vue';
@@ -19,6 +20,7 @@ import WorldBackgrounds from '@/components/settings/WorldBackgrounds.vue';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { assetUrl, services, type IllustrateOutcome } from '@/services';
 import { homeMusicOf } from '@/services/focusMusic';
+import { loreUseText } from '@/services/loreScope';
 import { presetFor } from '@/services/prompt';
 import { useAiStore } from '@/stores/ai';
 import { useLibraryStore } from '@/stores/library';
@@ -60,10 +62,16 @@ function setDiary(patch: { enabled?: boolean; image?: boolean }) {
   c.updatedAt = Date.now();
   if (patch.enabled) showToast(`${c.name}今晚 ${DIARY_TIME_LABEL} 起会写日记`);
 }
-function bindLorebook(id: string, enabled: boolean) {
-  const c = character.value;
-  c.lorebookIds = enabled ? [...c.lorebookIds, id] : c.lorebookIds.filter((x) => x !== id);
-  c.updatedAt = Date.now();
+// —— 世界书：勾上是所有场景都用；只在几个场景用的点"场景"挑 ——
+const loreRows = computed(() => lib.lorebooks.map((book) => {
+  const { scenes, all } = loreScenesOf(book, character.value);
+  return { book, all, some: !all && !!scenes.length, text: loreUseText(book, character.value) };
+}));
+const lorePicking = ref<Lorebook | null>(null);
+function onLoreCheck(row: { book: Lorebook; all: boolean; some: boolean }) {
+  // 只在几个场景用的：打开场景来改，免得一点就把挑好的冲掉
+  if (row.some) lorePicking.value = row.book;
+  else chars.bindLorebook(character.value.id, row.book, !row.all);
 }
 // —— 生图：同人还是原创（设计文档 §10.4）——
 /** 同人标记：打开时第一次补上空的角色 tag、作品 tag */
@@ -331,14 +339,17 @@ const PERSONALITY = { clingy: '粘人', balanced: '适中', independent: '独立
         </van-tab>
         <van-tab title="世界书" name="lore">
           <div class="px-4 pt-3 grid gap-2">
-            <div v-for="b in lib.lorebooks" :key="b.id" class="pick">
-              <van-checkbox :model-value="character.lorebookIds.includes(b.id)" icon-size="18px" class="flex-1 min-w-0" @update:model-value="(v: boolean) => bindLorebook(b.id, v)">
-                <div class="text-[14.5px]">{{ b.name }}</div>
-                <div class="text-[12px] text-ink-3">{{ b.entries.length }} 条 · {{ b.description }}</div>
+            <div v-for="r in loreRows" :key="r.book.id" class="pick" :data-book="r.book.id">
+              <van-checkbox :model-value="r.all" :indeterminate="r.some" icon-size="18px" class="flex-1 min-w-0" @update:model-value="onLoreCheck(r)">
+                <div class="text-[14.5px]">{{ r.book.name }}</div>
+                <div class="text-[12px] text-ink-3">{{ r.book.entries.length }} 条 · {{ r.book.description }}</div>
+                <div v-if="r.all || r.some" class="text-[12px] text-accent-ink">{{ r.text }}</div>
               </van-checkbox>
-              <RouterLink :to="`/me/lorebooks/${b.id}`" class="text-accent-ink text-[13px]">编辑</RouterLink>
+              <button type="button" class="text-accent-ink text-[13px] shrink-0" :aria-label="`挑「${r.book.name}」用在哪些场景`" @click="lorePicking = r.book">场景</button>
+              <RouterLink :to="`/me/lorebooks/${r.book.id}`" class="text-accent-ink text-[13px] shrink-0">编辑</RouterLink>
             </div>
-            <p class="text-[12px] text-ink-3 m-0">可以同时勾选多本世界书，之后导入的也能在这里绑定，下一条回复起按各自的触发条件和插入位置生效。角色卡内嵌的世界书导入时自动勾选。</p>
+            <LoreCharacterSheet :book="lorePicking" :character-id="character.id" @close="lorePicking = null" />
+            <p class="text-[12px] text-ink-3 m-0">可以同时勾选多本世界书，之后导入的也能在这里绑定，下一条回复起按各自的触发条件和插入位置生效。角色卡内嵌的世界书导入时自动勾选。勾上是和{{ character.pronoun }}在一起时什么场景都用，只想在几个场景用就点"场景"挑，别的角色不受影响。<RouterLink to="/me/lorebooks?view=scene" class="text-accent-ink">按场景看谁用哪本</RouterLink></p>
           </div>
         </van-tab>
         <van-tab title="预设" name="preset">

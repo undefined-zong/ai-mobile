@@ -455,7 +455,7 @@ export const useToyStore = defineStore('toys', () => {
     const s = ai.status('device');
     if (!s.live) throw new Error(`「控制指令」还没接通：${s.reason}`);
     const lib = useLibraryStore();
-    const preset = lib.withLorebooks(lib.presetForUse('device', opts.character), opts.character);
+    const preset = lib.taskPreset('device', opts.character);
     if (!preset) throw new MissingPresetError('控制指令');
     const messages = buildDeviceMessages(
       {

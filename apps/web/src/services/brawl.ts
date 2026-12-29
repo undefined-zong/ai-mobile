@@ -15,7 +15,7 @@ export function brawlMaterial(fighter: BrawlFighter): string {
   return JSON.stringify({
     身份: '角色', 名字: c.name, 描述: c.card.description, 性格: c.card.personality,
     场景: c.card.scenario, 标签: c.card.tags, 外观: c.appearanceTags,
-    世界书: c.lorebookIds.flatMap(id => lib.lorebookById(id)?.entries.filter(e => e.enabled).map(e => `${e.comment}：${e.content}`) ?? []).join('\n').slice(0,24000),
+    世界书: lib.lorebooksFor('game', c).filter(b => c.lorebookIds.includes(b.id)).flatMap(b => b.entries.filter(e => e.enabled).map(e => `${e.comment}：${e.content}`)).join('\n').slice(0,24000),
   });
 }
 

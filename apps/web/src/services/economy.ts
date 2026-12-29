@@ -37,7 +37,7 @@ export async function writeEconomy(characterId: string): Promise<MoneyResult> {
   const ai = useAiStore();
   const status = ai.status('economy');
   if (!status.live) return { ok: false, reason: `「经济」还没接通：${status.reason}`, notConnected: true };
-  const preset = useLibraryStore().presetForUse('economy', c);
+  const preset = useLibraryStore().taskPreset('economy', c);
   if (!preset) return { ok: false, reason: '没有"经济"预设：去"我的 → 预设 → 经济"导入或恢复一个' };
   const user = usePersonaStore().forChat(useChatStore().chatOfCharacter(characterId)).name;
   const now = characterMoneyText(c);

@@ -1,17 +1,27 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router';
+import { LORE_SCENES, type LoreSceneId } from '@app/shared';
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import Segmented from '@/components/common/Segmented.vue';
+import LoreByScene from '@/components/settings/LoreByScene.vue';
 import PageHeader from '@/layouts/PageHeader.vue';
+import { loreScopeLabels } from '@/services/loreScope';
 import { useLibraryStore } from '@/stores/library';
-import { useCharacterStore } from '@/stores/characters';
 
-const chars = useCharacterStore();
+/** 世界书库；"按场景"看每个角色在一个场景里用哪几本（?view=scene&scene=场景） */
 const lib = useLibraryStore();
+const route = useRoute();
 const router = useRouter();
+const view = computed({
+  get: () => (route.query.view === 'scene' ? 'scene' : 'all'),
+  set: (v: 'all' | 'scene') => void router.replace({ query: v === 'scene' ? { ...route.query, view: v } : {} }),
+});
+const scene = computed({
+  get: () => LORE_SCENES.find((s) => s.id === route.query.scene)?.id ?? 'free',
+  set: (v: LoreSceneId) => void router.replace({ query: { view: 'scene', scene: v } }),
+});
 function create() {
   void router.push(`/me/lorebooks/${lib.createLorebook().id}`);
-}
-function boundTo(id: string) {
-  return chars.list.filter((c) => c.lorebookIds.includes(id)).map((c) => c.name);
 }
 </script>
 
@@ -22,22 +32,27 @@ function boundTo(id: string) {
         <RouterLink to="/import" class="icon-btn" aria-label="导入世界书"><span class="i-lucide-file-down text-[20px]" /></RouterLink>
       </template>
     </PageHeader>
-    <div class="page-scroll px-4 py-3 grid gap-3 content-start">
-      <RouterLink v-for="b in lib.lorebooks" :key="b.id" :to="`/me/lorebooks/${b.id}`" class="book press">
-        <span class="book-icon"><span class="i-lucide-library-big" /></span>
-        <div class="flex-1 min-w-0">
-          <div class="text-[16px] font-600">{{ b.name }}</div>
-          <div class="text-[12.5px] text-ink-2">{{ b.description }}</div>
-          <div class="flex flex-wrap gap-1.5 mt-2">
-            <span class="tag">{{ b.entries.length }} 条</span>
-            <span class="tag">常驻 {{ b.entries.filter((e) => e.constant).length }}</span>
-            <span class="tag">扫描深度 {{ b.scanDepth }}</span>
-            <span v-for="n in boundTo(b.id)" :key="n" class="tag accent">{{ n }}</span>
+    <div class="page-scroll">
+      <Segmented v-model="view" sticky :options="[{ value: 'all', label: '全部' }, { value: 'scene', label: '按场景' }]" />
+      <LoreByScene v-if="view === 'scene'" v-model="scene" class="px-4 pt-1 pb-10" />
+      <div v-else class="px-4 pt-1 pb-10 grid gap-3 content-start">
+        <RouterLink v-for="b in lib.lorebooks" :key="b.id" :to="`/me/lorebooks/${b.id}`" class="book press">
+          <span class="book-icon"><span class="i-lucide-library-big" /></span>
+          <div class="flex-1 min-w-0">
+            <div class="text-[16px] font-600">{{ b.name }}</div>
+            <div class="text-[12.5px] text-ink-2">{{ b.description }}</div>
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <span class="tag">{{ b.entries.length }} 条</span>
+              <span class="tag">常驻 {{ b.entries.filter((e) => e.constant).length }}</span>
+              <span class="tag">扫描深度 {{ b.scanDepth }}</span>
+              <span v-for="(n, i) in loreScopeLabels(b)" :key="i" class="tag accent">{{ n }}</span>
+              <span v-if="!loreScopeLabels(b).length" class="tag">没选用在哪</span>
+            </div>
           </div>
-        </div>
-        <span class="i-lucide-chevron-right text-ink-3" />
-      </RouterLink>
-      <button type="button" class="add press" data-testid="lorebook-create" @click="create"><span class="i-lucide-plus" />新建世界书</button>
+          <span class="i-lucide-chevron-right text-ink-3" />
+        </RouterLink>
+        <button type="button" class="add press" data-testid="lorebook-create" @click="create"><span class="i-lucide-plus" />新建世界书</button>
+      </div>
     </div>
   </div>
 </template>
