@@ -1,3 +1,4 @@
+import { packLorebooks } from './loreScenes.ts';
 import { daysInMonth, moneyText, monthOf } from './money.ts';
 import type { TaskPresetLike } from './st/task.ts';
 import { shiftDate, zonedDateKey, zonedInstant } from './timezone.ts';
@@ -201,14 +202,14 @@ export interface LedgerContext {
   preset: (Pick<Preset, 'sampler'> & TaskPresetLike) | null;
 }
 
-/** 记账只用角色描述、性格、场景和任务预设 */
+/** 记账只用角色描述、性格、场景和任务预设（预设开了"使用世界书"时带上这次的世界书） */
 export function packLedgerContext(input: LedgerContext): LedgerContext {
   const { character: c, preset } = input;
   const { description, personality, scenario } = c.card;
   return {
     ...input,
     character: { id: c.id, name: c.name, pronoun: c.pronoun, card: { description, personality, scenario } },
-    preset: preset ? { blocks: preset.blocks.map(({ extra: _extra, ...block }) => block), sampler: preset.sampler, worldInfoEnabled: false } : null,
+    preset: preset ? { blocks: preset.blocks.map(({ extra: _extra, ...block }) => block), sampler: preset.sampler, worldInfoEnabled: preset.worldInfoEnabled, lorebooks: preset.lorebooks && packLorebooks(preset.lorebooks) } : null,
   };
 }
 

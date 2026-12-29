@@ -46,6 +46,7 @@ export * from './lrc.ts';
 export * from './math.ts';
 export * from './st/index.ts';
 export * from './loreEntries.ts';
+export * from './loreScenes.ts';
 export * from './subtitles.ts';
 export * from './types/rhythm.ts';
 export * from './rhythm.ts';

@@ -105,7 +105,7 @@ export interface SpriteStatus {
 /** 立绘预设（不给角色时是"立绘"用途选的那个：画"你"的立绘用） */
 export function spritePresetFor(c?: Character): Preset | undefined {
   const lib = useLibraryStore();
-  return lib.withLorebooks(lib.presetForUse('sprite', c), c);
+  return lib.taskPreset('sprite', c);
 }
 
 export function spriteStatus(c?: Character): SpriteStatus {

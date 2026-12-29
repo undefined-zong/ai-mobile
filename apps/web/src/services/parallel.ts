@@ -247,7 +247,7 @@ export function restoreEntry(persona: Persona, key: string) {
 
 /** 使用"整理你的一天"用途选中的预设。 */
 export function planPreset(): Preset | undefined {
-  return useLibraryStore().presetForUse('parallel-plan');
+  return useLibraryStore().taskPreset('parallel-plan');
 }
 
 /** 能不能整理（API 接通了、有"平行时空 · 整理你的一天"预设）；不能时说明原因、去哪改 */
@@ -445,7 +445,7 @@ export type ParallelResult = { ok: true; note: ParallelNote } | { ok: false; rea
 /** 使用"平行时空"用途选中的预设。 */
 export function parallelPreset(character?: Character): Preset | undefined {
   const lib = useLibraryStore();
-  return lib.withLorebooks(lib.presetForUse('parallel', character), character);
+  return lib.taskPreset('parallel', character);
 }
 
 /** 能不能调模型（API 接通了、有平行时空预设）；不能时说明原因 */

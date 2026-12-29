@@ -370,10 +370,10 @@ export const useHealthStore = defineStore('health', () => {
     const ai = useAiStore();
     const status = ai.status('health');
     if (!status.live) return { ok: false, reason: `「健康计划」还没接通：${status.reason}`, notConnected: true };
-    const preset = useLibraryStore().presetForUse('health');
+    const character = useCharacterStore().byId(useAppStore().activeCharacterId);
+    const preset = useLibraryStore().taskPreset('health', character);
     if (!preset) return { ok: false, reason: '没有健康预设：去"我的 → 预设 → 健康"导入或恢复一个' };
     try {
-      const character = useCharacterStore().byId(useAppStore().activeCharacterId);
       const messages = buildHealthMessages({ task, userName: persona.name, characterName: character?.name, pronoun: character?.pronoun, fills }, preset);
       const { value, result } = await ai.system.json('health', { messages, ...samplerRequest(preset.sampler) }, parse);
       return { ok: true, value: { value, model: result.model } };
@@ -479,11 +479,11 @@ export const useHealthStore = defineStore('health', () => {
   function cloudContext(persona: Persona): HealthPlanContext | null {
     const h = persona.health;
     const fills = base(persona);
-    const preset = useLibraryStore().presetForUse('health');
+    const character = useCharacterStore().byId(useAppStore().activeCharacterId);
+    const preset = useLibraryStore().taskPreset('health', character);
     if (!h || !fills || !preset || !useAiStore().isLive('health')) return null;
     const date = today();
     const memo = nearbyMemo[persona.id]?.found;
-    const character = useCharacterStore().byId(useAppStore().activeCharacterId);
     return {
       persona: { id: persona.id, name: persona.name },
       ...(character ? { characterName: character.name, pronoun: character.pronoun } : {}),

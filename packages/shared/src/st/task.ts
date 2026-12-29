@@ -11,11 +11,11 @@ import { scanWorldInfo } from './worldinfo.ts';
  * 相邻的同角色块合成一条（中间空一行），所以默认的预设拼出来是"一条系统说明 + 一条输入"。
  * 任务没有聊天记录，块的"插在聊天记录倒数第几条"不起作用。
  * 没放进预设的任务输入按 fills 的顺序补在最后；已有块（包括关闭或有触发条件的）仍按预设控制。
- * 世界书：预设打开"使用世界书"（worldInfoEnabled 为 true，任务预设没写时不发）、调用方带了角色绑定的世界书时，
+ * 世界书：预设打开"使用世界书"（worldInfoEnabled 为 true，任务预设没写时不发）、调用方带了这一次的世界书（绑给角色的、绑了场景的、全局打开的）时，
  * 按这一次的输入扫描，常驻和命中的条目填进 worldInfoBefore / worldInfoAfter 块；预设里没放这两块时放在第一个程序填充块前面。
  */
 
-/** 任务预设：块、采样参数（上下文上限 contextTokens）、"使用世界书"开关；lorebooks 是调用方按这次的角色带上的世界书 */
+/** 任务预设：块、采样参数（上下文上限 contextTokens）、"使用世界书"开关；lorebooks 是调用方按这次的角色和场景带上的世界书 */
 export type TaskPresetLike = Pick<Preset, 'blocks'> & Partial<Pick<Preset, 'worldInfoEnabled'>> & { sampler?: Pick<Preset['sampler'], 'contextTokens'>; lorebooks?: Lorebook[] };
 
 const WORLD_INFO_BLOCKS = new Set(['worldInfoBefore', 'worldInfoAfter']);

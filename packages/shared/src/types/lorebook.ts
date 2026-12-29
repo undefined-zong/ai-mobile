@@ -1,3 +1,4 @@
+import type { LoreSceneId } from '../loreScenes.ts';
 import type { SyncMeta } from './common.ts';
 
 /** 次关键词逻辑，对应 ST 的 selectiveLogic 0-3 */
@@ -77,6 +78,10 @@ export interface Lorebook extends SyncMeta {
   scanDepth: number;
   tokenBudget: number;
   recursive: boolean;
+  /** 全局打开：所有角色、所有场景都带上 */
+  global?: boolean;
+  /** 所有角色在这些场景里都用。单个角色在哪些场景用、不用记在角色卡上（Character.lorebookIds、lorebookScenes、lorebookSkips） */
+  scenes?: LoreSceneId[];
   entries: LoreEntry[];
   /** character_book.extensions 等，导出时原样写回 */
   extra?: Record<string, unknown>;

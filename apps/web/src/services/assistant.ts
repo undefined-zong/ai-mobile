@@ -29,6 +29,7 @@ import { isDemoRecord, useLibraryStore } from '@/stores/library';
 import { usePersonaStore } from '@/stores/personas';
 import { uid } from '@/utils/id';
 import { defaultPresetId } from './importer';
+import { loreScopeLabels, loreUseText } from './loreScope';
 import { MissingPresetError } from './prompt';
 import { useBrawlStore } from '@/stores/brawl';
 import { brawlMaterial } from './brawl';
@@ -85,12 +86,6 @@ export function linkOf(t: AssistantTarget): string {
   return t.kind === 'preset' ? `/me/presets/${t.id}` : t.kind === 'lorebook' ? `/me/lorebooks/${t.id}` : `/me/characters/${t.id}`;
 }
 
-function boundTo(bookId: string): string[] {
-  return useCharacterStore()
-    .list.filter((c) => c.lorebookIds.includes(bookId))
-    .map((c) => c.name);
-}
-
 /** 预设用在哪：用途的名字；对话预设还有哪些角色在用 */
 function presetUsedFor(p: Preset): string[] {
   const lib = useLibraryStore();
@@ -114,7 +109,7 @@ export function issuesOf(t: AssistantTarget): FormatIssue[] {
   }
   if (s.kind === 'lorebook') {
     const issues = checkLorebook(s.obj);
-    if (!boundTo(s.obj.id).length) issues.unshift({ level: 'info', code: 'unbound', message: '还没绑给哪个角色：在角色页里绑上才生效' });
+    if (!loreScopeLabels(s.obj).length) issues.unshift({ level: 'info', code: 'unbound', message: '还没选用在哪：在世界书编辑页绑角色、绑场景或者全局打开才生效' });
     return issues;
   }
   return checkCharacter(s.obj);
@@ -123,7 +118,7 @@ export function issuesOf(t: AssistantTarget): FormatIssue[] {
 export interface TargetInfo {
   target: AssistantTarget;
   name: string;
-  /** 小字：预设的分类和用途、世界书的条目数和绑给谁、角色卡的情况 */
+  /** 小字：预设的分类和用途、世界书的条目数和用在哪、角色卡的情况 */
   sub: string;
   imported: boolean;
   createdAt: number;
@@ -140,8 +135,8 @@ export function targetInfo(t: AssistantTarget): TargetInfo | null {
     const used = presetUsedFor(s.obj);
     sub = `${PRESET_CATEGORIES[s.obj.category].label}预设 · ${s.obj.blocks.length} 块${s.obj.regex.length ? ` · 正则 ${s.obj.regex.length}` : ''}${used.length ? ` · 用在${used.slice(0, 2).join('、')}${used.length > 2 ? '等' : ''}` : ''}`;
   } else if (s.kind === 'lorebook') {
-    const who = boundTo(s.obj.id);
-    sub = `${s.obj.entries.length} 条${who.length ? ` · 绑给${who.join('、')}` : ' · 没绑角色'}`;
+    const where = loreScopeLabels(s.obj);
+    sub = `${s.obj.entries.length} 条${where.length ? ` · 用在${where.join('、')}` : ' · 没选用在哪'}`;
   } else if (s.kind === 'fighter') {
     sub = `${s.obj.hp} 血量 · ${s.obj.mp} 蓝量 · ${s.obj.skills.map(k => k.name).join('、')}`;
   } else {
@@ -258,7 +253,7 @@ function subjectJson(s: Subject, cap: number): Record<string, unknown> {
       id: b.id,
       name: b.name,
       description: b.description,
-      boundTo: boundTo(b.id),
+      usedIn: loreScopeLabels(b),
       entries: b.entries.map((e) => ({
         uid: e.uid,
         comment: e.comment,
@@ -294,7 +289,10 @@ function subjectJson(s: Subject, cap: number): Record<string, unknown> {
     appearanceTags: c.appearanceTags,
     negativeTags: c.negativeTags,
     ...(c.fandom?.enabled ? { fandom: { characterTag: c.fandom.characterTag, copyrightTag: c.fandom.copyrightTag } } : {}),
-    lorebooks: c.lorebookIds.map((id) => ({ id, name: lib.lorebookById(id)?.name ?? '（找不到）' })),
+    lorebooks: c.lorebookIds.map((id) => {
+      const b = lib.lorebookById(id);
+      return b ? { id, name: b.name, usedIn: loreUseText(b, c) } : { id, name: '（找不到）' };
+    }),
     preset: lib.chatPresetFor(c) ? { id: lib.chatPresetFor(c)!.id, name: lib.chatPresetFor(c)!.name } : null,
     ...(Array.isArray(regex) && regex.length ? { cardRegexScripts: regex.length } : {}),
   };
@@ -405,7 +403,7 @@ export interface AskOptions {
 export async function askAssistant(opts: AskOptions): Promise<string> {
   const status = assistantStatus();
   if (!status.live) throw new Error(status.reason);
-  const preset = useLibraryStore().presetForUse('assistant');
+  const preset = useLibraryStore().taskPreset('assistant');
   if (!preset) throw new MissingPresetError('助手');
   const subjects = opts.targets.map(subjectOf).filter((s): s is Subject => !!s);
   const { messages } = assembleTaskPrompt({
@@ -531,7 +529,7 @@ export function undoApply(undo: AssistantUndo) {
     if (x.kind === 'preset') lib.removePreset(x.id);
     else if (x.kind === 'lorebook') {
       lib.removeLorebook(x.id);
-      for (const c of chars.list) if (c.lorebookIds.includes(x.id)) c.lorebookIds = c.lorebookIds.filter((id) => id !== x.id);
+      chars.forgetLorebook(x.id);
     } else {
       const ch = chat.chatOfCharacter(x.id);
       if (ch) chat.removeChat(ch.id);

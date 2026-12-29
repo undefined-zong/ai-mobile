@@ -34,7 +34,7 @@ import { uid } from '@/utils/id';
 
 /** 使用"AI 记一件事"用途选中的预设。 */
 export function capturePreset(): Preset | undefined {
-  return useLibraryStore().presetForUse('parallel-capture');
+  return useLibraryStore().taskPreset('parallel-capture');
 }
 
 /** 能不能用 AI 记（API 接通了、有"平行时空 · AI 记一件事"预设）；不能时说明原因、去哪改 */

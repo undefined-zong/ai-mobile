@@ -200,9 +200,9 @@ export async function commitImport(p: PendingImport, opts: { presetId?: string |
     const book: Lorebook = { ...p.parsed, id: uid('lb'), createdAt: now, updatedAt: now };
     lib.addLorebook(book);
     return {
-      message: `世界书「${book.name}」导入好了，在角色页里绑定后生效`,
+      message: `世界书「${book.name}」导入好了，选好用在哪（角色、场景或者全局打开）就生效`,
       links: [
-        { label: '看世界书', to: `/me/lorebooks/${book.id}` },
+        { label: '选用在哪', to: `/me/lorebooks/${book.id}` },
         { label: '让助手检测格式', to: '/me/assistant?check=1' },
       ],
     };

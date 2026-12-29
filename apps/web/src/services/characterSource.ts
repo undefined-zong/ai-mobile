@@ -3,7 +3,7 @@ import { substituteMacros, type Character } from '@app/shared';
 import { useLibraryStore } from '@/stores/library';
 
 /**
- * 交给任务类智能体（节律建世界、立绘写外观 tags）的角色材料：角色卡的几项，加上作者备注和绑定的世界书。
+ * 交给任务类智能体（节律建世界、立绘写外观 tags）的角色材料：角色卡的几项，加上作者备注和世界书（绑给Ta的、全局打开的）。
  */
 
 /** 名字、称呼、描述、性格、场景 */
@@ -19,15 +19,14 @@ export function characterLines(c: Character, user: string): string {
     .join('\n');
 }
 
-/** 角色卡的作者备注和绑定的世界书（开着的条目），太长时截断 */
+/** 角色卡的作者备注和世界书（绑给Ta的、全局打开的，开着的条目），太长时截断 */
 export function sourceLines(c: Character, user: string, budget = 9000): string {
   const lib = useLibraryStore();
   const parts: string[] = [];
   let left = budget;
   if (c.card.creatorNotes.trim()) parts.push(`作者备注：${c.card.creatorNotes.trim().slice(0, 600)}`);
-  for (const id of c.lorebookIds) {
-    const book = lib.lorebookById(id);
-    if (!book) continue;
+  // 绑给她的在前，全局打开的在后，放不下时先截后面的
+  for (const book of lib.lorebooksFor(null, c)) {
     for (const e of book.entries) {
       if (!e.enabled || !e.content.trim() || left <= 0) continue;
       const title = e.comment || e.keys.slice(0, 3).join('、');

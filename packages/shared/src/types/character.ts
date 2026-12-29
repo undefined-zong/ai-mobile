@@ -185,7 +185,12 @@ export interface Character extends SyncMeta {
   /** 占位立绘用的发色（导入立绘后不再需要） */
   hairColor: string;
   card: StCardFields;
+  /** 绑给Ta的世界书；怎么算用不用见 loreScenes.ts */
   lorebookIds: string[];
+  /** 绑给Ta的世界书只在这些场景用（世界书 id → 场景）；没写的是所有场景 */
+  lorebookScenes?: Record<string, import('../loreScenes.ts').LoreSceneId[]>;
+  /** Ta不用的：全局打开的、所有角色都用的、绑了所有场景的世界书，在这些场景不带（all 是哪里都不带） */
+  lorebookSkips?: Record<string, import('../loreScenes.ts').LoreSceneId[] | 'all'>;
   presetId: string | null;
   /** 立绘（图片在本机素材库，这里只有元数据）；没有时用占位立绘 */
   portraits?: import('./sprite.ts').PortraitSet;

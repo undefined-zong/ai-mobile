@@ -336,7 +336,7 @@ export const useRhythmStore = defineStore('rhythm', () => {
     const economyStatus = c.money?.enabled ? economyStatusText(c) : '';
     return { character: { id: c.id, name: c.name, pronoun: c.pronoun, card: c.card, ...(c.money?.enabled ? { money: c.money } : {}) }, ...(economyStatus ? { economyStatus } : {}), userName: userName(characterId),
       timezone: useEnvironmentStore().settings.timezone, settings: cfg.settings, template,
-      world: worldOf(characterId), people: cfg.people, preset: lib.withLorebooks(lib.presetForUse('rhythm', c), c) ?? null,
+      world: worldOf(characterId), people: cfg.people, preset: lib.taskPreset('rhythm', c) ?? null,
       promises: promiseLines(characterId) };
   }
 
@@ -376,7 +376,7 @@ export const useRhythmStore = defineStore('rhythm', () => {
     const status = ai.status('rhythm');
     if (!status.live) return { ok: false, reason: `「节律」还没接通：${status.reason}`, notConnected: true };
     const lib = useLibraryStore();
-    const preset = lib.withLorebooks(lib.presetForUse('rhythm', c), c);
+    const preset = lib.taskPreset('rhythm', c);
     if (!preset) return { ok: false, reason: '没有节律预设：去"我的 → 预设 → 节律"导入或恢复一个' };
     try {
       const messages = buildRhythmMessages({ task, outfitMode, characterName: c.name, pronoun: c.pronoun, userName: userName(characterId), fills }, preset);

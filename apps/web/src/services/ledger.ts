@@ -27,7 +27,7 @@ import { userNameFor } from './social';
 export type LedgerResult = { ok: true; entry: LedgerEntry } | { ok: false; reason: string };
 
 export function ledgerPreset(character?: Character): Preset | undefined {
-  return useLibraryStore().presetForUse('economy-ledger', character);
+  return useLibraryStore().taskPreset('economy-ledger', character);
 }
 
 export function ledgerStatus(character?: Character): { ok: true } | { ok: false; reason: string } {

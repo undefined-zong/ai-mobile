@@ -364,7 +364,7 @@ export const useHubStore = defineStore('hub', () => {
       const blocks = memoryBlocks(chat, character, Date.now(), timeZone, { proactive: true });
       return [packProactiveContext({ character, chat, persona: personaOf(chat),
         preset: lib.presetForUse('proactive', character) ?? null,
-        lorebooks: character.lorebookIds.map((id) => lib.lorebookById(id)).filter((b) => !!b),
+        lorebooks: lib.lorebooksFor('proactive', character),
         chatLength: chats.list(chat.id).filter((m) => !m.deleted && !m.meta.error && !m.meta.interrupted).length,
         // 消息设置 → 发送条数、已总结的消息不发送：云端主动消息的上下文同样截取
         history: lastN(

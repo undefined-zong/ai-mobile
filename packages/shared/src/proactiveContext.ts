@@ -1,4 +1,5 @@
 import type { Message, MessagePart } from './types/chat.ts';
+import { packLorebooks } from './loreScenes.ts';
 import type { ProactiveContext } from './types/hub.ts';
 
 function partText(p: MessagePart): string {
@@ -43,9 +44,7 @@ export function packProactiveContext(input: ProactiveContext): ProactiveContext 
       blocks: preset.blocks.map(({ extra: _extra, ...block }) => block),
       extra: { assistant_prefill, reasoning_effort, show_thoughts, custom_prompt_post_processing },
     } : null,
-    lorebooks: input.lorebooks.map(({ extra: _extra, entries, ...book }) => ({
-      ...book, entries: entries.map(({ extra: _entryExtra, ...entry }) => entry),
-    })),
+    lorebooks: packLorebooks(input.lorebooks),
     history: input.history.map((m) => ({
       id: m.id, chatId: m.chatId, role: m.role, text: proactiveMessageText(m), parts: [],
       createdAt: m.createdAt, deleted: m.deleted, proactive: m.proactive, read: m.read,

@@ -125,8 +125,8 @@ export const useProactiveStore = defineStore('proactive', () => {
     });
     // 预设里改存下来的消息的正则（作用在"她的回复"上的），同聊天里的回复
     const parsed = parseControlTags(storeRegex(ch, c, r.text, 'assistant', { preset: prompt.preset }), TAGS.filter((k) => k !== 'cg' || c.proactive.allowSelfies));
-    // 表情包按写到的位置夹在字中间（同聊天里的回复）；她绑了的世界书里的才发
-    const parts: MessagePart[] = useStickerStore().replyParts(parsed.visible, parsed.tags, c).filter((p) => p.type !== 'text' || p.text);
+    // 表情包按写到的位置夹在字中间（同聊天里的回复）；这一次带上的世界书里的才发
+    const parts: MessagePart[] = useStickerStore().replyParts(parsed.visible, parsed.tags, c, prompt.loreScene).filter((p) => p.type !== 'text' || p.text);
     let expression: string | null = null;
     for (const { tag } of parsed.tags) {
       if (tag.kind === 'expr') expression = tag.value;

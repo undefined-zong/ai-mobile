@@ -4,15 +4,17 @@ import { showConfirmDialog, showToast } from 'vant';
 import { computed, ref, toRaw, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import LorebookChooser from '@/components/settings/LorebookChooser.vue';
+import LorebookScope from '@/components/settings/LorebookScope.vue';
 import { useDragSort } from '@/composables/useDragSort';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { downloadBlob } from '@/services/backup';
+import { loreScopeLabels } from '@/services/loreScope';
 import { useCharacterStore } from '@/stores/characters';
 import { useLibraryStore } from '@/stores/library';
 
 /**
  * 编辑一本世界书：
- * - 名字、说明、扫描设置；
+ * - 名字、说明、用在哪（全局、场景、角色）、扫描设置；
  * - 条目：添加，点开改；长按一条拖动调顺序（电脑上按住直接拖）；一条（编辑弹层里）或者多选几条能复制一份、
  *   复制到 / 移到别的世界书、导出、删除；
  * - 右上角 ⋯：复制整本、导出整本、删除整本。
@@ -23,8 +25,6 @@ const router = useRouter();
 const lib = useLibraryStore();
 const chars = useCharacterStore();
 const book = computed(() => lib.lorebookById(route.params.id as string));
-/** 绑着这本的角色 */
-const bound = computed(() => chars.list.filter((c) => c.lorebookIds.includes(route.params.id as string)));
 const POSITION: Record<LorePosition, string> = {
   before_char: '角色定义前',
   after_char: '角色定义后',
@@ -177,7 +177,7 @@ function exportFile(entries?: LoreEntry[]) {
 // —— 右上角 ⋯：整本 ——
 const moreOpen = ref(false);
 const actions = [
-  { name: '复制这本世界书', subname: '条目和设置原样带走，复制好再绑给角色', key: 'copy' },
+  { name: '复制这本世界书', subname: '条目和设置原样带走，用在哪要重新选', key: 'copy' },
   { name: '导出世界书文件', subname: '.json，SillyTavern 也能导入', key: 'export' },
   { name: '删除这本世界书', color: 'var(--bad)', key: 'delete' },
 ];
@@ -189,19 +189,16 @@ function onAction(a: { key: string }) {
 function duplicateBook() {
   const copy = book.value && lib.duplicateLorebook(book.value.id);
   if (!copy) return;
-  showToast(`复制好了：「${copy.name}」`);
+  showToast(`复制好了：「${copy.name}」，选好用在哪就生效`);
   void router.replace(`/me/lorebooks/${copy.id}`);
 }
 async function removeBook() {
   const b = book.value;
   if (!b) return;
-  const who = bound.value.map((c) => c.name).join('、');
-  const ok = await confirm(`删除「${b.name}」？`, `里面的 ${b.entries.length} 条会一起删掉。${who ? `现在绑给：${who}，会一起解绑。` : ''}`, '删除');
+  const where = loreScopeLabels(b).join('、');
+  const ok = await confirm(`删除「${b.name}」？`, `里面的 ${b.entries.length} 条会一起删掉。${where ? `现在用在：${where}，删掉以后都不再用。` : ''}`, '删除');
   if (!ok) return;
-  for (const c of bound.value) {
-    c.lorebookIds = c.lorebookIds.filter((id) => id !== b.id);
-    c.updatedAt = Date.now();
-  }
+  chars.forgetLorebook(b.id);
   lib.removeLorebook(b.id);
   showToast('删掉了');
   void router.replace('/me/lorebooks');
@@ -232,7 +229,9 @@ watch(
         <label class="field-label" for="lb-desc">说明（只给自己看）</label>
         <input id="lb-desc" v-model="book.description" class="input" autocomplete="off" @change="book.updatedAt = Date.now()" />
       </div>
-      <van-cell-group inset class="!mt-3">
+      <LorebookScope :book="book" />
+      <div class="group-title">扫描</div>
+      <van-cell-group inset>
         <van-cell title="扫描深度" label="检查最近几条消息里的关键词" center>
           <template #right-icon><van-stepper v-model="book.scanDepth" min="0" /></template>
         </van-cell>
@@ -365,7 +364,7 @@ watch(
     <van-popup v-model:show="sendOpen" position="bottom" round :style="{ maxHeight: '85%' }">
       <div v-if="sending" class="sheet" data-testid="entries-send">
         <div class="sheet-title">把{{ countLabel(sending.entries) }}{{ sending.mode === 'move' ? '移到' : '复制到' }}哪本世界书</div>
-        <p class="text-[12.5px] text-ink-3 mt-1 mb-3 leading-relaxed">放在那本的最后，关键词、位置、开关都不变。绑了那本的角色聊天时才会用到。</p>
+        <p class="text-[12.5px] text-ink-3 mt-1 mb-3 leading-relaxed">放在那本的最后，关键词、位置、开关都不变。什么时候用按那本选的“用在哪”来。</p>
         <LorebookChooser :exclude="[book.id]" @pick="sendTo" />
       </div>
     </van-popup>

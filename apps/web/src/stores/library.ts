@@ -15,9 +15,11 @@ import {
   markerChoices as categoryMarkerChoices,
   markerInsertIndex,
   markerName,
+  loreSceneOf,
   moveLoreEntries,
   parseLorebook,
   parsePresetFile,
+  pickLorebooks,
   repairFlatLoreEntries,
   presetUse,
   PRESET_CATEGORIES,
@@ -28,7 +30,9 @@ import {
   toWorldInfoFile,
   type CopyBlocksResult,
   type Character,
+  type LoreCharacter,
   type LoreEntry,
+  type LoreSceneId,
   type Lorebook,
   type Preset,
   type PresetCategory,
@@ -94,7 +98,7 @@ const TEMPLATES = Object.entries(TEMPLATE_FILES).flatMap(([path, json]) => {
 
 /**
  * App 自带的世界书：src/lorebooks/ 里的 SillyTavern 世界书文件（例如"聊天 · 主动卡片"）。
- * 和自带预设一样第一次打开时放进世界书库，之后能改、能删；删掉的不会再放回来。要绑到角色卡上才生效
+ * 和自带预设一样第一次打开时放进世界书库，之后能改、能删；删掉的不会再放回来。在编辑页选好用在哪（角色、场景、全局）才生效
  */
 const BOOK_FILES = import.meta.glob<unknown>('../lorebooks/*.json', { eager: true, import: 'default' });
 const BOOK_SEEDS: { file: string; book: Lorebook }[] = Object.entries(BOOK_FILES).flatMap(([path, json]) => {
@@ -1516,10 +1520,17 @@ export const useLibraryStore = defineStore('library', () => {
     return lorebooks.value.find((b) => b.id === id);
   }
 
-  /** 任务预设（生图、总结、社媒……）打开了"使用世界书"时，带上这个角色绑定的世界书，拼提示词时按这一次的输入扫描 */
-  function withLorebooks<P extends Preset>(preset: P | undefined, character?: Pick<Character, 'lorebookIds'> | null): (P & { lorebooks?: Lorebook[] }) | undefined {
-    if (!preset || preset.worldInfoEnabled !== true || !character?.lorebookIds?.length) return preset;
-    return { ...preset, lorebooks: character.lorebookIds.map(lorebookById).filter((b): b is Lorebook => !!b) };
+  /** 这个角色在这个场景里用的世界书：绑给Ta的、所有角色在这个场景都用的、全局打开的（规则在 loreScenes.ts）；不属于哪个场景时 scene 给 null */
+  function lorebooksFor(scene: LoreSceneId | null, character?: LoreCharacter | null): Lorebook[] {
+    return pickLorebooks(lorebooks.value, character, scene);
+  }
+
+  /** 任务（生图、总结、社媒……）用的预设：打开了"使用世界书"时带上这一次的世界书，拼提示词时按这一次的输入扫描 */
+  function taskPreset(use: PresetUseId, character?: (Pick<Character, 'presetId'> & LoreCharacter) | null): (Preset & { lorebooks?: Lorebook[] }) | undefined {
+    const preset = presetForUse(use, character);
+    if (preset?.worldInfoEnabled !== true) return preset;
+    const books = lorebooksFor(loreSceneOf(use), character);
+    return books.length ? { ...preset, lorebooks: books } : preset;
   }
 
   function addPreset(p: Preset) {
@@ -1697,12 +1708,13 @@ export const useLibraryStore = defineStore('library', () => {
     return book.entries.at(-1);
   }
 
-  /** 复制一整本，条目和设置原样保留；副本还没绑给谁 */
+  /** 复制一整本，条目和设置原样保留；副本还没选用在哪（角色、场景、全局都不带过来，免得同样的内容发两遍） */
   function duplicateLorebook(id: string): Lorebook | undefined {
     const src = lorebookById(id);
     if (!src) return undefined;
     const now = Date.now();
-    return addLorebook({ ...clone(src), id: uid('lb'), createdAt: now, updatedAt: now, name: `${src.name}（副本）` });
+    const { global: _g, scenes: _s, ...rest } = clone(src);
+    return addLorebook({ ...rest, id: uid('lb'), createdAt: now, updatedAt: now, name: `${src.name}（副本）` });
   }
 
   /** 把几条复制到一本世界书（可以是同一本：副本放在原来那条后面） */
@@ -1763,7 +1775,8 @@ export const useLibraryStore = defineStore('library', () => {
     setUse,
     usesOf,
     lorebookById,
-    withLorebooks,
+    lorebooksFor,
+    taskPreset,
     addPreset,
     duplicatePreset,
     seedOf,

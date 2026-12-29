@@ -29,10 +29,10 @@ import { memoriesText, userNameFor } from './social';
 
 export type DiaryResult = { ok: true; entry: DiaryEntry } | { ok: false; reason: string };
 
-/** "日记"用途选中的预设（带上角色绑定的世界书） */
+/** "日记"用途选中的预设（带上这一次的世界书） */
 export function diaryPreset(character?: Character): Preset | undefined {
   const lib = useLibraryStore();
-  return lib.withLorebooks(lib.presetForUse('diary', character), character);
+  return lib.taskPreset('diary', character);
 }
 
 /** 日记能不能调模型（API 接通了、有日记预设）；不能时说明原因 */

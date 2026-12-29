@@ -103,7 +103,7 @@ export async function packConsolidation(characterId: string, now = Date.now()): 
     character: { name: c.name, pronoun: c.pronoun },
     userName: personaOf(chat).name,
     timezone: useEnvironmentStore().settings.timezone,
-    preset: lib.withLorebooks(lib.presetForUse('consolidate', c), c) ?? null,
+    preset: lib.taskPreset('consolidate', c) ?? null,
     packedAt: now,
     mergeGroups,
     rollups,

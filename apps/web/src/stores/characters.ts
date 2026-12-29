@@ -1,4 +1,4 @@
-import { ADDED_PROACTIVE_TRIGGERS, characterPronoun, normalizeAnniversaries, normalizeCharacterMoney, normalizeExpression, slotAt, worldOf, type Anniversary, type Character } from '@app/shared';
+import { ADDED_PROACTIVE_TRIGGERS, characterPronoun, clearLore, normalizeAnniversaries, normalizeCharacterMoney, normalizeExpression, setLoreAll, setLoreScene, slotAt, worldOf, type Anniversary, type Character, type Lorebook, type LoreSceneId } from '@app/shared';
 import { defineStore } from 'pinia';
 import { reactive, ref } from 'vue';
 import { autoSave, getAll, write } from '@/db/idb';
@@ -91,6 +91,25 @@ export const useCharacterStore = defineStore('characters', () => {
     if (c) Object.assign(c, { presetId, updatedAt: Date.now() });
   }
 
+  /** 这个角色所有场景都用这本世界书 / 哪里都不用（全局打开的也能单独让Ta不用） */
+  function bindLorebook(id: string, book: Lorebook, on: boolean) {
+    const c = byId(id);
+    if (c) Object.assign(c, setLoreAll(book, c, on), { updatedAt: Date.now() });
+  }
+
+  /** 这个角色在这一个场景里用 / 不用这本世界书，别的场景不变 */
+  function bindLoreScene(id: string, book: Lorebook, scene: LoreSceneId, on: boolean) {
+    const c = byId(id);
+    if (c) Object.assign(c, setLoreScene(book, c, scene, on), { updatedAt: Date.now() });
+  }
+
+  /** 世界书删掉了：去掉每个角色身上和它有关的设置 */
+  function forgetLorebook(bookId: string) {
+    for (const c of list.value) {
+      if (c.lorebookIds.includes(bookId) || c.lorebookSkips?.[bookId]) Object.assign(c, clearLore(bookId, c), { updatedAt: Date.now() });
+    }
+  }
+
   /** 换表情：她自己的表情（名字或 id）直接用；程序说的情绪（smile、shy……）按名字对到她的表情上；对不上的不换 */
   function setExpression(id: string, value: string) {
     const v = normalizeExpression(value, byId(id)?.portraits);
@@ -129,5 +148,5 @@ export const useCharacterStore = defineStore('characters', () => {
     if (c) c.relationship.affection = Math.max(0, Math.min(100, c.relationship.affection + delta));
   }
 
-  return { list, expression, expressionSeq, pose, hydrate, byId, isDemo, add, remove, setPreset, setExpression, setPose, saveAnniversary, removeAnniversary, bumpAffection };
+  return { list, expression, expressionSeq, pose, hydrate, byId, isDemo, add, remove, setPreset, bindLorebook, bindLoreScene, forgetLorebook, setExpression, setPose, saveAnniversary, removeAnniversary, bumpAffection };
 });

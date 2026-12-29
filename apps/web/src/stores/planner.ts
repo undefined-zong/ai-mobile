@@ -193,10 +193,10 @@ export const usePlannerStore = defineStore('planner', () => {
   function context(personaId: string): PlannerContext | null {
     const p = usePersonaStore().byId(personaId);
     if (!p?.planner?.enabled) return null;
-    const preset = useLibraryStore().presetForUse('planner');
-    if (!preset) return null;
     const s = p.planner;
     const c = useCharacterStore().byId(s.characterId);
+    const preset = useLibraryStore().taskPreset('planner', c);
+    if (!preset) return null;
     return {
       persona: { id: p.id, name: p.name, description: p.description },
       character: c ? { name: c.name, pronoun: c.pronoun, description: (c.card?.description ?? '').slice(0, 300) } : null,

@@ -5,14 +5,17 @@ import {
   getLocation,
   getScene,
   isRealPlace,
+  loreSceneOf,
   parseControlTags,
   parseDeviceBlock,
+  sceneUse,
   substituteMacros,
   type Character,
   type Chat,
   type ChatImport,
   type ParsedChat,
   type ImageMode,
+  type LoreSceneId,
   type Message,
   type MessagePart,
   type MessageRole,
@@ -120,10 +123,10 @@ const WINDOW_CAP = 3000;
 
 /**
  * 一条回复写完时，正文和标签变成的气泡和卡片：表情包、歌曲卡、配图卡、邀请卡、玩具卡、来电卡，[choice:] 的选项。
- * free：在聊天里（不在一起做事），玩具指令才出卡片
+ * free：在聊天里（不在一起做事），玩具指令才出卡片；lore：这一轮算哪个场景，表情包按它带上的世界书找
  */
-function tagCards(parsed: ParsedReply, character: Character, o: { image: SecondaryImageChoice; sceneArt?: boolean; free: boolean }) {
-  const parts: MessagePart[] = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
+function tagCards(parsed: ParsedReply, character: Character, o: { image: SecondaryImageChoice; sceneArt?: boolean; free: boolean; lore: LoreSceneId | null }) {
+  const parts: MessagePart[] = useStickerStore().replyParts(parsed.visible, parsed.tags, character, o.lore);
   const toySteps: TimedCommand[] = [];
   let choices: string[] | undefined;
   let call = false;
@@ -572,7 +575,7 @@ export const useChatStore = defineStore('chat', () => {
             if (!msg) return;
             const parsed = parseControlTags(full, mainTags);
             msg.text = parsed.visible.trimStart();
-            msg.parts = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
+            msg.parts = useStickerStore().replyParts(parsed.visible, parsed.tags, character, prompt.loreScene);
             opts.onParsed?.(parsed, false);
             const expr = [...parsed.tags].reverse().find((t) => t.tag.kind === 'expr')?.tag;
             if (expr && 'value' in expr) {
@@ -596,7 +599,7 @@ export const useChatStore = defineStore('chat', () => {
       let parsed = parseControlTags(raw, mainTags);
       msg.text = parsed.visible.trim();
       // 主回复先显示完整正文，再交给副对话；副对话写的只往末尾追加
-      msg.parts = useStickerStore().replyParts(parsed.visible, parsed.tags, character);
+      msg.parts = useStickerStore().replyParts(parsed.visible, parsed.tags, character, prompt.loreScene);
       msg.meta.error = undefined;
       msg.meta.errorDetail = undefined;
       msg.meta.interrupted = undefined;
@@ -641,7 +644,7 @@ export const useChatStore = defineStore('chat', () => {
       msg.updatedAt = Date.now();
       opts.onParsed?.(parsed, true);
       opts.onText?.(msg.text);
-      const cards = tagCards(parsed, character, { image, sceneArt: opts.sceneArt, free: scene.id === 'free' });
+      const cards = tagCards(parsed, character, { image, sceneArt: opts.sceneArt, free: scene.id === 'free', lore: prompt.loreScene });
       const { parts, toySteps } = cards;
       if (cards.choices) msg.meta.choices = cards.choices;
       if (cards.call) {
@@ -753,7 +756,7 @@ export const useChatStore = defineStore('chat', () => {
     msg.text = parsed.visible.trim();
     const expr = [...parsed.tags].reverse().find((t) => t.tag.kind === 'expr')?.tag;
     if (expr && 'value' in expr) msg.expression = expr.value;
-    const cards = tagCards(parsed, character, { image: {}, free: scene.id === 'free' });
+    const cards = tagCards(parsed, character, { image: {}, free: scene.id === 'free', lore: loreSceneOf(sceneUse(scene.id) ?? 'chat') });
     msg.parts = cards.parts;
     msg.meta.choices = cards.choices;
     msg.meta.relayJob = undefined;

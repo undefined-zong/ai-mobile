@@ -36,6 +36,7 @@ import { useAppStore } from '@/stores/app';
 import { useAppearanceStore } from '@/stores/appearance';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
+import { useLibraryStore } from '@/stores/library';
 import { useMemoryStore } from '@/stores/memory';
 import { useMessageSettingsStore } from '@/stores/messageSettings';
 import { useRhythmStore } from '@/stores/rhythm';
@@ -51,6 +52,7 @@ const route = useRoute();
 const router = useRouter();
 const chatStore = useChatStore();
 const chars = useCharacterStore();
+const lib = useLibraryStore();
 const app = useAppStore();
 
 const chatId = computed(() => route.params.id as string);
@@ -537,7 +539,7 @@ const moreActions = computed(() => [
   { name: '角色设定', subname: character.value?.name, key: 'character' },
   { name: '导入聊天记录', subname: `SillyTavern .jsonl · 已导入 ${chat.value?.imports?.length ?? 0} 份，点此查看`, key: 'import' },
   { name: '记忆本', subname: `${characterPronoun(character.value)}记得的事，可以改`, key: 'memory' },
-  { name: '世界书', subname: `已绑定 ${character.value?.lorebookIds.length ?? 0} 本 · 添加或更换`, key: 'lore' },
+  { name: '世界书', subname: `平时聊天用着 ${lib.lorebooksFor('free', character.value).length} 本 · 添加或更换`, key: 'lore' },
   { name: '预设', subname: presetLine.value, key: 'preset' },
   {
     name: '整理这段聊天',

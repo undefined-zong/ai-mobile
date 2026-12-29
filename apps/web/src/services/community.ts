@@ -109,9 +109,9 @@ export function communityMemoryLines(character: Character): { text: string; at: 
 
 // —— 能不能调 ——
 
-/** 使用"社群"用途选中的预设。 */
-export function communityPreset(): Preset | undefined {
-  return useLibraryStore().presetForUse('community');
+/** 使用"社群"用途选中的预设；角色自己发帖、回应时给角色（带上Ta的世界书）。 */
+export function communityPreset(character?: Character): Preset | undefined {
+  return useLibraryStore().taskPreset('community', character);
 }
 
 /** 社群能不能调模型（"社媒"的 API 接通了、有社群预设）；不能时说明原因 */
@@ -246,7 +246,7 @@ export function memberPost(communityId: string, characterId: string, opts: { id?
     if (!c || !ch || !c.members.includes(characterId)) return { ok: false, reason: `${characterPronoun(ch)}不在这个社群里` };
     const status = communityStatus();
     if (!status.ok) return status;
-    const preset = communityPreset()!;
+    const preset = communityPreset(ch)!;
     const now = Date.now();
     const { value, result } = await ask(communityMemberPostInput({ ...contextOf(c, preset), feed: communityFeedText(c.id, { characterId: ch.id }) }, socialContextOf(ch, null), now), preset, parseCommunityBatch);
     const [post] = store.addPosts(postsFromDrafts(value.slice(0, 1), {
@@ -444,7 +444,7 @@ export function memberReact(postId: string, characterId: string, kind: 'new' | '
     if (!p || !c || !ch) return { ok: false, reason: '这一帖不在了' };
     const status = communityStatus();
     if (!status.ok) return status;
-    const preset = communityPreset()!;
+    const preset = communityPreset(ch)!;
     const userName = userNameFor(characterId);
     const timeZone = useEnvironmentStore().settings.timezone;
     const chat = useChatStore().chatOfCharacter(characterId);
