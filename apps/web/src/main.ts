@@ -22,7 +22,7 @@ import { useAiStore } from './stores/ai';
 import { useAppStore } from './stores/app';
 import { useCharacterStore } from './stores/characters';
 import { useChatStore } from './stores/chat';
-import { useLibraryStore } from './stores/library';
+import { seedRecord, useLibraryStore } from './stores/library';
 import { useProactiveStore } from './stores/proactive';
 import { useSoupStore } from './stores/soups';
 import { useDecorStore } from './stores/decor';
@@ -183,6 +183,7 @@ void hydrated.then(async (results) => {
   await startSyncTracking({
     busy: () => Object.values(chats.streams).some(Boolean),
     hold: (store, key) => (store === 'chats' && !!chats.streams[key]) || (store === 'chatMessages' && !!chats.streams[splitMsgKey(key)?.[0] ?? '']),
+    seed: seedRecord,
   });
   // 图片缓存：这台设备上很久没看过、云端有一份的图片和语音清掉（用到时再下载）
   void startAssetCache();
