@@ -56,7 +56,7 @@ import { clock } from '@/utils/time';
  * - 专注：她不说话，但一直在（换表情、偶尔打瞌睡）；她的进度自己走，会卡住；你可以传纸条、喊"我卡住了"、看她一眼；
  * - 一段专注结束（番茄到点、倒计时到点、正计时你点了休息）：她报自己的进度、夸你做完的事、回纸条；休息时直接在这里聊；
  * - 结束：她说今天的总结和一两句自习日记，聊天里发一张学习卡片，分隔写"结束连线 · 学了 N 分钟"。
- * 她说的每句话都来自「陪伴 · 快速」（这个场景的功能预设 + 这一次的输入），和你说的话一起存进聊天。
+ * 她说的每句话都来自「陪伴学习」的 API（这个场景的功能预设 + 这一次的输入），和你说的话一起存进聊天。
  * 没接通时不出演示台词，界面写明原因。计时按时间戳算，锁屏、切后台回来都对得上。
  *
  * 生图（设计文档 §10.3）：用"陪伴学习"的生图预设。专注开始时画一张她专心的样子（今天同一个地方、同一身衣服、同一种画幅画过的直接用），
@@ -711,7 +711,7 @@ async function drawMine(priority: 'user' | 'auto') {
   }
 }
 
-// —— 她说的话：都来自「陪伴 · 快速」，存进聊天；你说的话显示在你那边的气泡里 ——
+// —— 她说的话：都来自「陪伴学习」的 API，存进聊天；你说的话显示在你那边的气泡里 ——
 const herLine = ref('');
 const lineUntil = ref(0);
 const myLine = ref('');
@@ -1136,7 +1136,7 @@ const herPct = computed(() => Math.round(herProgress.value));
               <div v-if="notConnected" class="notice">
                 <span class="i-lucide-plug-zap shrink-0" />
                 <span class="flex-1 min-w-0">{{ notConnected }}</span>
-                <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+                <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=study')">去设置</button>
               </div>
               <div v-if="artIssue && phase === 'done'" class="notice">
                 <span class="i-lucide-image-off shrink-0" />
@@ -1272,7 +1272,7 @@ const herPct = computed(() => Math.round(herProgress.value));
             <StudyBubble v-if="shownLine || stream" side="her" :text="shownLine" :typing="!!stream && !streamingText" :to="chatLink" :label="`去和${her.name}聊天`" />
             <div v-if="notConnected" class="mini-notice">
               <span class="i-lucide-plug-zap shrink-0" /><span class="flex-1 min-w-0">{{ notConnected }}</span>
-              <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+              <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=study')">去设置</button>
             </div>
             <div v-if="artIssue" class="mini-notice" data-testid="art-issue">
               <span class="i-lucide-image-off shrink-0" /><span class="flex-1 min-w-0">{{ artIssue.text }}</span>

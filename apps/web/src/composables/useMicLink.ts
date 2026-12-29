@@ -14,7 +14,7 @@ import { clock } from '@/utils/time';
  * 连麦（设计文档 §9.4；共同的家做家务时也用，§9.12）：说话她就听得到，她用自己的声音回你。下面按哄睡写，别的场景用 tasks / input 换掉：
  * 和语音通话（composables/useVoiceCall.ts）一样：说话检测 → 语音识别 → 她流式回复 → 按句合成、边合成边播；
  * 你一开口她就停（"我的 → 语音"里能关），聊天里只留她说出口的部分。不一样的是：
- * - 她的话由「陪伴 · 快速」按"哄睡"功能预设写：回你是 sleep-call，你安静久了她低语一句是 sleep-whisper（一次比一次隔得久，三句以后就不说了）；
+ * - 她的话由这个场景的 API（agent）按"哄睡"功能预设写：回你是 sleep-call，你安静久了她低语一句是 sleep-whisper（一次比一次隔得久，三句以后就不说了）；
  * - 她的声音和讲故事、晚安共用场景里的一路（newSpeech：同一时间只有一段，低语的音色和语速），白噪音、音乐在她说话时压低；
  * - 连上以后换到故事、白噪音、音乐也不断；她讲故事时你开口（识别出来不是回声），故事先停下来听你说；
  * - 定时到点、离开哄睡时挂断，麦克风随之关掉；连着时屏幕保持常亮（网页熄屏后就听不到了）；
@@ -55,8 +55,8 @@ export interface MicLinkOptions {
   input?(kind: 'open' | 'reply' | 'whisper', info: { context: string; linked: string; quietMin: number }): string;
   /** 她的话按哪个用途的预设写（心跳的连麦用"心跳 · 语音"）；不给按场景的功能预设 */
   use?: PresetUseId;
-  /** 用哪个功能的 API（休息用「休息」）；不给用「陪伴 · 快速」 */
-  agent?: AgentRole;
+  /** 用哪个功能的 API：这个场景自己的那一项（哄睡用「哄睡」，心跳的连麦用「心跳 · 语音」） */
+  agent: AgentRole;
   /** 这一次另外打开的预设触发条件（每次她开口前问一次） */
   flags?(): string[];
   /** 能执行哪些标签（不给只换表情） */
@@ -83,8 +83,8 @@ export function useMicLink(opts: MicLinkOptions) {
   const chat = useChatStore();
   const ai = useAiStore();
   const voice = useVoiceStore();
-  const agent = opts.agent ?? 'companion';
-  const companion = computed(() => ai.status(agent));
+  const agent = opts.agent;
+  const llmStatus = computed(() => ai.status(agent));
   const sttStatus = computed(() => ai.status('stt'));
 
   const state = reactive({
@@ -274,8 +274,8 @@ export function useMicLink(opts: MicLinkOptions) {
   async function herTurn(kind: 'open' | 'reply' | 'whisper', custom?: { name: string; input: string }) {
     const id = opts.chatId.value;
     if (!id || !state.on) return;
-    if (!companion.value.live) {
-      state.llmIssue = `「${AGENT_META[agent].label}」还没接通：${companion.value.reason}`;
+    if (!llmStatus.value.live) {
+      state.llmIssue = `「${AGENT_META[agent].label}」还没接通：${llmStatus.value.reason}`;
       return;
     }
     // 聊天里还有一条在生成（故事还在写、刚才在聊天页发的）：停掉，等它收尾

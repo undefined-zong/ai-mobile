@@ -66,7 +66,7 @@ import { parseVideoLink } from '@/utils/videoLink';
  *   （components/scene/FloatVideo.vue：像健身的计时器那样拖着走，能调大小、能全屏，位置和大小记在本机）；
  *   她看不到画面，只知道标题和 UP 主（meal-watch）。
  * 识图看饭照的说明在"一起吃饭"功能预设的"识图看饭照"一块里；照片发进聊天（带着识图看到的），之后的每一轮、总结都知道你吃了什么。
- * 她说的每句话都来自「陪伴 · 快速」（"一起吃饭"功能预设 + 这一次的场景任务），存进聊天；吃完发一张饭卡（吃了什么、怎么吃的、照片、这次画的她）。
+ * 她说的每句话都来自「一起吃饭」的 API（"一起吃饭"功能预设 + 这一次的场景任务），存进聊天；吃完发一张饭卡（吃了什么、怎么吃的、照片、这次画的她）。
  * 没接通时不出演示台词，界面写明原因。
  */
 type Phase = 'setup' | 'prep' | 'eat' | 'done';
@@ -378,7 +378,7 @@ async function previewSession(start: number) {
   else showToast('本机找不到这几张图了');
 }
 
-// —— 她说的话：都来自「陪伴 · 快速」，存进聊天 ——
+// —— 她说的话：都来自「一起吃饭」的 API，存进聊天 ——
 const herLine = ref('');
 const notConnected = ref('');
 const stream = computed(() => (chatId.value ? chat.streams[chatId.value] : undefined));
@@ -654,6 +654,7 @@ function toggleReadAloud() {
 }
 
 const link = useMicLink({
+  agent: 'meal',
   chatId,
   character: her,
   userName,
@@ -888,7 +889,7 @@ const figureHidden = computed(() => {
               <div v-if="notConnected" class="notice">
                 <span class="i-lucide-plug-zap shrink-0" />
                 <span class="flex-1 min-w-0">{{ notConnected }}</span>
-                <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+                <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=meal')">去设置</button>
               </div>
 
               <!-- 开始前 -->
@@ -1044,7 +1045,7 @@ const figureHidden = computed(() => {
             <StudyBubble v-if="shownLine || stream" side="her" :text="shownLine" :typing="!!stream && !streamingText" />
             <div v-if="notConnected" class="mini-notice">
               <span class="i-lucide-plug-zap shrink-0" /><span class="flex-1 min-w-0">{{ notConnected }}</span>
-              <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+              <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=meal')">去设置</button>
             </div>
             <div v-if="artIssue" class="mini-notice" data-testid="art-issue">
               <span class="i-lucide-image-off shrink-0" /><span class="flex-1 min-w-0">{{ artIssue.text }}</span>

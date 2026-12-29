@@ -43,7 +43,7 @@ import { parseVideoLink } from '@/utils/videoLink';
  *   蓝牙心率只有安卓。iPhone 的心率、准确的消耗靠手表的数据（"我的 → 手表数据"：快捷指令或 Health Auto Export），练完补上；也能手动填。
  * - 练的时候：整屏立绘，一个半透明的圆形计时器（照计划练：每组的计时、组间休息倒计时；随便动动：时长），按住能拖到哪儿都行、记住位置；
  *   下面是现在这个动作，怎么做直接展开着（开练了就不用再点）、心率、消耗、步数、距离；最下面连麦、跟她说一句。
- * - 她说的话（开练、做完一个动作、练了一段时间、边练边聊、点开了视频、结束）都来自「陪伴 · 快速」按"健身"功能预设，存进聊天；可以让她读出来。
+ * - 她说的话（开练、做完一个动作、练了一段时间、边练边聊、点开了视频、结束）都来自「健身」的 API，按"健身"功能预设，存进聊天；可以让她读出来。
  * - 连麦（最下面输入框左边；开始前、练完在最下面那排按钮左边。composables/useMicLink.ts，和共同的家、一起吃饭一样）：
  *   手上忙着，说话她就听得到、用她的声音回你（fit-call）；连着的时候开练、做完一个动作、练了一段时间、练完她也在麦里说，不另外念。
  * - 音乐、视频（右上角，喇叭下面竖着排，同一起吃饭）：音乐是网易云的歌单（PlaylistMusic，播放器 fitMusic），她说话时压低；
@@ -247,7 +247,7 @@ const kcalLive = computed(() => {
 });
 const paceLive = computed(() => (gps.state.km >= 0.05 ? paceText(activeSec.value / gps.state.km) : `--'--"`));
 
-// —— 她说的话：都来自「陪伴 · 快速」，存进聊天 ——
+// —— 她说的话：都来自「健身」的 API，存进聊天 ——
 const herLine = ref('');
 const notConnected = ref('');
 const stream = computed(() => (chatId.value ? chat.streams[chatId.value] : undefined));
@@ -675,6 +675,7 @@ function linkContext(): string {
   return [whatLine(), doingLine(), paused.value ? '暂停着' : '', ...statsLines(), watchLine()].filter(Boolean).join('\n');
 }
 const link = useMicLink({
+  agent: 'exercise',
   chatId,
   character: her,
   userName,
@@ -1008,7 +1009,7 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
               <div v-if="notConnected" class="notice">
                 <span class="i-lucide-plug-zap shrink-0" />
                 <span class="flex-1 min-w-0">{{ notConnected }}</span>
-                <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+                <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=exercise')">去设置</button>
               </div>
 
               <!-- 开始前 -->
@@ -1202,7 +1203,7 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
             <StudyBubble v-if="shownLine || stream" side="her" :text="shownLine" :typing="!!stream && !streamingText" :to="chatLink" :label="`去和${her.name}聊天`" />
             <div v-if="notConnected" class="mini-notice">
               <span class="i-lucide-plug-zap shrink-0" /><span class="flex-1 min-w-0">{{ notConnected }}</span>
-              <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+              <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=exercise')">去设置</button>
             </div>
           </div>
 

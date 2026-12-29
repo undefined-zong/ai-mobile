@@ -28,13 +28,13 @@ import { clock, hhmm } from '@/utils/time';
  * 一次只摆出"下一件"（过了时间的 → 该做了的 → 拖着的 → 还没到时候的），其余收成一排"接下来"，点一下换上来；她先开口说的也是这一件。
  * - 点"开始"开始做：计时，可以放歌（挑歌单）、边做边和她聊（打字，或者连麦说话）；做饭时能看今天计划里的菜谱；
  *   聊天同其他场景的气泡：她的话只在上面那个气泡里，你刚说的一句浮在面板上沿右边冒一会儿（SceneShell 的 mine），面板里不放对话；
- * - 做完打勾（开始以后点"做完了"，或者直接点卡片右上角的圈）：她具体地夸你（「陪伴 · 快速」按"共同的家"功能预设的"做完了"一块）；
+ * - 做完打勾（开始以后点"做完了"，或者直接点卡片右上角的圈）：她具体地夸你（「共同的家」的 API 按"共同的家"功能预设的"做完了"一块）；
  * - "晚点做"是拖一次：她按这件家务"没做时她会怎样"来反应（嫌弃、不肯出门、有点失落……）；拖几次她都记着；
  * - 做完、拖延都发一张家务卡片进聊天（总结时会记成你的习惯），离开时那一段记"做完了几件家务"。
  * 今天的情况也写进聊天、通话、主动消息的提示词（"家务和健康"那一块），所以平时聊天她也知道你没洗澡、衣服拖着没洗。
  * 健康计划里要提前做的饭（晚饭多做一份当明天的便当、睡前泡隔夜燕麦）也作为今天临时的家务列在这里，做的时候能看怎么做，
  * 拖着不做时她提醒你照备案来。
- * 没接通「陪伴 · 快速」时照样能勾，她不说话，界面写明原因。
+ * 没接通「共同的家」时照样能勾，她不说话，界面写明原因。
  * 从她在聊天里发的邀请卡（[home:洗衣服]，带 ?chore=）进来时，先摆出她点名的那一件。
  */
 const app = useAppStore();
@@ -148,12 +148,12 @@ function subOf(it: ChoreItem): string {
   return parts.filter(Boolean).join(' · ');
 }
 
-// —— 她说的话：都来自「陪伴 · 快速」，存进聊天 ——
-const companion = computed(() => ai.status('companion'));
-/** 「陪伴 · 快速」没接通的原因（接通了是空的） */
-const companionIssue = computed(() => {
-  const c = companion.value;
-  return c.live ? '' : `「陪伴 · 快速」还没接通：${c.reason}。照样能勾，${her.value.pronoun}先不说话`;
+// —— 她说的话：都来自「共同的家」的 API，存进聊天 ——
+const llmStatus = computed(() => ai.status('home'));
+/** 「共同的家」没接通的原因（接通了是空的） */
+const llmIssue = computed(() => {
+  const c = llmStatus.value;
+  return c.live ? '' : `「共同的家」还没接通：${c.reason}。照样能勾，${her.value.pronoun}先不说话`;
 });
 const notConnected = ref('');
 const herLine = ref('');
@@ -331,6 +331,7 @@ function nowLine(): string {
   return `${parts.join('，')}。`;
 }
 const link = useMicLink({
+  agent: 'home',
   chatId,
   character: her,
   userName,
@@ -403,10 +404,10 @@ onBeforeUnmount(() => {
       <RouterLink :to="settingsLink" class="pill-btn" aria-label="家务设置"><span class="i-lucide-settings-2" /></RouterLink>
     </template>
 
-    <div v-if="enabled && (notConnected || companionIssue)" class="notice" data-testid="home-notice">
+    <div v-if="enabled && (notConnected || llmIssue)" class="notice" data-testid="home-notice">
       <span class="i-lucide-plug-zap shrink-0" />
-      <span class="flex-1 min-w-0">{{ notConnected || companionIssue }}</span>
-      <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+      <span class="flex-1 min-w-0">{{ notConnected || llmIssue }}</span>
+      <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=home')">去设置</button>
     </div>
 
     <!-- 没开家务系统 -->

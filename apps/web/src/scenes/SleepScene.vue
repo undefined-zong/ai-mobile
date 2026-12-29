@@ -39,7 +39,7 @@ import { clock, hhmm } from '@/utils/time';
  * 立绘在每种画面里怎么摆各记各的（卧室、连麦、故事各一条，场景里每个睡前的地方各一条）：在"我的 → 立绘调试"打开后，
  * 进到那个画面对着真正的背景拖立绘上的抓手。
  * 定时到点她说最后一句晚安、挂断连麦、白噪音和音乐慢慢变小、她也睡着；第二天早上她来电叫醒你（主动消息的"叫醒来电"）。
- * 她说的话都由「陪伴 · 快速」按功能预设写，用"语音合成"的 API 读出来，同一时间只有一段；她说话时白噪音和音乐压低一点。
+ * 她说的话都由「哄睡」的 API 按功能预设写，用"语音合成"的 API 读出来，同一时间只有一段；她说话时白噪音和音乐压低一点。
  * 没接通时写明原因，不出演示台词；语音合成没接通时字幕照常、不出声。
  */
 type Mode = 'home' | 'mic' | 'story' | 'scene';
@@ -113,7 +113,7 @@ watch([timerMin, whispers, voiceCmd, longMin], () => {
 });
 
 // —— 接没接通 ——
-const companionStatus = computed(() => ai.status('companion'));
+const llmStatus = computed(() => ai.status('sleep'));
 const voiceLive = computed(() => ttsLiveFor(her.value));
 const voiceError = ref('');
 
@@ -522,7 +522,7 @@ async function longPart(L: LongRun, want: { first: boolean; last: boolean }) {
   story.writing = false;
   if (r === null) {
     // 写好的照常读完；还没有字时原因在字幕的位置，没接通的原因在提示条里
-    if (story.sentences.length && companionStatus.value.live) storyIssue.value = `长故事没接着写下去：${lastFail || '没有写出来'}`;
+    if (story.sentences.length && llmStatus.value.live) storyIssue.value = `长故事没接着写下去：${lastFail || '没有写出来'}`;
     storyEnd();
     return;
   }
@@ -627,6 +627,7 @@ function storyCommand(said: string): boolean {
 
 // —— 连麦：说话她就听得到，小声回你；故事里只听口令 ——
 const link = useMicLink({
+  agent: 'sleep',
   chatId,
   character: her,
   userName,
@@ -878,7 +879,7 @@ async function goNight(say: boolean) {
   lightsOff.value = true;
   if (say) {
     line.value = '';
-    if (companionStatus.value.live) await herSays('sleep-end', `${nowLine()}定时到了。`, { cue: '晚安', speedFactor: 0.8 });
+    if (llmStatus.value.live) await herSays('sleep-end', `${nowLine()}定时到了。`, { cue: '晚安', speedFactor: 0.8 });
   }
   // 说完晚安以后不再重新开始计时
   sleepAt.value = null;
@@ -919,11 +920,11 @@ onBeforeUnmount(() => {
   sleepMusic.stop();
 });
 
-/** 提示条：「陪伴 · 快速」没接通（三种画面都要用）；连麦里她没回上；没有声音 */
+/** 提示条：「哄睡」没接通（三种画面都要用）；连麦里她没回上；没有声音 */
 const notices = computed(() => {
   const out: { text: string; to: string; icon: string }[] = [];
-  if (!companionStatus.value.live) out.push({ text: `「陪伴 · 快速」还没接通：${companionStatus.value.reason}`, to: '/me/api?feature=companion', icon: 'i-lucide-plug-zap' });
-  else if (mode.value === 'mic' && link.state.llmIssue) out.push({ text: link.state.llmIssue, to: '/me/api?feature=companion', icon: 'i-lucide-plug-zap' });
+  if (!llmStatus.value.live) out.push({ text: `「哄睡」还没接通：${llmStatus.value.reason}`, to: '/me/api?feature=sleep', icon: 'i-lucide-plug-zap' });
+  else if (mode.value === 'mic' && link.state.llmIssue) out.push({ text: link.state.llmIssue, to: '/me/api?feature=sleep', icon: 'i-lucide-plug-zap' });
   if (!voiceLive.value || voiceError.value) out.push({ text: voiceError.value || `没有声音：语音合成还没接通，或者还没给${her.value.name}选音色（字幕照常）`, to: '/me/voice', icon: 'i-lucide-volume-x' });
   return out;
 });

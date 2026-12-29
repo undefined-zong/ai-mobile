@@ -458,7 +458,7 @@ function clean(v: unknown, max: number): string {
 
 function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string; agent?: boolean; cue?: string } = {}) {
   chat.push(chatId.value, role, [{ type: 'text', text }], {
-    meta: { scene: 'game', cue: extra.cue ?? '装修小屋', ...(extra.agent ? { agent: 'companion' as const } : {}) },
+    meta: { scene: 'game', cue: extra.cue ?? '装修小屋', ...(extra.agent ? { agent: 'game' as const } : {}) },
     expression: extra.expression ?? null,
   });
   if (extra.expression) chars.setExpression(her.value.id, extra.expression);

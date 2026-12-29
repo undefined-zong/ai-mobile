@@ -193,7 +193,7 @@ function tdInput(extra: (string | false)[]): string {
 
 function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string; agent?: boolean; cue?: string } = {}) {
   chat.push(chatId.value, role, [{ type: 'text', text }], {
-    meta: { scene: 'game', cue: extra.cue ?? cue.value, ...(extra.agent ? { agent: 'companion' as const } : {}) },
+    meta: { scene: 'game', cue: extra.cue ?? cue.value, ...(extra.agent ? { agent: 'game' as const } : {}) },
     expression: extra.expression ?? null,
   });
   if (extra.expression) chars.setExpression(her.value.id, extra.expression);
@@ -571,7 +571,7 @@ function again() {
     <div class="p-4">
       <div class="text-[15px] font-600">真心话大冒险用哪个预设</div>
       <p class="text-[12.5px] text-ink-3 mt-1 mb-3 leading-relaxed">
-        出题、选真心话还是大冒险、回答、反应，每一步一块（「陪伴 · 快速」的模型）。尺度也是预设里的块：填了"真心话大冒险的尺度"的那几块按顺序列在开局前，改内容就改了这个尺度出什么样的题，加一块就多一个尺度。自带"一起游戏 · 真心话大冒险"，可以复制一份改。
+        出题、选真心话还是大冒险、回答、反应，每一步一块（「一起游戏」的模型）。尺度也是预设里的块：填了"真心话大冒险的尺度"的那几块按顺序列在开局前，改内容就改了这个尺度出什么样的题，加一块就多一个尺度。自带"一起游戏 · 真心话大冒险"，可以复制一份改。
       </p>
       <PresetPicker :model-value="lib.useChoice(USE)" category="feature" :first="tdFirst" @update:model-value="(id) => id && lib.setUse(USE, id)" />
     </div>

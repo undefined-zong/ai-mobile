@@ -8,6 +8,7 @@ import {
   loreSceneOf,
   parseControlTags,
   parseDeviceBlock,
+  sceneAgent,
   sceneUse,
   substituteMacros,
   type Character,
@@ -101,7 +102,7 @@ export interface SceneReplyOptions {
   onParsed?(parsed: ParsedReply, done: boolean): void;
   /** [cg:] 由场景自己画，不往消息里放配图卡 */
   sceneArt?: boolean;
-  /** 用哪个功能的 API（约会用「约会」）；不给时用「陪伴 · 快速」 */
+  /** 用哪个功能的 API（心理咨询用「心理咨询」）；不给时用这个场景自己的那一项（sceneAgent） */
   agent?: AgentRole;
 }
 
@@ -491,7 +492,7 @@ export const useChatStore = defineStore('chat', () => {
   /**
    * 让角色回一条：流式更新正文、实时切表情，结束后执行其他标签（歌曲卡、配图、选项、来电）。
    * target 不为空时是"重新生成"：结果作为新的 swipe 追加到这条消息上。
-   * opts：一起做事时用「陪伴 · 快速」、带上这一次的场景任务，回复记下场景和位置。返回这条回复的 id
+   * opts：一起做事时用那个场景的 API、带上这一次的场景任务，回复记下场景和位置。返回这条回复的 id
    */
   async function generate(chatId: string, target?: string, opts: GenerateOptions = {}): Promise<string | undefined> {
     if (streams[chatId]) return undefined;
@@ -790,14 +791,14 @@ export const useChatStore = defineStore('chat', () => {
 
   /**
    * 一起做事时让她回一句（回纸条、休息时聊天、讲题……）：你说的话和她的回复都存进这条聊天，带上场景和位置。
-   * 默认用「陪伴 · 快速」（opts.agent 可以换成别的功能，如约会），提示词是这个场景的功能预设 + 这一次的场景任务。没接通时不出演示台词，告诉界面原因
+   * 用这个场景在 API 设置里的那一项（陪伴学习用「陪伴学习」，没单独设置时跟随「陪伴 · 快速」；opts.agent 可以换成别的功能），提示词是这个场景的功能预设 + 这一次的场景任务。没接通时不出演示台词，告诉界面原因
    */
   async function sceneReply(chatId: string, opts: SceneReplyOptions): Promise<SceneReplyResult> {
     const chat = chatById(chatId);
     if (!chat) return { ok: false, reason: '找不到这条聊天' };
     const said = opts.userText?.trim();
     if (said) push(chatId, 'user', [{ type: 'text', text: said }], { meta: { scene: chat.currentScene ?? undefined, cue: opts.cue } });
-    const agent = opts.agent ?? 'companion';
+    const agent = opts.agent ?? sceneAgent(chat.currentScene, opts.use);
     const status = useAiStore().status(agent);
     if (!status.live) return { ok: false, reason: `「${AGENT_META[agent].label}」还没接通：${status.reason}`, notConnected: true };
     if (streams[chatId]) return { ok: false, reason: `${characterPronoun(useCharacterStore().byId(chat.characterId))}还在回上一句` };
@@ -820,7 +821,7 @@ export const useChatStore = defineStore('chat', () => {
 
   /**
    * 一起做事时要她按格式写一批东西（观影时接下来一段的弹幕、看书时接下来几页的批注……）：
-   * 同样用这个场景的功能预设 + 场景任务，交给「陪伴 · 快速」，按 JSON 读回来。不推进世界书的粘性 / 冷却。
+   * 同样用这个场景的功能预设 + 场景任务，交给这个场景的 API（同 sceneReply），按 JSON 读回来。不推进世界书的粘性 / 冷却。
    * 写出来的东西由场景决定什么时候显示、显示时再存进聊天。
    * tune.use：按哪个用途选预设（真心话大冒险是 game-truthdare）；不给时用这个场景的功能预设。
    * tune.flags：这一次另外打开的预设触发条件（真心话大冒险选的尺度）
@@ -836,7 +837,7 @@ export const useChatStore = defineStore('chat', () => {
     const character = useCharacterStore().byId(chat?.characterId);
     if (!chat || !character) return { ok: false, reason: '找不到这条聊天' };
     const ai = useAiStore();
-    const agent = tune.agent ?? 'companion';
+    const agent = tune.agent ?? sceneAgent(chat.currentScene, tune.use);
     const status = ai.status(agent);
     if (!status.live) return { ok: false, reason: `「${AGENT_META[agent].label}」还没接通：${status.reason}`, notConnected: true };
     try {

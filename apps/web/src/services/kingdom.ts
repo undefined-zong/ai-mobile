@@ -26,7 +26,7 @@ function kingdomRequest(run: KingdomRun, task: string, input: unknown) {
 export interface KingdomNpcWriting { id: string; name: string; title: string; personality: string; biography: string; appearanceTags: string }
 export async function writeKingdomNpcs(run: KingdomRun, npcs: KingdomNpc[], signal: AbortSignal): Promise<KingdomNpcWriting[]> {
   const request = kingdomRequest(run, 'kingdom-npcs', npcs.map(n => ({ ...n, portrait: undefined, age: kingdomNpcAge(run, n) })));
-  const { value } = await useAiStore().system.json('companion', request, raw => {
+  const { value } = await useAiStore().system.json('game', request, raw => {
     const list = (raw as { npcs?: KingdomNpcWriting[] } | null)?.npcs;
     if (!Array.isArray(list)) return null;
     return list.filter(n => n && typeof n.id === 'string' && typeof n.name === 'string' && typeof n.biography === 'string' && typeof n.appearanceTags === 'string');
@@ -41,7 +41,7 @@ export async function writeKingdomChronicle(run: KingdomRun, signal: AbortSignal
     人物: run.npcs.map(n => ({ name: n.name, role: n.role, title: n.title, personality: n.personality, characterDescription: n.characterDescription, affection: n.affection })),
     子嗣: run.heirs, 近期纪事: run.reports.slice(-4, -1).map(r => ({ title: r.title, entries: r.entries, narrative: r.narrative })),
   });
-  const { value } = await useAiStore().system.json('companion', request, raw => {
+  const { value } = await useAiStore().system.json('game', request, raw => {
     const narrative = (raw as { narrative?: unknown } | null)?.narrative;
     return typeof narrative === 'string' && narrative.trim() ? narrative.trim() : null;
   }, { signal });
@@ -53,7 +53,7 @@ export async function talkKingdomNpc(run: KingdomRun, npc: KingdomNpc, user: str
     人物: { ...npc, portrait: undefined, age: kingdomNpcAge(run, npc) },
     对话: run.conversations.filter(c => c.npcId === npc.id).slice(-6), 用户: user,
   });
-  const { value } = await useAiStore().system.json('companion', request, raw => {
+  const { value } = await useAiStore().system.json('game', request, raw => {
     const reply = (raw as { narrative?: unknown } | null)?.narrative;
     return typeof reply === 'string' && reply.trim() ? reply.trim() : null;
   }, { signal });
