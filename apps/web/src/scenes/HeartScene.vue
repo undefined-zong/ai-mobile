@@ -45,7 +45,7 @@ import { hhmm } from '@/utils/time';
  *
  * - 背景：NovelAI 按"心跳"的生图预设画（氛围 / 第一视角 / 亲密，设置 → 画面里换），竖图铺满屏幕；
  *   进来时用今天在同一个地方画过的，没有就画一张"开场"；之后每几句换一张"这一刻"（可以关），右上角魔杖马上画。衣服不锁，按对话画。
- * - 打字：「心跳」按"心跳"功能预设（心跳 · 文字）回（API 默认跟随主对话，可以在 API 设置里单独设置）；连麦：「陪伴 · 快速」按"心跳 · 语音"预设回，用她的声音念
+ * - 打字：「心跳」按"心跳"功能预设（心跳 · 文字）回（API 默认跟随主对话，可以在 API 设置里单独设置）；连麦：「心跳 · 语音」（API 默认跟随「陪伴 · 快速」）按"心跳 · 语音"预设回，用她的声音念
  *   （composables/useMicLink.ts，和哄睡的连麦一样：说话检测 → 语音识别 → 流式回复 → 按句合成）。两种的预设在设置 → 预设里换。
  * - 玩具：Intiface Central（stores/toys.ts）。指令都写在 <device> 里：默认由"控制指令"预设把她每一句话照抄一遍、在要变的地方插 <device>（单独生成），
  *   也可以让她在回复里自己写；读到 / 念到那几个字时执行（services/toyPlayer.ts 的 ReplyTimeline）。
@@ -119,6 +119,8 @@ const deviceIssue = ref<{ text: string; settings: boolean } | null>(null);
 const inlineOn = computed(() => toys.wanted && toys.settings.source === 'inline');
 /** 打字聊天用哪个功能的 API：「心跳」（默认跟随主对话，可以在 API 设置里单独设置） */
 const HEART_AGENT: AgentRole = 'heart';
+/** 连麦用哪个功能的 API：「心跳 · 语音」（默认跟随「陪伴 · 快速」，可以在 API 设置里单独设置） */
+const HEART_VOICE_AGENT: AgentRole = 'heartVoice';
 const replyTags = (): ControlTagKind[] => (inlineOn.value ? ['expr', 'device'] : ['expr']);
 const replyFlags = (): string[] => (inlineOn.value ? [DEVICE_INLINE_FLAG] : []);
 
@@ -261,7 +263,7 @@ async function sendText() {
   await herTurn('heart-chat');
 }
 
-// —— 连麦：「陪伴 · 快速」按"心跳 · 语音"回，用她的声音念 ——
+// —— 连麦：「心跳 · 语音」的 API 按"心跳 · 语音"回，用她的声音念 ——
 const level = ref(0);
 let speech: SpeechQueue | null = null;
 function newSpeech(o: { onSentence?(text: string, i: number): void } = {}): SpeechQueue {
@@ -287,6 +289,7 @@ function newSpeech(o: { onSentence?(text: string, i: number): void } = {}): Spee
   return q;
 }
 const link = useMicLink({
+  agent: HEART_VOICE_AGENT,
   chatId,
   character: her,
   userName,
@@ -546,7 +549,7 @@ const notices = computed(() => {
   const out: { key: string; icon: string; text: string; action?: { label: string; run(): void } }[] = [];
   if (notConnected.value) out.push({ key: 'main', icon: 'i-lucide-plug-zap', text: notConnected.value, action: { label: '去设置', run: () => void router.push(`/me/api?feature=${HEART_AGENT}`) } });
   const li = inputMode.value === 'voice' ? link.state.llmIssue || link.state.micIssue || link.state.sttIssue : '';
-  if (li) out.push({ key: 'link', icon: 'i-lucide-mic-off', text: li, action: /接通/.test(li) ? { label: '去设置', run: () => void router.push(`/me/api?feature=${/语音识别/.test(li) ? 'stt' : 'companion'}`) } : undefined });
+  if (li) out.push({ key: 'link', icon: 'i-lucide-mic-off', text: li, action: /接通/.test(li) ? { label: '去设置', run: () => void router.push(`/me/api?feature=${/语音识别/.test(li) ? 'stt' : HEART_VOICE_AGENT}`) } : undefined });
   if (herIssue.value) out.push({ key: 'her', icon: 'i-lucide-message-circle-warning', text: herIssue.value });
   if (deviceIssue.value) {
     const d = deviceIssue.value;
@@ -578,7 +581,7 @@ const PRESET_TABS: { value: PresetTab; label: string }[] = [
 ];
 const PRESET_HINT = computed<Record<PresetTab, string>>(() => ({
   text: `打字聊天时${characterPronoun(her.value)}怎么说（「${AGENT_META[HEART_AGENT].label}」的模型）。自带"心跳 · 文字"；也可以跟随这个角色自己的对话预设。`,
-  voice: `连麦时${characterPronoun(her.value)}怎么说（「陪伴 · 快速」的模型，边写边念）。自带"心跳 · 语音"：短句、口语、不写动作。`,
+  voice: `连麦时${characterPronoun(her.value)}怎么说（「${AGENT_META[HEART_VOICE_AGENT].label}」的模型，边写边念）。自带"心跳 · 语音"：短句、口语、不写动作。`,
   device: '玩具的指令怎么写（"单独生成"时用，「控制指令」的模型）：轻重怎么对应剧情、变速怎么写。',
 }));
 const settingsOpen = ref(false);

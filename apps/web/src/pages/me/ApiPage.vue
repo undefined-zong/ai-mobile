@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { apiLabel, channelsFor, compileFilter, DEFAULT_IMAGE_STYLE, DEFAULT_OUTPUT_FILTERS, encodeVector, errorReport, kindOf, newFeatureApi, NOVELAI_SAMPLERS, NOVELAI_SCHEDULES, type VoiceSpec } from '@app/ai';
-import { AGENT_META, channelKeyId, followOf, followOptions, isTextRole, type AgentRole, type AgentRoute, type FeatureApi, type FollowTarget, type ReasoningEffort } from '@app/shared';
+import { AGENT_META, channelKeyId, followOf, followOptions, isTextRole, SCENE_ROLES, type AgentRole, type AgentRoute, type FeatureApi, type FollowTarget, type ReasoningEffort } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -29,18 +29,31 @@ import { hhmm } from '@/utils/time';
 const ai = useAiStore();
 const chars = useCharacterStore();
 
+/** 一起做事：每个场景一项；心跳的连麦、控制指令跟在心跳后面，小屋里Ta自己过日子跟在一起游戏后面 */
+const SCENE_LIST = SCENE_ROLES.flatMap((r): AgentRole[] => (r === 'heart' ? [r, 'heartVoice', 'device'] : r === 'game' ? [r, 'decor'] : [r]));
+
 const GROUPS: { title: string; roles: AgentRole[]; note: string }[] = [
   {
-    title: '文字',
-    roles: ['main', 'secondary', 'companion', 'decor', 'date', 'rest', 'heart', 'sidestory', 'novel', 'summary', 'consolidate', 'imagePrompt', 'rhythm', 'health', 'economy', 'planner', 'academics', 'mind', 'parallel', 'device', 'proactive', 'social', 'diary', 'assistant', 'vision'],
-    note: '渠道可选自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek、OpenRouter。「陪伴 · 快速」写一起做事时的短句，选便宜、快的模型；生图提示词、节律、约会、休息和心跳的控制指令默认跟随它（约会、休息可以改成单独设置，不和它共用）。心跳里打字聊天默认跟随主对话，可以改成单独设置，不和主对话共用。其余功能可以跟随主对话或「陪伴 · 快速」，也可以单独设置。',
+    title: '对话',
+    roles: ['main', 'secondary', 'companion'],
+    note: '渠道可选自定义、Claude、OpenAI 兼容、Gemini、Vertex Agent、DeepSeek、OpenRouter。「陪伴 · 快速」是一起做事的默认 API，选便宜、快的模型。',
+  },
+  {
+    title: '一起做事',
+    roles: SCENE_LIST,
+    note: '每个场景各有一项，都能单独设置渠道、地址、Key、模型和备用 API，改了只影响那个场景。没单独设置的跟随「陪伴 · 快速」（心跳打字聊天跟随主对话）。',
+  },
+  {
+    title: '其他文字',
+    roles: ['sidestory', 'novel', 'summary', 'consolidate', 'imagePrompt', 'rhythm', 'health', 'economy', 'planner', 'academics', 'mind', 'parallel', 'proactive', 'social', 'diary', 'assistant', 'vision'],
+    note: '生图提示词、节律默认跟随「陪伴 · 快速」，其余默认跟随主对话；都可以改成跟随另一个，或者单独设置。',
   },
   { title: '语音', roles: ['tts', 'stt'], note: '语音合成可选自定义（OpenAI 格式 /audio/speech）、硅基流动、MiniMax、火山引擎、Fish Audio、GPT-SoVITS；音色在"我的 → 语音"里按角色设置。' },
   { title: '图片', roles: ['image'], note: '生图可选自定义（OpenAI 格式 /images/generations）、NovelAI（含公益站）、硅基流动。' },
   { title: '记忆', roles: ['embedding'], note: '向量化可选自定义（OpenAI 格式 /embeddings）、硅基流动、Gemini。备用 API 只在模型相同时才会用：不同模型的向量不能互相比较，换了模型要重算向量。' },
 ];
 /** 提示词和采样参数在预设里的功能（温度不在这里调） */
-const PRESET_DRIVEN: Partial<Record<AgentRole, string>> = { secondary: '"功能 → 副对话"', companion: '"功能"', decor: '"功能 → 小屋 · 角色生活"', date: '"功能 → 约会"', rest: '"功能 → 休息"', heart: '"功能 → 心跳"', sidestory: '"小剧场"', novel: '"小说"', summary: '"总结"', consolidate: '"总结"', imagePrompt: '"生图"', proactive: '"主动消息"', health: '"健康"', planner: '"计划"', academics: '"学业"', parallel: '"平行时空"', device: '"控制指令"', social: '"社媒"', diary: '"日记"', assistant: '"助手"' };
+const PRESET_DRIVEN: Partial<Record<AgentRole, string>> = { secondary: '"功能 → 副对话"', companion: '"功能"', decor: '"功能 → 小屋 · 角色生活"', ...Object.fromEntries(([...SCENE_ROLES, 'heartVoice'] as AgentRole[]).map((r) => [r, `"功能 → ${AGENT_META[r].label}"`])), sidestory: '"小剧场"', novel: '"小说"', summary: '"总结"', consolidate: '"总结"', imagePrompt: '"生图"', proactive: '"主动消息"', health: '"健康"', planner: '"计划"', academics: '"学业"', parallel: '"平行时空"', device: '"控制指令"', social: '"社媒"', diary: '"日记"', assistant: '"助手"' };
 /** 后台跑的功能可以设每日上限（总结、记忆整理不设上限） */
 const BUDGETED = new Set<AgentRole>(['sidestory', 'imagePrompt', 'proactive', 'social', 'diary', 'parallel', 'embedding']);
 /** 推理强度：OpenAI 的 reasoning_effort、Claude 的思考预算 / effort、Gemini 的 thinkingBudget / thinkingLevel */

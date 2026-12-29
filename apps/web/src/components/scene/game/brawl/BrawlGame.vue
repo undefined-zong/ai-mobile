@@ -46,7 +46,7 @@ function avatarOf(f: BrawlFighter): Avatar {
 const avatars = computed(() => [avatarOf(you.value), avatarOf(her.value)]);
 const preset = computed(() => lib.presetForUse('game-brawl', opponent.value));
 const presets = computed(() => [...lib.presets].sort((a, b) => Number(isBrawlPreset(b)) - Number(isBrawlPreset(a))));
-const connected = computed(() => ai.status('companion').live);
+const connected = computed(() => ai.status('game').live);
 const stage = ref<HTMLElement | null>(null), canvas = ref<HTMLCanvasElement | null>(null), screen = ref<HTMLElement | null>(null), layer = ref<HTMLElement | null>(null);
 /**
  * 横屏（同一起观影的放映厅）：手机、平板开打就进，能进系统全屏就锁横屏；
@@ -392,7 +392,7 @@ onBeforeUnmount(() => {
             </div>
             <label class="wish">招式想法<input v-model="wish" placeholder="例如：擅长剑术，突进后接浮空斩" /></label>
             <button v-if="generating" class="text-action" @click="cancelGeneration">取消这次生成</button>
-            <p v-if="!connected" class="connection-note">专属招式生成使用「陪伴 · 快速」API；基础配招可以直接玩。<RouterLink to="/me/api?feature=companion">设置 API</RouterLink></p>
+            <p v-if="!connected" class="connection-note">专属招式生成使用「一起游戏」API；基础配招可以直接玩。<RouterLink to="/me/api?feature=game">设置 API</RouterLink></p>
             <div class="preset-row"><label>大乱斗预设<select :value="preset?.id" @change="selectPreset"><option v-for="p in presets" :key="p.id" :value="p.id">{{ p.name }}</option></select></label><RouterLink v-if="preset" :to="`/me/presets/${preset.id}`">编辑预设</RouterLink></div>
 
             <form v-if="editor" class="fighter-editor" novalidate @submit.prevent="saveEditor">

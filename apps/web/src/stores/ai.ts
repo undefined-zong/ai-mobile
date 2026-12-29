@@ -23,6 +23,7 @@ import {
   followOf,
   followOptions,
   isTextRole,
+  SCENE_ROLES,
   setProgramLines,
   type AgentRole,
   type ProgramLineId,
@@ -58,13 +59,20 @@ function validApi(x: unknown): FeatureApi | null {
 /**
  * 补齐缺的功能（以前存的设置里没有后来新加的），按 AGENT_META 的顺序排；生图补上默认的生图风格、语音合成补上默认的朗读设置。
  * 以前的"跟随主对话"开关（sameAsMain）换成跟随谁（follow）：生图提示词以前默认跟随主对话，现在跟随「陪伴 · 快速」
- * （它没单独设置时也跟随主对话，所以换过来以后照样能用）
+ * （它没单独设置时也跟随主对话，所以换过来以后照样能用）。
+ * 一起做事的场景以前都直接用「陪伴 · 快速」：第一次有自己那一项时，把它的参数（推理强度、要不要返回思考）也带过来，和原来一样
  */
 function completeRoutes(saved: Partial<AgentRoute>[]): AgentRoute[] {
   const seeds = defaultRoutes();
+  const companion = saved.find((x) => x?.role === 'companion');
+  const scenes: AgentRole[] = [...SCENE_ROLES, 'heartVoice'];
   return ROLES.map((role) => {
     const seed = seeds.find((x) => x.role === role) as AgentRoute;
     const s = saved.find((x) => x?.role === role);
+    if (!s && companion && seed.follow === 'companion' && scenes.includes(role)) {
+      if (companion.params) seed.params = clone(companion.params);
+      if (companion.extra) seed.extra = clone(companion.extra);
+    }
     const r: AgentRoute = s ? { ...seed, ...s, role, api: validApi(s.api), backup: validApi(s.backup) } : seed;
     if (s && !('follow' in s)) r.follow = s.sameAsMain ? (role === 'imagePrompt' ? 'companion' : 'main') : null;
     delete r.sameAsMain;
@@ -204,7 +212,8 @@ function legacyMigrate(
     if (isTextRole(role)) {
       const pair = role === 'main' ? mainPair : pairOf(r);
       const same = role !== 'main' && (!pair || JSON.stringify(pair) === JSON.stringify(mainPair));
-      if (same) return { ...base, follow: role === 'imagePrompt' ? 'companion' : 'main', api: null, backup: null };
+      // 那时还没有的功能（每个场景一项……）用默认的跟随
+      if (same) return { ...base, follow: r && role !== 'imagePrompt' ? 'main' : (seed.follow ?? 'main'), api: null, backup: null };
       const api = pair ? toApi(role, pair.own.connectionId, pair.own.model) : null;
       const backup = pair?.backup ? toApi(role, pair.backup.connectionId, pair.backup.model) : null;
       return { ...base, follow: null, api, backup };

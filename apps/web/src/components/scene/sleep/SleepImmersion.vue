@@ -16,7 +16,7 @@ import { hhmm } from '@/utils/time';
  *   选中就把背景换过去（外壳按素材系列铺背景，立绘照常站在上面），上次选的记在这台设备上。
  *   每个地方下面一排是这个系列的每一张图：默认"自动"（按夜里的时段挑），点一张就固定用那一张（白天的、黄昏的、开灯关灯的都能挑）。
  *   立绘在每个地方怎么摆各记各的（layoutKey 交给外面的 SceneShell，立绘调试时按它存）。
- * - 沉浸画面：她一段一段地说（「陪伴 · 快速」+"哄睡 · 场景"预设：开场 sleep-scene-start、每一段 sleep-scene-turn、结束 sleep-scene-end），
+ * - 沉浸画面：她一段一段地说（「哄睡」的 API +"哄睡 · 场景"预设：开场 sleep-scene-start、每一段 sleep-scene-turn、结束 sleep-scene-end），
  *   边生成边按行翻页，（旁白）和「台词」各一拍；台词用她的声音低声读出来，读完自己翻到下一句（可以关掉自动，自己点）；
  *   每段结尾给三个很轻的选项，也可以自己说；点"睡了"她说最后一段，然后和定时到点一样：声音慢慢变小，她也睡着。
  * 白噪音和音乐的按钮由外面放进 dock 插槽，在左下角。她的声音用外面给的那一路（speak：场景里同一时间只有一段）。
@@ -363,7 +363,7 @@ onBeforeUnmount(() => void halt());
       </button>
       <div v-if="notConnected" class="mini-notice">
         <span class="i-lucide-plug-zap shrink-0" /><span class="flex-1 min-w-0">{{ notConnected }}</span>
-        <button type="button" class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+        <button type="button" class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=sleep')">去设置</button>
       </div>
     </div>
 

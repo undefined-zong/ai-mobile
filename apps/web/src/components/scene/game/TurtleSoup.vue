@@ -137,7 +137,7 @@ function leaks(line: string): boolean {
 }
 
 function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string | null; agent?: boolean } = {}) {
-  chat.push(chatId.value, role, [{ type: 'text', text }], { meta: { scene: 'game', cue: cue.value, ...(extra.agent ? { agent: 'companion' as const } : {}) }, expression: extra.expression ?? null });
+  chat.push(chatId.value, role, [{ type: 'text', text }], { meta: { scene: 'game', cue: cue.value, ...(extra.agent ? { agent: 'game' as const } : {}) }, expression: extra.expression ?? null });
 }
 
 // —— 开始 ——

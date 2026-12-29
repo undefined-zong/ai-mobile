@@ -1,3 +1,5 @@
+import type { SceneId } from '../scenes.ts';
+
 /** 请求协议（各家的写法）。设置页里选的是渠道（ApiChannel），渠道决定用哪种协议 */
 export type ConnectionKind =
   | 'openai' // OpenAI 格式（各家中转、硅基流动、Ollama……）
@@ -202,15 +204,17 @@ export interface TtsTextOptions {
   regex?: string;
 }
 
+/** 一起做事的每个场景各是一项功能，id 同场景 id：新加场景时 AGENT_META 里也要有它，不然过不了类型检查 */
+export type SceneRole = Exclude<SceneId, 'free'>;
+
 /** 功能（智能体）。每个功能单独选渠道、填地址、Key 和模型 */
 export type AgentRole =
   | 'main'
   | 'secondary'
   | 'companion'
+  | SceneRole
+  | 'heartVoice'
   | 'decor'
-  | 'date'
-  | 'rest'
-  | 'heart'
   | 'sidestory'
   | 'novel'
   | 'summary'
@@ -300,17 +304,45 @@ export const AGENT_META: Record<
   },
   companion: {
     label: '陪伴 · 快速',
-    desc: '一起做事时的短句：场景里的即时回应、批量弹幕和批注、前情提要、台词池；生图提示词默认也用它。选便宜、快的模型',
+    desc: '一起做事的默认 API：下面没单独设置的场景都用它写即时回应、批量弹幕和批注、前情提要、台词池；生图提示词默认也用它。选便宜、快的模型',
     capability: 'chat',
     runsOn: 'client',
     icon: 'i-lucide-zap',
   },
-  decor: {
-    label: '小屋 · 角色生活',
-    desc: '观察当前房间、家具和双方小人的状态，主动坐卧、做饭、吃饭、洗浴、使用收音机与电视，并说出头顶气泡。可单独选择模型，行为在同名功能预设中调整',
+  exercise: {
+    label: '健身',
+    desc: '健身时Ta说的话：开练、做完一个动作、练了一段时间、边练边聊、连麦、点开视频、练完。默认跟随「陪伴 · 快速」，改成单独设置后只给健身用、不和它共用；提示词在"功能 → 健身"预设里调',
     capability: 'chat',
     runsOn: 'client',
-    icon: 'i-lucide-house-heart',
+    icon: 'i-lucide-dumbbell',
+  },
+  meal: {
+    label: '一起吃饭',
+    desc: '吃饭时Ta说的话：开饭、准备、说你吃的什么、碰杯、边吃边聊、连麦、吃完。默认跟随「陪伴 · 快速」，改成单独设置后只给一起吃饭用、不和它共用；提示词在"功能 → 一起吃饭"预设里调。看饭照用「识图」',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-utensils',
+  },
+  study: {
+    label: '陪伴学习',
+    desc: '陪你学习时Ta说的话：开始专注、番茄结束、休息时聊天、回纸条、讲题、走神回来、学完。默认跟随「陪伴 · 快速」，改成单独设置后只给陪伴学习用、不和它共用；提示词在"功能 → 陪伴学习"预设里调',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-book-open',
+  },
+  sleep: {
+    label: '哄睡',
+    desc: '哄睡时Ta说的话：连麦、低语、睡前故事和长故事、睡前的场景、晚安。默认跟随「陪伴 · 快速」，改成单独设置后只给哄睡用、不和它共用；提示词在"功能 → 哄睡"预设里调（长故事、场景各有一个）',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-moon-star',
+  },
+  music: {
+    label: '一起听歌',
+    desc: '听歌时Ta按歌词写的弹幕、回你说的话、推荐下一首。默认跟随「陪伴 · 快速」，改成单独设置后只给一起听歌用、不和它共用；提示词在"功能 → 一起听歌"预设里调',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-music-2',
   },
   date: {
     label: '约会',
@@ -318,6 +350,48 @@ export const AGENT_META: Record<
     capability: 'chat',
     runsOn: 'client',
     icon: 'i-lucide-heart-handshake',
+  },
+  poke: {
+    label: '戳戳乐',
+    desc: '你戳Ta、亲Ta、蹭Ta的时候Ta的反应。默认跟随「陪伴 · 快速」，改成单独设置后只给戳戳乐用、不和它共用；提示词在"功能 → 戳戳乐"预设里调',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-pointer',
+  },
+  watch: {
+    label: '一起观影',
+    desc: '看片时Ta跟着字幕发的弹幕、前情提要、暂停时聊天、看完的话。默认跟随「陪伴 · 快速」，改成单独设置后只给一起观影用、不和它共用；提示词在"功能 → 一起观影"预设里调',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-clapperboard',
+  },
+  game: {
+    label: '一起游戏',
+    desc: '大乱斗、海龟汤、真心话大冒险、飞行棋、装修小屋、创意工坊、王国里Ta说的话、出的题和判定。默认跟随「陪伴 · 快速」，改成单独设置后只给一起游戏用、不和它共用；提示词在"功能 → 一起游戏"预设里调（每个游戏各有一个）。Ta在小屋里自己过日子用「小屋 · 角色生活」，写小说用「创作 · 小说」',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-puzzle',
+  },
+  read: {
+    label: '一起看书',
+    desc: '看书时Ta写的划线批注、前情提要、聊这一页、读完一章的话。默认跟随「陪伴 · 快速」，改成单独设置后只给一起看书用、不和它共用；提示词在"功能 → 一起看书"预设里调。读扫描页和公式用「识图」',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-book-open-text',
+  },
+  home: {
+    label: '共同的家',
+    desc: '做家务时Ta说的话：开始做、做完了、晚点再做、边做边聊、连麦。默认跟随「陪伴 · 快速」，改成单独设置后只给共同的家用、不和它共用；提示词在"功能 → 共同的家"预设里调',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-house',
+  },
+  escape: {
+    label: '出逃',
+    desc: '出逃时Ta说的话：到了、回你说的话、连麦。默认跟随「陪伴 · 快速」，改成单独设置后只给出逃用、不和它共用；提示词在"功能 → 出逃"预设里调',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-plane-takeoff',
   },
   rest: {
     label: '休息',
@@ -328,10 +402,24 @@ export const AGENT_META: Record<
   },
   heart: {
     label: '心跳',
-    desc: '心跳里打字聊天时Ta说的话（开场、回你说的话）。默认跟随主对话，改成单独设置后只给心跳用、不和它共用；提示词在"功能 → 心跳"预设里调。连麦时的话用「陪伴 · 快速」，玩具指令用「控制指令」',
+    desc: '心跳里打字聊天时Ta说的话（开场、回你说的话）。默认跟随主对话，改成单独设置后只给心跳用、不和它共用；提示词在"功能 → 心跳"预设里调。连麦时的话用「心跳 · 语音」，玩具指令用「控制指令」',
     capability: 'chat',
     runsOn: 'client',
     icon: 'i-lucide-heart',
+  },
+  heartVoice: {
+    label: '心跳 · 语音',
+    desc: '心跳里连麦时Ta说的话，边写边念，要快。默认跟随「陪伴 · 快速」，改成单独设置后只给心跳连麦用；提示词在"功能 → 心跳 · 语音"预设里调',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-mic',
+  },
+  decor: {
+    label: '小屋 · 角色生活',
+    desc: '观察当前房间、家具和双方小人的状态，主动坐卧、做饭、吃饭、洗浴、使用收音机与电视，并说出头顶气泡。可单独选择模型，行为在同名功能预设中调整',
+    capability: 'chat',
+    runsOn: 'client',
+    icon: 'i-lucide-house-heart',
   },
   sidestory: {
     label: '番外 · Ta的生活',

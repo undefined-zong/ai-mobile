@@ -544,7 +544,7 @@ function again() {
     <div class="p-4">
       <div class="text-[15px] font-600">飞行棋用哪个预设</div>
       <p class="text-[12.5px] text-ink-3 mt-1 mb-3 leading-relaxed">
-        棋盘就是预设：开局时照"棋盘设计"那一块现设计 {{ SIZE }} 格，走到的格子怎么做、做完的反应、聊两句、结束时的话也各是一块（「陪伴 · 快速」的模型）。想要自己的棋盘，复制一张改"棋盘设计"。
+        棋盘就是预设：开局时照"棋盘设计"那一块现设计 {{ SIZE }} 格，走到的格子怎么做、做完的反应、聊两句、结束时的话也各是一块（「一起游戏」的模型）。想要自己的棋盘，复制一张改"棋盘设计"。
       </p>
       <PresetPicker :model-value="lib.useChoice(USE)" category="feature" :first="isFlightPreset" @update:model-value="pickPreset" @edit="presetOpen = false" />
     </div>

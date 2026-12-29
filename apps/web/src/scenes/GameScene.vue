@@ -129,7 +129,7 @@ onBeforeUnmount(() => {
     <div v-if="notConnected" class="notice">
       <span class="i-lucide-plug-zap shrink-0" />
       <span class="flex-1 min-w-0">{{ notConnected }}</span>
-      <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+      <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=game')">去设置</button>
     </div>
 
     <KeepAlive>

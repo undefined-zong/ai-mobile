@@ -24,7 +24,7 @@ import { paraKind, selectionSource } from '@/utils/math';
  * 翻开时才从本机读这本书的正文；读到哪、看法这些抄回书架（书目），正文改了（识图读完一页、批注、前情提要）防抖写回。
  * 她提前"读"好接下来几页，批量写页边批注（挂在段落上，翻到才显示，显示时存进聊天）；
  * 你划一句、写一句，她回你；读完一章她聊两句；她也能用自己的声音读给你听。
- * 她说的话都来自「陪伴 · 快速」（"一起看书"功能预设 + 这一次的输入）；扫描页、有公式的页交给"识图"读，读法也写在这个预设里。
+ * 她说的话都来自「一起看书」的 API（"一起看书"功能预设 + 这一次的输入）；扫描页、有公式的页交给"识图"读，读法也写在这个预设里。
  *
  * 带公式的专业书（教材、讲义、论文；参考 math-reader 和 SleepTogether 的看书）：
  * - PDF 两种看法：原版页面（pdf.js 原样画，公式、插图和书上一样）、重排成文字；
@@ -425,7 +425,7 @@ function showPending() {
     if (!n) continue;
     pending.delete(key(ci, p));
     b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'her', quote: n.quote, text: n.note, at: Date.now() }];
-    chat.push(chatId.value, 'assistant', [{ type: 'text', text: n.note }], { meta: { scene: 'read', cue: cueOf(ci, p, n.quote), agent: 'companion' }, expression: n.expr ?? null });
+    chat.push(chatId.value, 'assistant', [{ type: 'text', text: n.note }], { meta: { scene: 'read', cue: cueOf(ci, p, n.quote), agent: 'read' }, expression: n.expr ?? null });
     if (n.expr) chars.setExpression(her.value.id, n.expr);
     herLine.value = n.note;
   }
@@ -639,7 +639,7 @@ function onPageCount(n: number) {
     <div v-if="notConnected" class="notice">
       <span class="i-lucide-plug-zap shrink-0" />
       <span class="flex-1 min-w-0">{{ notConnected }}</span>
-      <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+      <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=read')">去设置</button>
     </div>
 
     <div v-if="!book" class="notice"><van-loading v-if="loading" size="14px" />{{ loading ? '正在翻开…' : '没翻开' }}</div>

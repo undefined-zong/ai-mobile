@@ -38,7 +38,7 @@ const panelCaptions: Record<string, string> = { court: '临朝听政 · 朱批�
 const skillNames = { politics: '政治', technology: '科技', culture: '文化' };
 const draft = reactive({ dynastyId: 'tang', scenarioId: 'balanced', name: '', ruler: personaOf(undefined).name, rulerTitle: '皇帝', era: '启元', setting: '' });
 const participants = reactive<Record<string, KingdomRole | ''>>({});
-const aiOpening = ref(ai.isLive('companion'));
+const aiOpening = ref(ai.isLive('game'));
 const aiNarrative = ref(false);
 const dynasty = computed(() => kingdomDynasty(run.value?.dynastyId ?? draft.dynastyId));
 const busy = ref('');
@@ -95,7 +95,7 @@ async function begin() {
     view.value = 'reign'; tab.value = 'city';
   } catch (e) { problem.value = errorText(e); }
   finally { stepping.value = false; }
-  if (run.value && view.value === 'reign' && aiOpening.value && ai.isLive('companion')) await generatePeople();
+  if (run.value && view.value === 'reign' && aiOpening.value && ai.isLive('game')) await generatePeople();
 }
 function openRun(id: string) { store.selectedId = id; view.value = 'reign'; tab.value = 'city'; problem.value = ''; }
 function officeOf(npc: KingdomNpc) {
@@ -127,7 +127,7 @@ async function nextQuarter() {
     if (next?.result && next.npcs.some(n => n.characterId === app.activeCharacterId)) emit('done', `王国模拟「${next.name}」：${next.result.title}，${next.result.score}分`);
   } catch (e) { problem.value = errorText(e); }
   finally { stepping.value = false; }
-  if (aiNarrative.value && ai.isLive('companion')) await narrate();
+  if (aiNarrative.value && ai.isLive('game')) await narrate();
 }
 async function generatePeople(npc?: KingdomNpc) {
   const r = run.value;
@@ -212,8 +212,8 @@ async function talk() {
             <h2>谁与你共此江山</h2><p class="muted">可让已有角色入朝、入宫或成为他国人物。全部选择「不加入」，也能独自开局。</p>
             <label v-for="c in chars.list" :key="c.id" class="participant"><span>{{ c.name }}</span><select :value="participants[c.id] ?? ''" class="field" :aria-label="`${c.name}在王国中的身份`" @change="participants[c.id] = ($event.target as HTMLSelectElement).value as KingdomRole | ''"><option value="">不加入</option><option v-for="(label, role) in KINGDOM_ROLES" :key="role" :value="role">{{ label }}</option></select></label>
             <p v-if="!chars.list.length" class="empty-verse">百官待诏，宫人初至。<br />新的人物会随这座王朝一同诞生。</p>
-            <label class="toggle"><input v-model="aiOpening" type="checkbox" :disabled="!ai.isLive('companion')" />由 AI 创作开局人物设定</label>
-            <p class="muted">{{ ai.isLive('companion') ? '采用「王国模拟」预设，保留入局角色的外貌与性格。' : '直接开局即可获得朝代人物；配置陪伴 API 后可扩写人物与交谈。' }}</p>
+            <label class="toggle"><input v-model="aiOpening" type="checkbox" :disabled="!ai.isLive('game')" />由 AI 创作开局人物设定</label>
+            <p class="muted">{{ ai.isLive('game') ? '采用「王国模拟」预设，保留入局角色的外貌与性格。' : '直接开局即可获得朝代人物；配置「一起游戏」API 后可扩写人物与交谈。' }}</p>
             <div class="accession-note"><span>十八</span><div>岁，初登大位<small>一百六十八季，写下你的帝王一生。</small></div></div>
           </template>
         </div>
@@ -233,7 +233,7 @@ async function talk() {
         <h3>这一生的成就</h3>
         <div v-for="a in run.result.achievements" :key="a.name" class="achievement"><span class="i-lucide-award" /><div><strong>{{ a.name }}</strong><p>{{ a.description }}</p></div></div>
         <p v-if="latest?.narrative" class="narrative">{{ latest.narrative }}</p>
-        <button type="button" class="secondary wide" :disabled="!!busy || !ai.isLive('companion')" @click="narrate">{{ latest?.narrative ? '重写史官评语' : '请史官写一生评语' }}</button>
+        <button type="button" class="secondary wide" :disabled="!!busy || !ai.isLive('game')" @click="narrate">{{ latest?.narrative ? '重写史官评语' : '请史官写一生评语' }}</button>
         <details class="ending-history"><summary>查看四十二年史册</summary><article v-for="h in [...run.reports].reverse()" :key="h.turn" class="report"><h4>{{ h.title }}</h4><p v-for="(e, i) in h.entries" :key="i">{{ e }}</p></article></details>
         <div class="form-pair"><button type="button" class="secondary" @click="view = 'saves'">回王朝存档</button><button type="button" class="primary" @click="view = 'setup'">再起一朝</button></div>
       </div>
@@ -260,7 +260,7 @@ async function talk() {
           </template>
 
           <template v-else-if="tab === 'people'">
-            <div class="section-title"><h3>任贤使能</h3><button type="button" class="text-button" :disabled="!!busy || !ai.isLive('companion')" @click="generatePeople()">AI 写人物</button></div>
+            <div class="section-title"><h3>任贤使能</h3><button type="button" class="text-button" :disabled="!!busy || !ai.isLive('game')" @click="generatePeople()">AI 写人物</button></div>
             <p class="muted">每人担任一职。才能与忠诚共同影响季度收入、科技、文化和出征战力。</p>
             <label v-for="o in KINGDOM_OFFICES" :key="o" class="appointment"><span>{{ dynasty.offices[o] }}</span><select :value="run.cabinet[o]" class="field" :aria-label="`任命${dynasty.offices[o]}`" @change="appoint(o, $event)"><option value="">暂缺</option><option v-for="n in ministers" :key="n.id" :value="n.id">{{ n.name }} · 忠诚 {{ Math.round(n.loyalty) }}</option></select></label>
             <KingdomPerson v-for="n in ministers" :key="n.id" :npc="n" :run="run" :office="officeOf(n)" @select="viewNpcId = n.id" />
@@ -307,9 +307,9 @@ async function talk() {
             <div class="section-title"><h3>起居注</h3><button type="button" class="text-button" @click="router.push('/me/presets')">功能预设</button></div>
             <p class="muted">已历 {{ run.turn }} 季，距六十岁还有 {{ KINGDOM_TURNS - run.turn }} 季。当前功业 {{ estimate?.score }} / 1000。</p>
             <details><summary>查看当前功业分项</summary><div v-for="d in estimate?.dimensions" :key="d.label" class="score-row"><span>{{ d.label }}</span><span>{{ d.value }}</span><strong>{{ d.points }}/100</strong></div></details>
-            <label class="toggle"><input v-model="aiNarrative" type="checkbox" :disabled="!ai.isLive('companion')" />每季请 AI 写一段史记</label>
-            <button v-if="latest" type="button" class="secondary wide" :disabled="!!busy || !ai.isLive('companion')" @click="narrate">为最近一季书写纪事</button>
-            <p v-if="!ai.isLive('companion')" class="muted">已保存的季度记录可离线阅读。<button type="button" class="text-button" @click="router.push('/me/api?feature=companion')">配置陪伴 API</button></p>
+            <label class="toggle"><input v-model="aiNarrative" type="checkbox" :disabled="!ai.isLive('game')" />每季请 AI 写一段史记</label>
+            <button v-if="latest" type="button" class="secondary wide" :disabled="!!busy || !ai.isLive('game')" @click="narrate">为最近一季书写纪事</button>
+            <p v-if="!ai.isLive('game')" class="muted">已保存的季度记录可离线阅读。<button type="button" class="text-button" @click="router.push('/me/api?feature=game')">配置「一起游戏」API</button></p>
             <p v-if="!run.reports.length" class="muted">初登大位，史册待书。处理本季奏报并安排政务，即可推进第一季。</p>
             <article v-for="h in [...run.reports].reverse()" :key="h.turn" class="report"><h4>{{ h.title }}</h4><p v-for="(e, i) in h.entries" :key="i">{{ e }}</p><p v-if="h.battle" class="effect">{{ h.battle.won ? '战胜' : '战败' }} · 战前胜率 {{ Math.round(h.battle.chance * 100) }}%</p><div class="delta-list"><span v-for="m in KINGDOM_METRICS" :key="m.id" :class="(h.delta[m.id] ?? 0) < 0 ? 'negative' : 'positive'">{{ m.name }} {{ deltaText(h.delta[m.id]) }}</span></div><p v-if="h.narrative" class="narrative">{{ h.narrative }}</p></article>
           </template>
@@ -337,13 +337,13 @@ async function talk() {
       <div class="person-attributes"><span v-for="(name, key) in { politics: '政', military: '军', technology: '科', culture: '文' }" :key="key">{{ name }}<strong>{{ viewNpc.skills[key] }}</strong></span><span>{{ viewNpc.role === 'consort' ? '亲密' : '忠诚' }}<strong>{{ Math.round(viewNpc.role === 'consort' ? viewNpc.affection : viewNpc.loyalty) }}</strong></span></div>
       <p class="biography">{{ viewNpc.biography }}</p>
       <div v-if="!run.result && viewNpc.role !== 'foreign'" class="npc-action"><button type="button" class="primary wide" @click="run.plan.focus = viewNpc.role === 'minister' ? 'audience' : 'palace'; run.plan.targetNpc = viewNpc.id; viewNpcId = ''; tab = 'study'">{{ viewNpc.role === 'minister' ? '本季召见议政' : '本季与其相伴' }}</button></div>
-      <div class="form-pair"><button type="button" class="secondary" :disabled="!!busy || !ai.isLive('image')" @click="draw(viewNpc)">{{ viewNpc.portrait ? '重绘立绘' : 'NovelAI 绘像' }}</button><button type="button" class="secondary" :disabled="!!busy || !ai.isLive('companion')" @click="generatePeople(viewNpc)">扩写人物</button></div>
+      <div class="form-pair"><button type="button" class="secondary" :disabled="!!busy || !ai.isLive('image')" @click="draw(viewNpc)">{{ viewNpc.portrait ? '重绘立绘' : 'NovelAI 绘像' }}</button><button type="button" class="secondary" :disabled="!!busy || !ai.isLive('game')" @click="generatePeople(viewNpc)">扩写人物</button></div>
       <p v-if="busy" class="status" role="status">{{ busy }}…<button type="button" @click="controller?.abort()">取消</button></p><p v-if="problem" class="problem" role="alert">{{ problem }}</p>
       <p v-if="!ai.isLive('image')" class="muted">配置 NovelAI 后，可绘制符合朝代的专属立绘。<button type="button" class="text-button" @click="router.push('/me/api?feature=image')">生图设置</button></p>
       <h3>御前叙话</h3><p class="muted">聊朝政、家事与志向；相处的数值收益在季度结算时生效。</p>
       <div v-for="(t, i) in talks" :key="i" class="talk"><p class="your-words">{{ run.ruler }}：{{ t.user }}</p><p>{{ viewNpc.name }}：{{ t.reply }}</p></div>
-      <form class="talk-form" @submit.prevent="talk"><input v-model="talkText" class="field" :aria-label="`对${viewNpc.name}说的话`" placeholder="卿有何见解？" :disabled="!ai.isLive('companion')" /><button type="submit" class="primary" :disabled="!!busy || !talkText.trim() || !ai.isLive('companion')">交谈</button></form>
-      <button v-if="!ai.isLive('companion')" type="button" class="text-button" @click="router.push('/me/api?feature=companion')">配置陪伴 API 后即可交谈</button>
+      <form class="talk-form" @submit.prevent="talk"><input v-model="talkText" class="field" :aria-label="`对${viewNpc.name}说的话`" placeholder="卿有何见解？" :disabled="!ai.isLive('game')" /><button type="submit" class="primary" :disabled="!!busy || !talkText.trim() || !ai.isLive('game')">交谈</button></form>
+      <button v-if="!ai.isLive('game')" type="button" class="text-button" @click="router.push('/me/api?feature=game')">配置「一起游戏」API 后即可交谈</button>
     </KingdomDialog>
   </div>
 </template>

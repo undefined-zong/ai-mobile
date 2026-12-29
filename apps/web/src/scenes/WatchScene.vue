@@ -38,7 +38,7 @@ import { fetchYouTubeMeta, parseVideoLink, PLATFORM_LABEL, trackYouTube, youTube
  * 你发弹幕她马上回；暂停时可以多聊两句；电影院模式下她不出声，散场后一次翻看她写在"票根背面"的话。
  * 手机、平板上（电脑不会）开始一起看就进"放映厅"：横屏、铺满整个屏幕，她的话从画面上飘过去（composables/useTheater.ts）；
  * 进不了系统全屏的（iPhone 的浏览器）就是一个没有内边距、铺满屏幕的框，屏幕竖着时里面转成横的。
- * 她说的话都来自「陪伴 · 快速」（"一起观影"功能预设 + 这一次的输入）；没接通时写明原因，不出演示台词。
+ * 她说的话都来自「一起观影」的 API（"一起观影"功能预设 + 这一次的输入）；没接通时写明原因，不出演示台词。
  */
 type Phase = 'pick' | 'watching' | 'ended';
 type Source = 'local' | 'link' | 'elsewhere' | 'bili';
@@ -505,7 +505,7 @@ function fire() {
     if (t.value - r.at > LATE) continue;
     const c = cues.value[r.cue];
     const label = c ? `${mediaClock(c.start)}「${c.text.slice(0, 24)}」` : mediaClock(r.at);
-    chat.push(chatId.value, 'assistant', [{ type: 'text', text: r.text }], { meta: { scene: 'watch', cue: label, agent: 'companion' }, expression: r.expr ?? null });
+    chat.push(chatId.value, 'assistant', [{ type: 'text', text: r.text }], { meta: { scene: 'watch', cue: label, agent: 'watch' }, expression: r.expr ?? null });
     said(r.text);
     if (r.expr) chars.setExpression(her.value.id, r.expr);
     if (!cinema.value) pushDanmaku('her', r.text);
@@ -923,7 +923,7 @@ onBeforeUnmount(() => {
     <div v-if="notConnected" class="notice">
       <span class="i-lucide-plug-zap shrink-0" />
       <span class="flex-1 min-w-0">{{ notConnected }}</span>
-      <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+      <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=watch')">去设置</button>
     </div>
 
     <!-- 选片 -->

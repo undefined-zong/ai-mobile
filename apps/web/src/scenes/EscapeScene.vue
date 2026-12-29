@@ -230,6 +230,7 @@ function newSpeech(o: { onSentence?(text: string, i: number): void }): SpeechQue
   return q;
 }
 const link = useMicLink({
+  agent: 'escape',
   chatId: computed(() => chatId.value ?? ''),
   // 一个人时连麦按钮不出现，用不到她
   character: computed(() => her.value as Character),
@@ -407,7 +408,7 @@ const timeText = computed(() => `${String(clock.value.getHours()).padStart(2, '0
     <MicLinkBar v-if="!solo && her && link.state.on" class="mb-2.5" :link="link" :pronoun="her.pronoun" data-testid="escape-link" />
     <div v-else-if="!solo && notConnected" class="mini-notice" data-testid="escape-not-connected">
       <span class="i-lucide-plug-zap shrink-0" /><span class="flex-1 min-w-0">{{ her?.name }}说不了话：{{ notConnected }}</span>
-      <button type="button" class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+      <button type="button" class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=escape')">去设置</button>
     </div>
     <div v-else-if="!solo && failed" class="mini-notice">
       <span class="i-lucide-circle-alert shrink-0" /><span class="flex-1 min-w-0">{{ her?.pronoun }}没回上来：{{ failed }}</span>

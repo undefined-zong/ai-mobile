@@ -24,7 +24,7 @@ import { useLibraryStore } from '@/stores/library';
  * - 碰到的那一下：立刻换表情、震动、冒个小图标，好感照常 +1（长按 +2，这里不显示）；
  * - 连着碰的几下合成一次（停手 0.8 秒，或者等她说完上一句）：先在聊天里记一条"你亲了亲她的脸，连着 3 下"，再让她回应。
  *   用"戳戳乐"这个用途的功能预设，三种碰法各是一个场景任务（poke-hand / poke-mouth / poke-rub），程序只填这一次碰了哪里、怎么碰、几下；
- *   「陪伴 · 快速」的模型，她写的 [expr:] / [pose:] 换成她自己的立绘；
+ *   「戳戳乐」的模型，她写的 [expr:] / [pose:] 换成她自己的立绘；
  * - 尺度也在预设里：触发条件写了 poke-level:名字 的块（POKE_LEVEL），按块的顺序列出来，选了哪个就只发那一块；
  * - "身子"那块没有具体的部位，当作在她身上乱碰：有三成的可能碰到不该碰的地方（照 SleepTogether 的乱摸），怎么反应看尺度；
  * - 音乐：网易云的歌单（components/scene/PlaylistMusic.vue，播放器是 pokeMusic），自带的几个歌单能自己增删；她出声时压低；
@@ -236,11 +236,11 @@ function pokeInput(batch: Touch[], parts: PokePart[]): string {
 /** 把攒着的这几下给她：先记进聊天，再让她回应；她还在写、还在读上一句时等她说完 */
 async function send() {
   if (!alive || busy.value || !pending.length || !chatId.value) return;
-  const status = ai.status('companion');
+  const status = ai.status('poke');
   if (!status.live) {
     pending.length = 0;
     gathering.value = 0;
-    notConnected.value = `「陪伴 · 快速」还没接通：${status.reason}`;
+    notConnected.value = `「戳戳乐」还没接通：${status.reason}`;
     return;
   }
   // 聊天那边还在写别的回复、她还在读上一句：过一会儿再给她
@@ -375,7 +375,7 @@ onBeforeUnmount(() => {
 
     <div v-if="notConnected" class="mini-notice" data-testid="poke-not-connected">
       <span class="i-lucide-plug-zap shrink-0" /><span class="flex-1 min-w-0">{{ notConnected }}</span>
-      <button type="button" class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=companion')">去设置</button>
+      <button type="button" class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=poke')">去设置</button>
     </div>
     <div v-else-if="failed" class="mini-notice">
       <span class="i-lucide-circle-alert shrink-0" /><span class="flex-1 min-w-0">{{ her.pronoun }}没回上来：{{ failed }}</span>
@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
 
         <div class="label">预设</div>
         <p class="text-[12px] text-ink-3 mt-0 mb-2 leading-relaxed">
-          用手、用嘴、蹭蹭各是一块，{{ her.pronoun }}怎么回应照那一块（「陪伴 · 快速」的模型）。尺度也是预设里的块：填了"戳戳乐的尺度"的那几块按顺序列在上面，改内容就改了这个尺度能到哪一步，加一块就多一个尺度。
+          用手、用嘴、蹭蹭各是一块，{{ her.pronoun }}怎么回应照那一块（「戳戳乐」的模型）。尺度也是预设里的块：填了"戳戳乐的尺度"的那几块按顺序列在上面，改内容就改了这个尺度能到哪一步，加一块就多一个尺度。
         </p>
         <PresetPicker :model-value="lib.useChoice(USE)" category="feature" follow :first="pokeFirst" @update:model-value="(id) => lib.setUse(USE, id)" />
 

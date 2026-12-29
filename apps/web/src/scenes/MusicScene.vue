@@ -54,7 +54,7 @@ import { clock, listTime } from '@/utils/time';
  * 一起听歌：网易云音乐（同 SleepTogether：你自己部署的 Netease_url Worker，"我的 → 地图、天气、音乐"里填地址）。
  * - 搜歌、贴歌单 / 专辑链接导入、播放列表、单曲循环 / 随机；地址播放前现取，出错重取（services/musicPlayer.ts）；
  * - 歌词逐行滚动（带译文），点一行跳过去；
- * - 她按歌词发"弹幕"：每首歌开始时「陪伴 · 快速」按"一起听歌"预设的"批量写弹幕"一次写好几句，唱到那一行时从右往左飘过唱片（FlyingDanmaku），也记进聊天；
+ * - 她按歌词发"弹幕"：每首歌开始时「一起听歌」的 API 按"一起听歌"预设的"批量写弹幕"一次写好几句，唱到那一行时从右往左飘过唱片（FlyingDanmaku），也记进聊天；
  * - 边听边跟她说一句，她回一句（可能用 [music:歌名-歌手] 推荐下一首，点一下就放），回的话也飘过去；
  *   你说的那句浮在面板上沿右边冒一会儿（SceneShell 的 mine）；她上面那句长了在气泡里滚动，不盖住面板（capLine）；
  * - 右上角一列：音量（音乐的音量记在网易云的设置里，开着白噪音时一起调）、白噪音（本机合成，和歌叠着放，services/ambience.ts）、
@@ -159,7 +159,7 @@ function parseBatch(valid: Set<number>) {
   };
 }
 
-/** 一首歌开始、歌词到了：让她一次写好这首歌的弹幕（「陪伴 · 快速」+"一起听歌"预设的"批量写弹幕"） */
+/** 一首歌开始、歌词到了：让她一次写好这首歌的弹幕（「一起听歌」的 API +"一起听歌"预设的"批量写弹幕"） */
 async function planReactions() {
   const s = song.value;
   if (solo.value || !s || player.lyricState !== 'ok' || plannedFor.value === s.id || !chatId.value) return;
@@ -167,7 +167,7 @@ async function planReactions() {
   reactions = [];
   const lines = lyricLines();
   if (!lines.length) return;
-  // 演示歌曲、「陪伴 · 快速」没接通：用写好的示例弹幕（上一首还在写也不等：写好了发现换歌了就丢掉）
+  // 演示歌曲、「一起听歌」没接通：用写好的示例弹幕（上一首还在写也不等：写好了发现换歌了就丢掉）
   if (notConnected.value) {
     if (player.demo) reactions = Object.entries(demoDanmaku).map(([i, text]) => ({ at: (player.lines[Number(i)]?.timeMs ?? 0) + 300, line: Number(i), text, done: false }));
     return;
@@ -224,7 +224,7 @@ watch(
       const lyric = player.lines[r.line]?.text ?? '';
       if (chatId.value && s) {
         chat.push(chatId.value, 'assistant', [{ type: 'text', text: r.text }], {
-          meta: { scene: 'music', cue: `《${s.title}》「${lyric.slice(0, 20)}」`, agent: 'companion' },
+          meta: { scene: 'music', cue: `《${s.title}》「${lyric.slice(0, 20)}」`, agent: 'music' },
           expression: r.expr ?? null,
         });
       }
@@ -285,7 +285,7 @@ async function sendTalk() {
   });
   talking.value = false;
   if (!r.ok) {
-    talkError.value = r.notConnected ? `${r.reason}（${characterPronoun(her.value)}要接通「陪伴 · 快速」才能回你）` : `${her.value.name}没回上：${r.reason}`;
+    talkError.value = r.notConnected ? `${r.reason}（接通以后${characterPronoun(her.value)}才能回你）` : `${her.value.name}没回上：${r.reason}`;
     return;
   }
   say(r.message.text || '……', r.message.expression ?? undefined, true);
