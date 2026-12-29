@@ -6,6 +6,7 @@ import {
   isRoleplayCategory,
   categoryMarkers,
   copyBlocks,
+  copyLoreEntries,
   copyRegex,
   isCommunityPreset,
   isMomentsPreset,
@@ -13,6 +14,7 @@ import {
   markerChoices as categoryMarkerChoices,
   markerInsertIndex,
   markerName,
+  moveLoreEntries,
   parseLorebook,
   parsePresetFile,
   repairFlatLoreEntries,
@@ -22,8 +24,10 @@ import {
   PRESET_FILE_FORMAT,
   PRESET_USES,
   toPresetFile,
+  toWorldInfoFile,
   type CopyBlocksResult,
   type Character,
+  type LoreEntry,
   type Lorebook,
   type Preset,
   type PresetCategory,
@@ -111,6 +115,8 @@ export function seedBlockContent(identifier: string): string | undefined {
   }
   return undefined;
 }
+/** 演示世界书放进来过没有，和自带世界书文件记在同一张单子里（settings 表的 seededLorebookFiles） */
+const demoKey = (id: string) => `demo:${id}`;
 const DEMO_BOOK_IDS = new Set(demoLorebooks.map((b) => b.id));
 
 /**
@@ -1266,7 +1272,7 @@ function upgradeFile(list: Preset[], u: SeedUpgrade, file: string, changed: Set<
   }
 }
 
-/** 演示用的世界书（每次打开重新生成）；预设没有"自带的不能动"这回事 */
+/** 演示用的世界书（第一次打开时放进库里，之后和别的一样能改能删）；预设没有"自带的不能动"这回事 */
 export function isDemoRecord(id: string) {
   return DEMO_BOOK_IDS.has(id);
 }
@@ -1293,9 +1299,9 @@ export const useLibraryStore = defineStore('library', () => {
     { apply: (changes) => applyList(presets, changes, { normalize: (p) => ({ ...p, category: p.category ?? 'chat' }) }) });
   const bookSaver = autoSave(
     'lorebooks',
-    () => lorebooks.value.filter((b) => !DEMO_BOOK_IDS.has(b.id)).map((b) => ({ key: b.id, value: b })),
+    () => lorebooks.value.map((b) => ({ key: b.id, value: b })),
     lorebooks,
-    { apply: (changes) => applyList(lorebooks, changes.filter((c) => !DEMO_BOOK_IDS.has(c.key))) },
+    { apply: (changes) => applyList(lorebooks, changes) },
   );
   const useSaver = autoSave('settings', () => [{ key: 'presetUses', value: { ...uses } }], () => ({ ...uses }),
     { apply: ([c]) => { if (c && !c.deleted) loadUses(c.value as Record<string, unknown>); } });
@@ -1387,17 +1393,25 @@ export const useLibraryStore = defineStore('library', () => {
       { key: 'presetUpgrades', value: [...upgradesDone] },
       { key: 'presetUses', value: { ...uses } },
     ]);
-    for (const b of bs.sort((a, b) => a.createdAt - b.createdAt)) if (!lorebooks.value.some((x) => x.id === b.id)) lorebooks.value.push(b);
     // 自带的世界书：新的放进来（放进来过、本机又没有的是你删掉了，不再放回来）
     const booksDone = new Set(Array.isArray(seededBookFiles) ? seededBookFiles : []);
+    const savedBooks = new Map(bs.map((b) => [b.id, b]));
+    const freshDemos = demoLorebooks.filter((b) => !savedBooks.has(b.id) && !booksDone.has(demoKey(b.id)));
+    // 演示的排最前面，其余按导入时间
+    lorebooks.value = [
+      ...demoLorebooks.flatMap((b) => savedBooks.get(b.id) ?? (freshDemos.includes(b) ? [clone(b)] : [])),
+      ...bs.filter((b) => !DEMO_BOOK_IDS.has(b.id)).sort((a, b) => a.createdAt - b.createdAt),
+    ];
+    for (const b of demoLorebooks) booksDone.add(demoKey(b.id));
     const freshBooks = BOOK_SEEDS.filter((s) => !booksDone.has(s.file) && !lorebooks.value.some((x) => x.id === s.book.id));
     for (const s of freshBooks) lorebooks.value.push(clone(s.book));
     for (const s of BOOK_SEEDS) booksDone.add(s.file);
     await write('settings', [{ key: 'seededLorebookFiles', value: [...booksDone] }]);
-    if (freshBooks.length) await write('lorebooks', freshBooks.map((s) => ({ key: s.book.id, value: clone(s.book) })));
+    const newBooks = [...freshDemos, ...freshBooks.map((s) => s.book)];
+    if (newBooks.length) await write('lorebooks', newBooks.map((b) => ({ key: b.id, value: clone(b) })));
     // 自带世界书文件后来改过的地方：本机那份你没改过就跟上
     const bookUpgradesDone = new Set(Array.isArray(bookUpgraded) ? bookUpgraded : []);
-    const touchedBooks = upgradeBooks(lorebooks.value, bookUpgradesDone).filter((b) => !freshBooks.some((s) => s.book.id === b.id));
+    const touchedBooks = upgradeBooks(lorebooks.value, bookUpgradesDone).filter((b) => !newBooks.some((x) => x.id === b.id));
     await write('settings', [{ key: 'lorebookUpgrades', value: [...bookUpgradesDone] }]);
     if (touchedBooks.length) await write('lorebooks', touchedBooks.map((b) => ({ key: b.id, value: clone(b) })));
     presetSaver.start();
@@ -1663,6 +1677,49 @@ export const useLibraryStore = defineStore('library', () => {
     return lorebooks.value.at(-1) as Lorebook;
   }
 
+  /** 复制一整本，条目和设置原样保留；副本还没绑给谁 */
+  function duplicateLorebook(id: string): Lorebook | undefined {
+    const src = lorebookById(id);
+    if (!src) return undefined;
+    const now = Date.now();
+    return addLorebook({ ...clone(src), id: uid('lb'), createdAt: now, updatedAt: now, name: `${src.name}（副本）` });
+  }
+
+  /** 把几条复制到一本世界书（可以是同一本：副本放在原来那条后面） */
+  function copyLoreEntriesTo(fromId: string, entries: LoreEntry[], toId: string): LoreEntry[] {
+    const from = lorebookById(fromId);
+    const to = lorebookById(toId);
+    if (!from || !to) return [];
+    const added = copyLoreEntries(to, from, entries, uid);
+    if (added.length) to.updatedAt = Date.now();
+    return added;
+  }
+
+  /** 把几条挪到另一本世界书的最后 */
+  function moveLoreEntriesTo(fromId: string, entries: LoreEntry[], toId: string): LoreEntry[] {
+    const from = lorebookById(fromId);
+    const to = lorebookById(toId);
+    if (!from || !to) return [];
+    const moved = moveLoreEntries(to, from, entries, uid);
+    if (moved.length) from.updatedAt = to.updatedAt = Date.now();
+    return moved;
+  }
+
+  function removeLoreEntries(bookId: string, entries: LoreEntry[]) {
+    const book = lorebookById(bookId);
+    if (!book) return;
+    book.entries = book.entries.filter((e) => !entries.includes(e));
+    book.updatedAt = Date.now();
+  }
+
+  /** 导出成 SillyTavern 世界书文件；给了 entries 就只导出这几条（扫描深度这些设置照这一本的），name 是文件里写的书名 */
+  function exportLorebook(id: string, entries?: LoreEntry[], name?: string): Record<string, unknown> | undefined {
+    const book = lorebookById(id);
+    if (!book) return undefined;
+    if (!entries) return toWorldInfoFile(book);
+    return toWorldInfoFile({ ...book, name: name ?? book.name, description: '', extra: undefined, entries: book.entries.filter((e) => entries.includes(e)) });
+  }
+
   /** 删掉一个预设（自带的也能删）；选了它的用途改用这一类的第一个 */
   function removePreset(id: string) {
     presets.value = presets.value.filter((p) => p.id !== id);
@@ -1701,6 +1758,11 @@ export const useLibraryStore = defineStore('library', () => {
     restoreFromFile,
     exportFile,
     addLorebook,
+    duplicateLorebook,
+    copyLoreEntriesTo,
+    moveLoreEntriesTo,
+    removeLoreEntries,
+    exportLorebook,
     removePreset,
     removeLorebook,
   };
