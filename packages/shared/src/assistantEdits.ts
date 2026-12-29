@@ -2,6 +2,7 @@ import { characterFromCard } from './st/card.ts';
 import { normalizeRegexScript, regexFromString } from './st/regex.ts';
 import type { Character, StCardFields } from './types/character.ts';
 import type { LoreEntry, LorePosition, Lorebook } from './types/lorebook.ts';
+import { blankLoreEntry } from './loreEntries.ts';
 import { copyBlocks, copyRegex } from './presetBlocks.ts';
 import { appBlocks } from './st/preset.ts';
 import { PRESET_CATEGORIES, markerName, type Preset, type PresetCategory, type PromptBlock, type RegexScript } from './types/preset.ts';
@@ -623,39 +624,6 @@ function regexTarget(s: RegexScript): string {
   return `（${where}，${how}）`;
 }
 
-function blankEntry(uid: string): LoreEntry {
-  return {
-    uid,
-    comment: '',
-    keys: [],
-    secondaryKeys: [],
-    logic: 'and_any',
-    content: '',
-    constant: false,
-    enabled: true,
-    position: 'before_char',
-    depth: 4,
-    role: 'system',
-    order: 100,
-    probability: 100,
-    useProbability: true,
-    scanDepth: null,
-    caseSensitive: null,
-    matchWholeWords: null,
-    group: '',
-    groupOverride: false,
-    groupWeight: 100,
-    preventRecursion: false,
-    excludeRecursion: false,
-    delayUntilRecursion: false,
-    ignoreBudget: false,
-    triggers: [],
-    sticky: 0,
-    cooldown: 0,
-    delay: 0,
-  };
-}
-
 /** 世界书条目的字段：返回改了哪些格式字段（中文），内容另算 */
 function patchEntry(e: LoreEntry, f: Obj): string[] {
   const done: string[] = [];
@@ -730,7 +698,7 @@ function planLorebook(b: Lorebook, op: AssistantOp, changes: EditChange[], selec
     }
     case 'add': {
       const f = isObj(r.entry) ? r.entry : fieldsOf(r, ['lorebook', 'op']);
-      const e = blankEntry(selection.entryUid ?? nextUid(b));
+      const e = blankLoreEntry(selection.entryUid ?? nextUid(b));
       patchEntry(e, f);
       e.content = str(f.content) ?? '';
       b.entries.push(e);
@@ -979,7 +947,7 @@ export function planEdits(ops: AssistantOp[], ctx: PlanContext, selected?: Reado
         };
         for (const raw of Array.isArray(op.raw.entries) ? op.raw.entries : []) {
           if (!isObj(raw)) continue;
-          const e = blankEntry(nextUid(book));
+          const e = blankLoreEntry(nextUid(book));
           patchEntry(e, raw);
           e.content = str(raw.content) ?? '';
           book.entries.push(e);

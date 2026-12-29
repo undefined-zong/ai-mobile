@@ -56,14 +56,23 @@ function slot(o: Record<string, unknown>, k: string): Slot {
   return Object.prototype.hasOwnProperty.call(o, k) && o[k] !== undefined ? o[k] : ABSENT;
 }
 
-/** 每个元素都是带字符串 id 的对象，id 不重复（消息、留言、帖子、人设……） */
-function idArray(a: unknown[]): a is { id: string }[] {
+type Keyed = Record<string, unknown>;
+type IdKey = 'id' | 'uid';
+
+/** 每个元素都是带字符串 id 的对象，id 不重复 */
+function keyedBy(a: unknown[], key: IdKey): a is Keyed[] {
   const seen = new Set<string>();
   for (const x of a) {
-    if (!isPlainObject(x) || typeof x.id !== 'string' || seen.has(x.id)) return false;
-    seen.add(x.id);
+    const id = isPlainObject(x) ? x[key] : undefined;
+    if (typeof id !== 'string' || seen.has(id)) return false;
+    seen.add(id);
   }
   return true;
+}
+
+/** 这几份数组都按哪个字段认元素：id（消息、留言、帖子、人设……）或者 uid（世界书条目）；都不是就为空 */
+function idKeyOf(...lists: unknown[][]): IdKey | undefined {
+  return (['id', 'uid'] as const).find((k) => lists.every((a) => keyedBy(a, k)));
 }
 
 function primitives(a: unknown[]): boolean {
@@ -85,22 +94,25 @@ function mergeSlot(base: Slot, local: Slot, remote: Slot, preferLocal: boolean, 
   return mergeValue(base === ABSENT ? undefined : base, local, remote, preferLocal);
 }
 
-function mergeById(base: { id: string }[] | undefined, local: { id: string }[], remote: { id: string }[], preferLocal: boolean): unknown[] {
-  const bm = base ? new Map(base.map((x) => [x.id, x])) : undefined;
-  const lm = new Map(local.map((x) => [x.id, x]));
-  const rm = new Map(remote.map((x) => [x.id, x]));
+function mergeById(key: IdKey, base: Keyed[] | undefined, local: Keyed[], remote: Keyed[], preferLocal: boolean): unknown[] {
+  const idOf = (x: Keyed) => x[key] as string;
+  const byId = (a: Keyed[]) => new Map(a.map((x) => [idOf(x), x]));
+  const bm = base ? byId(base) : undefined;
+  const lm = byId(local);
+  const rm = byId(remote);
   // 顺序：按云端的；本机新加的接在本机里它前面那一条后面
   const after = new Map<string | null, string[]>();
   let prev: string | null = null;
   for (const x of local) {
-    if (!rm.has(x.id)) {
+    const id = idOf(x);
+    if (!rm.has(id)) {
       const list = after.get(prev) ?? [];
-      list.push(x.id);
+      list.push(id);
       after.set(prev, list);
-    } else prev = x.id;
+    } else prev = id;
   }
   const order: string[] = [...(after.get(null) ?? [])];
-  for (const x of remote) order.push(x.id, ...(after.get(x.id) ?? []));
+  for (const x of remote) order.push(idOf(x), ...(after.get(idOf(x)) ?? []));
   const out: unknown[] = [];
   for (const id of order) {
     const v = mergeSlot(bm ? (bm.has(id) ? bm.get(id) : ABSENT) : ABSENT, lm.has(id) ? lm.get(id) : ABSENT, rm.has(id) ? rm.get(id) : ABSENT, preferLocal, !!bm);
@@ -126,7 +138,7 @@ function uniqueStrings(a: unknown[]): a is string[] {
 /**
  * 三方合并：base 是上次同步时的样子（不知道时为 undefined），local 是本机改过的，remote 是别的设备改过的。
  * - 只有一边改了：用改了的那边；
- * - 对象按键、带 id 的数组按 id 逐个合并（一边加的、一边删的都保留下来）；
+ * - 对象按键、带 id（世界书条目是 uid）的数组按 id 逐个合并（一边加的、一边删的都保留下来）；
  * - 长度不变的简单数组、长度不变的没有 id 的对象数组按位置合并，不重复的字符串数组按集合合并；
  * - 没有底稿时一边是 null、一边有值：留有值的；
  * - 同一个值两边改得不一样：preferLocal（本机改得更晚）时用本机的，否则用云端的。
@@ -153,7 +165,8 @@ export function mergeValue(base: unknown, local: unknown, remote: unknown, prefe
   }
   if (Array.isArray(local) && Array.isArray(remote)) {
     const b = Array.isArray(base) ? base : undefined;
-    if ((local.length || remote.length) && idArray(local) && idArray(remote) && (!b || idArray(b))) return mergeById(b, local, remote, preferLocal);
+    const key = local.length || remote.length ? idKeyOf(local, remote, ...(b ? [b] : [])) : undefined;
+    if (key) return mergeById(key, b as Keyed[] | undefined, local as Keyed[], remote as Keyed[], preferLocal);
     // 长度没变、没有 id 的对象数组（朋友圈、帖子的配图）：按位置逐个合并。
     // 一台设备画好了这张图、另一台记下了没画出来的原因时两样都留下，图不会被整组换掉
     if (local.length && local.length === remote.length && (!b || b.length === local.length)

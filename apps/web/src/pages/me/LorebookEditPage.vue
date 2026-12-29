@@ -1,13 +1,30 @@
 <script setup lang="ts">
-import type { LoreEntry, LorePosition } from '@app/shared';
-import { computed, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { loreEntryName, type LoreEntry, type LorePosition } from '@app/shared';
+import { showConfirmDialog, showToast } from 'vant';
+import { computed, ref, toRaw, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import LorebookChooser from '@/components/settings/LorebookChooser.vue';
+import { useDragSort } from '@/composables/useDragSort';
 import PageHeader from '@/layouts/PageHeader.vue';
+import { downloadBlob } from '@/services/backup';
+import { useCharacterStore } from '@/stores/characters';
 import { useLibraryStore } from '@/stores/library';
 
+/**
+ * 编辑一本世界书：
+ * - 名字、说明、扫描设置；
+ * - 条目：添加，点开改；长按一条拖动调顺序（电脑上按住直接拖）；一条（编辑弹层里）或者多选几条能复制一份、
+ *   复制到 / 移到别的世界书、导出、删除；
+ * - 右上角 ⋯：复制整本、导出整本、删除整本。
+ * 导出的是 SillyTavern 世界书文件，在"导入"页能导回来。
+ */
 const route = useRoute();
+const router = useRouter();
 const lib = useLibraryStore();
-const book = computed(() => lib.lorebookById(route.params.id as string) ?? lib.lorebooks[0]!);
+const chars = useCharacterStore();
+const book = computed(() => lib.lorebookById(route.params.id as string));
+/** 绑着这本的角色 */
+const bound = computed(() => chars.list.filter((c) => c.lorebookIds.includes(route.params.id as string)));
 const POSITION: Record<LorePosition, string> = {
   before_char: '角色定义前',
   after_char: '角色定义后',
@@ -20,22 +37,201 @@ const POSITION: Record<LorePosition, string> = {
 const LOGIC = { and_any: '含任一', not_all: '不全含', not_any: '都不含', and_all: '全都含' } as const;
 const editing = ref<LoreEntry | null>(null);
 const open = computed({ get: () => !!editing.value, set: (v) => !v && (editing.value = null) });
-const keyDraft = ref('');
-function addKey() {
-  const k = keyDraft.value.trim();
-  if (k && editing.value) editing.value.keys.push(k);
-  keyDraft.value = '';
+function addEntry() {
+  if (book.value) editing.value = lib.addLoreEntry(book.value.id) ?? null;
 }
+/** 关键词输入框：按回车或点到别处就加上，可以用逗号、顿号隔开一次写几个；/正则/ 整个算一个 */
+function addKeys(list: 'keys' | 'secondaryKeys', ev: Event) {
+  const el = ev.target as HTMLInputElement;
+  const text = el.value.trim();
+  el.value = '';
+  const keys = editing.value?.[list];
+  if (!keys) return;
+  for (const k of text.startsWith('/') ? [text] : text.split(/[,，、]/).map((x) => x.trim())) if (k && !keys.includes(k)) keys.push(k);
+}
+/** 名字清空了就用回原来的 */
+function rename(ev: Event) {
+  const b = book.value;
+  const el = ev.target as HTMLInputElement;
+  if (!b) return;
+  b.name = el.value.trim() || b.name;
+  el.value = b.name;
+  b.updatedAt = Date.now();
+}
+
+function confirm(title: string, message: string, ok: string): Promise<boolean> {
+  return showConfirmDialog({ title, message, confirmButtonText: ok, confirmButtonColor: 'var(--bad)' }).then(
+    () => true,
+    () => false,
+  );
+}
+
+// —— 调顺序 ——
+function moveEntry(from: number, to: number) {
+  const b = book.value;
+  const [e] = b?.entries.splice(from, 1) ?? [];
+  if (!b || !e) return;
+  b.entries.splice(to, 0, e);
+  b.updatedAt = Date.now();
+}
+const listEl = ref<HTMLElement | null>(null);
+const sort = useDragSort({ list: listEl, onMove: moveEntry });
+/** 每一条一个固定的 key（导入的书里 uid 可能重复），挪位置时 DOM 跟着这一条走 */
+const entryKeys = new WeakMap<LoreEntry, string>();
+let keySeq = 0;
+function keyOf(e: LoreEntry): string {
+  const raw = toRaw(e);
+  let k = entryKeys.get(raw);
+  if (!k) {
+    keySeq += 1;
+    k = `entry-${keySeq}`;
+    entryKeys.set(raw, k);
+  }
+  return k;
+}
+
+// —— 多选 ——
+const selecting = ref(false);
+const selected = ref<string[]>([]);
+const selectedEntries = computed(() => book.value?.entries.filter((e) => selected.value.includes(keyOf(e))) ?? []);
+function startSelect() {
+  selected.value = [];
+  selecting.value = true;
+}
+function toggleSelect(e: LoreEntry) {
+  const k = keyOf(e);
+  selected.value = selected.value.includes(k) ? selected.value.filter((x) => x !== k) : [...selected.value, k];
+}
+function toggleAll() {
+  const all = book.value?.entries.map(keyOf) ?? [];
+  selected.value = selectedEntries.value.length === all.length ? [] : all;
+}
+/** 一条写名字，几条写条数 */
+function countLabel(entries: LoreEntry[]): string {
+  return entries.length === 1 ? `「${loreEntryName(entries[0]!)}」` : ` ${entries.length} 条`;
+}
+function finish() {
+  selecting.value = false;
+  editing.value = null;
+}
+
+// —— 一条或几条：复制一份、复制到 / 移到别的世界书、导出、删除 ——
+function duplicate(entries: LoreEntry[]) {
+  const b = book.value;
+  if (!b) return;
+  const added = lib.copyLoreEntriesTo(b.id, entries, b.id);
+  finish();
+  showToast(`复制了 ${added.length} 条，放在原来那条后面`);
+  // 只复制了一条：接着改复制出来的那条
+  if (added.length === 1) editing.value = b.entries.find((e) => toRaw(e) === added[0]) ?? null;
+}
+const sending = ref<{ mode: 'copy' | 'move'; entries: LoreEntry[] } | null>(null);
+const sendOpen = computed({ get: () => !!sending.value, set: (v) => !v && (sending.value = null) });
+function startSend(mode: 'copy' | 'move', entries: LoreEntry[]) {
+  editing.value = null;
+  sending.value = { mode, entries };
+}
+async function sendTo(id: string) {
+  const b = book.value;
+  const s = sending.value;
+  const target = lib.lorebookById(id);
+  sending.value = null;
+  if (!b || !s || !target) return;
+  const done = s.mode === 'move' ? lib.moveLoreEntriesTo(b.id, s.entries, id) : lib.copyLoreEntriesTo(b.id, s.entries, id);
+  finish();
+  const go = await showConfirmDialog({
+    title: `${s.mode === 'move' ? '移到' : '复制到'}「${target.name}」了`,
+    message: `${done.length} 条，放在那本的最后。`,
+    confirmButtonText: '去看看',
+    cancelButtonText: '留在这里',
+  }).then(
+    () => true,
+    () => false,
+  );
+  if (go) void router.push(`/me/lorebooks/${id}`);
+}
+async function removeEntries(entries: LoreEntry[]) {
+  const b = book.value;
+  if (!b) return;
+  const names = entries.slice(0, 5).map((e) => `「${loreEntryName(e)}」`).join('');
+  const ok = await confirm(
+    `删掉${countLabel(entries)}？`,
+    entries.length === 1 ? '这一条的关键词和内容会一起删掉。' : `${names}${entries.length > 5 ? `等 ${entries.length} 条` : ''}，关键词和内容会一起删掉。`,
+    '删掉',
+  );
+  if (!ok) return;
+  lib.removeLoreEntries(b.id, entries);
+  finish();
+  showToast(`删掉了 ${entries.length} 条`);
+}
+/** 不给 entries 就导出整本 */
+function exportFile(entries?: LoreEntry[]) {
+  const b = book.value;
+  if (!b) return;
+  const name = !entries ? b.name : `${b.name} - ${entries.length === 1 ? loreEntryName(entries[0]!) : `${entries.length} 条`}`;
+  const file = lib.exportLorebook(b.id, entries, name);
+  downloadBlob(new Blob([`${JSON.stringify(file, null, 2)}\n`], { type: 'application/json' }), `${name.replace(/[\\/:*?"<>|\r\n]/g, '_')}.json`);
+  if (entries) finish();
+}
+
+// —— 右上角 ⋯：整本 ——
+const moreOpen = ref(false);
+const actions = [
+  { name: '复制这本世界书', subname: '条目和设置原样带走，复制好再绑给角色', key: 'copy' },
+  { name: '导出世界书文件', subname: '.json，SillyTavern 也能导入', key: 'export' },
+  { name: '删除这本世界书', color: 'var(--bad)', key: 'delete' },
+];
+function onAction(a: { key: string }) {
+  if (a.key === 'copy') duplicateBook();
+  else if (a.key === 'export') exportFile();
+  else if (a.key === 'delete') void removeBook();
+}
+function duplicateBook() {
+  const copy = book.value && lib.duplicateLorebook(book.value.id);
+  if (!copy) return;
+  showToast(`复制好了：「${copy.name}」`);
+  void router.replace(`/me/lorebooks/${copy.id}`);
+}
+async function removeBook() {
+  const b = book.value;
+  if (!b) return;
+  const who = bound.value.map((c) => c.name).join('、');
+  const ok = await confirm(`删除「${b.name}」？`, `里面的 ${b.entries.length} 条会一起删掉。${who ? `现在绑给：${who}，会一起解绑。` : ''}`, '删除');
+  if (!ok) return;
+  for (const c of bound.value) {
+    c.lorebookIds = c.lorebookIds.filter((id) => id !== b.id);
+    c.updatedAt = Date.now();
+  }
+  lib.removeLorebook(b.id);
+  showToast('删掉了');
+  void router.replace('/me/lorebooks');
+}
+
+// 直接换到另一本（同一个页面换参数）：选着的、开着的都属于上一本
+watch(
+  () => route.params.id,
+  () => {
+    finish();
+    sending.value = null;
+  },
+);
 </script>
 
 <template>
-  <div class="page" data-page="lorebook-edit">
+  <div v-if="book" class="page" data-page="lorebook-edit">
     <PageHeader :title="book.name" :subtitle="book.description" fallback="/me/lorebooks">
       <template #right>
         <RouterLink :to="`/me/assistant?target=lorebook:${book.id}`" class="icon-btn" aria-label="让助手看看格式"><span class="i-lucide-bot text-[20px]" /></RouterLink>
+        <button type="button" class="icon-btn" aria-label="更多" @click="moreOpen = true"><span class="i-lucide-ellipsis text-[20px]" /></button>
       </template>
     </PageHeader>
     <div class="page-scroll pb-10">
+      <div class="px-4">
+        <label class="field-label" for="lb-name">名字</label>
+        <input id="lb-name" :value="book.name" class="input" autocomplete="off" @change="rename" />
+        <label class="field-label" for="lb-desc">说明（只给自己看）</label>
+        <input id="lb-desc" v-model="book.description" class="input" autocomplete="off" @change="book.updatedAt = Date.now()" />
+      </div>
       <van-cell-group inset class="!mt-3">
         <van-cell title="扫描深度" label="检查最近几条消息里的关键词" center>
           <template #right-icon><van-stepper v-model="book.scanDepth" min="0" /></template>
@@ -48,39 +244,91 @@ function addKey() {
         </van-cell>
       </van-cell-group>
 
-      <div class="group-title">条目（{{ book.entries.length }}）<button class="action"><span class="i-lucide-plus" />添加</button></div>
-      <div class="px-4 grid gap-2">
-        <button v-for="e in book.entries" :key="e.uid" class="entry press" :class="{ off: !e.enabled }" @click="editing = e">
-          <div class="flex items-center gap-2">
-            <span class="text-[14.5px] font-600 truncate">{{ e.comment }}</span>
-            <span v-if="e.constant" class="tag accent">常驻</span>
-            <span v-else class="tag">关键词</span>
-            <span class="ml-auto text-[11.5px] text-ink-3 num">#{{ e.order }}</span>
-          </div>
-          <div class="flex flex-wrap gap-1 mt-1.5">
-            <span v-for="k in e.keys" :key="k" class="key">{{ k }}</span>
-            <span v-for="k in e.secondaryKeys" :key="`s-${k}`" class="key second">{{ k }}</span>
-          </div>
-          <div class="text-[12.5px] text-ink-2 mt-1.5 line-clamp-2 text-left">{{ e.content }}</div>
-          <div class="text-[11.5px] text-ink-3 mt-1 text-left">
-            {{ POSITION[e.position] }}<template v-if="e.position === 'at_depth'"> · 深度 {{ e.depth }}</template> · 概率 {{ e.probability }}%
-          </div>
-        </button>
+      <div class="group-title">
+        <template v-if="selecting">
+          点条目来选，已选 {{ selectedEntries.length }} 条
+          <button type="button" class="action" @click="toggleAll">{{ selectedEntries.length === book.entries.length ? '全不选' : '全选' }}</button>
+          <button type="button" class="action !ml-3" @click="selecting = false">取消</button>
+        </template>
+        <template v-else>
+          条目（{{ book.entries.length }}）
+          <button v-if="book.entries.length" type="button" class="action" data-testid="entries-select" @click="startSelect"><span class="i-lucide-list-checks" />选几条</button>
+          <button type="button" class="action" :class="{ '!ml-3': book.entries.length }" data-testid="entry-add" @click="addEntry"><span class="i-lucide-plus" />添加</button>
+        </template>
+      </div>
+      <div ref="listEl" class="px-4 grid gap-2" data-testid="lore-entries">
+        <div
+          v-for="(e, i) in book.entries"
+          :key="keyOf(e)"
+          class="entry"
+          :class="{ off: !e.enabled && !selecting, lifted: sort.state.phase === 'drag' && sort.state.from === i, picked: selecting && selected.includes(keyOf(e)) }"
+          :style="sort.styleFor(i)"
+          :data-entry="e.uid"
+          data-sort-item
+          @pointerdown="!selecting && sort.onPointerDown($event, i)"
+          @touchstart.passive="!selecting && sort.onTouchStart($event, i)"
+        >
+          <span v-if="selecting" class="check" aria-hidden="true"><span v-if="selected.includes(keyOf(e))" class="i-lucide-check" /></span>
+          <button v-else type="button" class="grip" data-sort-handle :aria-label="`拖动调整「${loreEntryName(e)}」的位置，也可以按上下方向键`" @keydown="sort.onHandleKey($event, i)">
+            <span class="i-lucide-grip-vertical" />
+          </button>
+          <button
+            type="button"
+            class="flex-1 min-w-0"
+            :aria-label="`${selecting ? '选' : '编辑'}「${loreEntryName(e)}」`"
+            :aria-pressed="selecting ? selected.includes(keyOf(e)) : undefined"
+            @click="selecting ? toggleSelect(e) : (editing = e)"
+          >
+            <div class="flex items-center gap-2">
+              <span class="text-[14.5px] font-600 truncate">{{ loreEntryName(e) }}</span>
+              <span v-if="e.constant" class="tag accent">常驻</span>
+              <span v-else class="tag">关键词</span>
+              <span class="ml-auto text-[11.5px] text-ink-3 num">#{{ e.order }}</span>
+            </div>
+            <div class="flex flex-wrap gap-1 mt-1.5">
+              <span v-for="k in e.keys" :key="k" class="key">{{ k }}</span>
+              <span v-for="k in e.secondaryKeys" :key="`s-${k}`" class="key second">{{ k }}</span>
+            </div>
+            <div class="text-[12.5px] text-ink-2 mt-1.5 line-clamp-2 text-left">{{ e.content }}</div>
+            <div class="text-[11.5px] text-ink-3 mt-1 text-left">
+              {{ POSITION[e.position] }}<template v-if="e.position === 'at_depth'"> · 深度 {{ e.depth }}</template> · 概率 {{ e.probability }}%
+            </div>
+          </button>
+        </div>
+        <div v-if="selecting" class="select-bar" data-testid="entries-select-bar">
+          <button type="button" class="sb-btn press" :disabled="!selectedEntries.length" @click="duplicate(selectedEntries)"><span class="i-lucide-copy" />复制</button>
+          <button type="button" class="sb-btn press" :disabled="!selectedEntries.length" @click="startSend('copy', selectedEntries)"><span class="i-lucide-copy-plus" />复制到</button>
+          <button type="button" class="sb-btn press" :disabled="!selectedEntries.length" @click="startSend('move', selectedEntries)"><span class="i-lucide-folder-input" />移到</button>
+          <button type="button" class="sb-btn press" :disabled="!selectedEntries.length" @click="exportFile(selectedEntries)"><span class="i-lucide-file-up" />导出</button>
+          <button type="button" class="sb-btn press danger" :disabled="!selectedEntries.length" @click="removeEntries(selectedEntries)"><span class="i-lucide-trash-2" />删除</button>
+        </div>
+        <p v-else-if="book.entries.length" class="text-[12px] text-ink-3 mt-1 mb-0 leading-relaxed">
+          长按一条拖到想要的位置（电脑上用鼠标按住直接拖）。发给模型时先按每条的顺序数字（#）从小到大排，数字一样的按这里的先后。
+        </p>
+        <p v-else class="text-[13px] text-ink-3 text-center py-4 m-0">这本还没有条目</p>
       </div>
     </div>
+
+    <van-action-sheet v-model:show="moreOpen" :actions="actions" cancel-text="取消" close-on-click-action @select="onAction" />
 
     <van-popup v-model:show="open" position="bottom" round :style="{ maxHeight: '90%' }">
       <div v-if="editing" class="sheet">
         <div class="flex items-center">
-          <div class="sheet-title flex-1">{{ editing.comment }}</div>
-          <van-switch v-model="editing.enabled" size="20px" />
+          <div class="sheet-title flex-1">编辑这一条</div>
+          <van-switch v-model="editing.enabled" size="20px" aria-label="启用这一条" />
         </div>
+        <label class="field-label" for="le-title">标题（只给自己看，不发给模型）</label>
+        <input id="le-title" v-model="editing.comment" class="input" autocomplete="off" />
         <label class="field-label">主关键词（任一出现就触发）</label>
         <div class="flex flex-wrap gap-1.5">
           <span v-for="(k, i) in editing.keys" :key="k" class="key">{{ k }}<button class="ml-1" :aria-label="`删除 ${k}`" @click="editing.keys.splice(i, 1)">×</button></span>
-          <input v-model="keyDraft" class="key-input" placeholder="+ 关键词" aria-label="新关键词" @keydown.enter="addKey" />
+          <input class="key-input" placeholder="+ 关键词" aria-label="新关键词" enterkeyhint="done" @change="addKeys('keys', $event)" />
         </div>
         <label class="field-label">次关键词与逻辑</label>
+        <div class="flex flex-wrap gap-1.5 mb-2">
+          <span v-for="(k, i) in editing.secondaryKeys" :key="k" class="key second">{{ k }}<button class="ml-1" :aria-label="`删除 ${k}`" @click="editing.secondaryKeys.splice(i, 1)">×</button></span>
+          <input class="key-input" placeholder="+ 关键词" aria-label="新次关键词" enterkeyhint="done" @change="addKeys('secondaryKeys', $event)" />
+        </div>
         <div class="flex flex-wrap gap-1.5">
           <button v-for="(label, k) in LOGIC" :key="k" class="opt" :class="{ on: editing.logic === k }" @click="editing.logic = k">{{ label }}</button>
         </div>
@@ -101,22 +349,128 @@ function addKey() {
         <label class="field-label">触发概率 {{ editing.probability }}%</label>
         <van-slider v-model="editing.probability" bar-height="4px" button-size="18px" />
         <p class="text-[12px] text-ink-3 mt-3 mb-0">粘性 / 冷却 / 延迟、分组、递归开关在"高级"里（M1）。中文关键词不按整词匹配。</p>
+        <div class="grid grid-cols-2 gap-2.5 mt-5">
+          <van-button round block size="small" @click="duplicate([editing])"><span class="i-lucide-copy mr-1 align-[-2px]" />复制一份</van-button>
+          <van-button round block size="small" @click="exportFile([editing])"><span class="i-lucide-file-up mr-1 align-[-2px]" />导出这一条</van-button>
+          <van-button round block size="small" @click="startSend('copy', [editing])"><span class="i-lucide-copy-plus mr-1 align-[-2px]" />复制到其他世界书</van-button>
+          <van-button round block size="small" @click="startSend('move', [editing])"><span class="i-lucide-folder-input mr-1 align-[-2px]" />移到其他世界书</van-button>
+        </div>
+        <div class="flex gap-2.5 mt-2.5">
+          <van-button round block @click="removeEntries([editing])">删掉这一条</van-button>
+          <van-button round block type="primary" @click="editing = null">好了</van-button>
+        </div>
       </div>
     </van-popup>
+
+    <van-popup v-model:show="sendOpen" position="bottom" round :style="{ maxHeight: '85%' }">
+      <div v-if="sending" class="sheet" data-testid="entries-send">
+        <div class="sheet-title">把{{ countLabel(sending.entries) }}{{ sending.mode === 'move' ? '移到' : '复制到' }}哪本世界书</div>
+        <p class="text-[12.5px] text-ink-3 mt-1 mb-3 leading-relaxed">放在那本的最后，关键词、位置、开关都不变。绑了那本的角色聊天时才会用到。</p>
+        <LorebookChooser :exclude="[book.id]" @pick="sendTo" />
+      </div>
+    </van-popup>
+  </div>
+  <div v-else class="page items-center justify-center text-ink-3 gap-3" data-page="lorebook-missing">
+    这本世界书不在了
+    <RouterLink to="/me/lorebooks" class="text-accent-ink">回到世界书</RouterLink>
   </div>
 </template>
 
 <style scoped>
 .entry {
-  display: block;
-  width: 100%;
-  padding: 12px 14px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px 12px 2px;
   border-radius: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
+  /* 长按拖动：不选中文字、不弹系统菜单 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .entry.off {
   opacity: 0.5;
+}
+.entry.lifted {
+  opacity: 1;
+  border-color: var(--accent-line);
+  box-shadow: var(--shadow);
+}
+.entry.picked {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+.grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  flex-shrink: 0;
+  width: 28px;
+  margin-right: -4px;
+  border-radius: 10px;
+  color: var(--ink-3);
+  font-size: 18px;
+  /* 按住手柄直接拖，不滚动页面 */
+  touch-action: none;
+  cursor: grab;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin: 0 3px 0 8px;
+  border-radius: 99px;
+  border: 1.5px solid var(--border);
+  color: var(--on-accent);
+  font-size: 13px;
+}
+.entry.picked .check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.select-bar {
+  position: sticky;
+  bottom: 8px;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.sb-btn {
+  display: inline-flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 48px;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sb-btn [class^='i-'] {
+  font-size: 17px;
+}
+.sb-btn.danger {
+  color: var(--bad);
+}
+.sb-btn:disabled {
+  opacity: 0.45;
 }
 .key {
   display: inline-flex;

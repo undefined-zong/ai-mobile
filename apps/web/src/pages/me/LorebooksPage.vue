@@ -1,10 +1,15 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { useLibraryStore } from '@/stores/library';
 import { useCharacterStore } from '@/stores/characters';
 
 const chars = useCharacterStore();
 const lib = useLibraryStore();
+const router = useRouter();
+function create() {
+  void router.push(`/me/lorebooks/${lib.createLorebook().id}`);
+}
 function boundTo(id: string) {
   return chars.list.filter((c) => c.lorebookIds.includes(id)).map((c) => c.name);
 }
@@ -32,7 +37,7 @@ function boundTo(id: string) {
         </div>
         <span class="i-lucide-chevron-right text-ink-3" />
       </RouterLink>
-      <button class="add"><span class="i-lucide-plus" />新建世界书</button>
+      <button type="button" class="add press" data-testid="lorebook-create" @click="create"><span class="i-lucide-plus" />新建世界书</button>
     </div>
   </div>
 </template>

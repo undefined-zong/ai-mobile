@@ -211,6 +211,27 @@ export function parseLorebook(json: unknown, fallbackName = '世界书'): Parsed
   };
 }
 
+/**
+ * 导出时每条的编号（ST 只认数字）：本来就是数字、又没和前面重复的沿用，其余的补上没用过的数字。
+ * 独立世界书文件拿编号当 key，撞了会互相盖掉。
+ */
+function exportUids(entries: Pick<LoreEntry, 'uid'>[]): number[] {
+  const used = new Set<number>();
+  const own = entries.map((e) => {
+    const n = e.uid.trim() ? Number(e.uid) : Number.NaN;
+    if (!Number.isSafeInteger(n) || n < 0 || used.has(n)) return null;
+    used.add(n);
+    return n;
+  });
+  let next = 0;
+  return own.map((n) => {
+    if (n !== null) return n;
+    while (used.has(next)) next += 1;
+    used.add(next);
+    return next;
+  });
+}
+
 /** 导出成角色卡内嵌的 character_book（V2/V3 规范 + ST 的 extensions） */
 export function toCharacterBook(book: Pick<Lorebook, 'name' | 'description' | 'scanDepth' | 'tokenBudget' | 'recursive' | 'entries' | 'extra'>): Obj {
   const out: Obj = { ...(book.extra ?? {}) };
@@ -219,10 +240,12 @@ export function toCharacterBook(book: Pick<Lorebook, 'name' | 'description' | 's
   if (book.scanDepth !== ST_WORLD_INFO_DEFAULTS.scanDepth) out.scan_depth = book.scanDepth;
   if (book.tokenBudget) out.token_budget = book.tokenBudget;
   out.recursive_scanning = book.recursive;
+  const uids = exportUids(book.entries);
   out.entries = book.entries.map((e, i) => {
-    const { extensions: extExtra, ...topExtra } = (e.extra ?? {}) as Obj;
+    // 导入时带来的显示顺序作废，按现在的列表顺序重新写
+    const { extensions: extExtra, displayIndex: _d, ...topExtra } = (e.extra ?? {}) as Obj;
     return {
-      id: Number.isFinite(Number(e.uid)) ? Number(e.uid) : i,
+      id: uids[i],
       keys: e.keys,
       secondary_keys: e.secondaryKeys,
       comment: e.comment,
@@ -255,17 +278,23 @@ export function toCharacterBook(book: Pick<Lorebook, 'name' | 'description' | 's
         delay: e.delay,
         triggers: e.triggers,
         ignore_budget: e.ignoreBudget,
+        display_index: i,
       },
     };
   });
   return out;
 }
 
-/** 导出成 ST 的独立世界书文件 */
-export function toWorldInfoFile(book: Pick<Lorebook, 'name' | 'entries'>): Obj {
+/**
+ * 导出成 ST 的独立世界书文件。说明、扫描深度、预算、递归写在 entries 外面（ST 不看，导回 App 时读得到）。
+ * extra 里的 originalData 是 ST 从角色卡拆书时留的整本旧副本，不写：条目删了、挪走了它还留着。
+ */
+export function toWorldInfoFile(book: Pick<Lorebook, 'name' | 'description' | 'scanDepth' | 'tokenBudget' | 'recursive' | 'entries' | 'extra'>): Obj {
+  const { originalData: _o, ...extra } = (book.extra ?? {}) as Obj;
+  const uids = exportUids(book.entries);
   const entries: Obj = {};
   book.entries.forEach((e, i) => {
-    const uid = Number.isFinite(Number(e.uid)) ? Number(e.uid) : i;
+    const uid = uids[i] as number;
     const { extensions, ...flatExtra } = (e.extra ?? {}) as Obj;
     entries[String(uid)] = {
       ...flatExtra,
@@ -302,5 +331,13 @@ export function toWorldInfoFile(book: Pick<Lorebook, 'name' | 'entries'>): Obj {
       displayIndex: i,
     };
   });
-  return { name: book.name, entries };
+  return {
+    ...extra,
+    name: book.name,
+    ...(book.description ? { description: book.description } : {}),
+    scan_depth: book.scanDepth,
+    token_budget: book.tokenBudget,
+    recursive_scanning: book.recursive,
+    entries,
+  };
 }

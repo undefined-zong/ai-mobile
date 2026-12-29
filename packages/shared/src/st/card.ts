@@ -45,6 +45,8 @@ function specOf(json: Obj): ParsedCard['spec'] {
 export function looksLikeCard(json: unknown): boolean {
   if (!isObj(json)) return false;
   if (json.spec === 'chara_card_v2' || json.spec === 'chara_card_v3') return true;
+  // 世界书文件也可以有 name 和 description，有 entries 的是世界书
+  if ('entries' in json && !('first_mes' in json)) return false;
   return typeof json.name === 'string' && ('first_mes' in json || 'description' in json || 'mes_example' in json);
 }
 
