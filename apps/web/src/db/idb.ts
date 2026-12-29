@@ -317,9 +317,10 @@ export async function restoreRows(rows: { store: StoreName; key: string; value: 
 
 /**
  * 发件箱里的一条：本机改了这条记录（at 是改的时间，n 区分同一毫秒里的两次）。
- * join：第一次连上这个 Worker 时整理出来的本机记录（不是真的改动）：云端也有同一条时以云端为准
+ * join：第一次连上这个 Worker 时整理出来的本机记录（不是真的改动）：云端也有同一条时以云端为准（自带的世界书、预设按原文合并）。
+ * cloud：点了"从云端重新下载"整理出来的，自带的世界书、预设也以云端为准
  */
-export interface OutboxEntry { store: StoreName; key: string; at: number; n: number; join?: boolean }
+export interface OutboxEntry { store: StoreName; key: string; at: number; n: number; join?: boolean; cloud?: boolean }
 export const outboxKey = (store: string, key: string) => `${store}\u0000${key}`;
 /** 这次写入要不要记进发件箱（同步关着、只在本机的记录不记） */
 let tracker: ((store: StoreName, key: string) => boolean) | null = null;

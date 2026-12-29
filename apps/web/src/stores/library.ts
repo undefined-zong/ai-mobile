@@ -43,9 +43,9 @@ import {
   type RegexScript,
 } from '@app/shared';
 import { defineStore } from 'pinia';
-import { reactive, ref } from 'vue';
+import { reactive, ref, toRaw } from 'vue';
 import { autoSave, getAll, getOne, write } from '@/db/idb';
-import { applyList } from '@/services/sync/apply';
+import { applyList, replaceInPlace } from '@/services/sync/apply';
 import { lorebooks as demoLorebooks } from '@/mock/library';
 import { uid } from '@/utils/id';
 import { addImageBlocks, moveCharNegativeIntoSprite, moveImageIntoPreset, needsImageBlocks } from './imagePresetMigration';
@@ -123,6 +123,12 @@ export function seedBlockContent(identifier: string): string | undefined {
 /** 演示世界书放进来过没有，和自带世界书文件记在同一张单子里（settings 表的 seededLorebookFiles） */
 const demoKey = (id: string) => `demo:${id}`;
 const DEMO_BOOK_IDS = new Set(demoLorebooks.map((b) => b.id));
+/** App 自带的那本世界书、那个预设现在的原文（多设备第一次同步时看你改了哪些）；不是自带的为 undefined */
+export function seedRecord(store: string, id: string): Lorebook | Preset | undefined {
+  if (store === 'presets') return SEEDS.find((s) => s.preset.id === id)?.preset;
+  if (store === 'lorebooks') return BOOK_SEEDS.find((s) => s.book.id === id)?.book ?? demoLorebooks.find((b) => b.id === id);
+  return undefined;
+}
 
 /**
  * 自带的世界书文件改过以后，本机放进库里的那份怎么跟上（同预设的 replaced / added）：
@@ -1306,8 +1312,22 @@ export const useLibraryStore = defineStore('library', () => {
     'lorebooks',
     () => lorebooks.value.map((b) => ({ key: b.id, value: b })),
     lorebooks,
-    { apply: (changes) => applyList(lorebooks, changes) },
+    { apply: (changes) => applyList(lorebooks, changes, { normalize: keepEntries }) },
   );
+  /** 别的设备改过的书：同一条还是原来那个对象、只换内容。编辑页正开着的那条接得上，继续打的字不会丢 */
+  function keepEntries(next: Lorebook): Lorebook {
+    const mine = new Map(lorebookById(next.id)?.entries.map((e) => [e.uid, e]));
+    return {
+      ...next,
+      entries: next.entries.map((e) => {
+        const old = mine.get(e.uid);
+        if (!old) return e;
+        mine.delete(e.uid);
+        replaceInPlace(old, e);
+        return toRaw(old);
+      }),
+    };
+  }
   const useSaver = autoSave('settings', () => [{ key: 'presetUses', value: { ...uses } }], () => ({ ...uses }),
     { apply: ([c]) => { if (c && !c.deleted) loadUses(c.value as Record<string, unknown>); } });
 

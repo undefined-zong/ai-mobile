@@ -18,7 +18,8 @@ import { canonical, hashText, mergeValue } from './merge';
  * - 聊天消息按条存、按条同步（本机 chatMessages 表一条一行，线上 kind 'message'，parent 是聊天 id）：长聊天加一条只比、只传这一条；
  * - 新设备第一次同步时每个聊天只拉最近 RECENT 条，更早的在聊天里往上翻时再从云端取（loadOlder）；
  * - 图片、语音、Live2D 模型、书的原文件按 SHA-256 存进同步用的大文件：拉到记录时先不下载，用到时再取；
- * - 第一次连上一个 Worker：先把云端有的全拉下来（同一条以云端为准），再把这台设备独有的推上去；空设备不会清掉云端；
+ * - 第一次连上一个 Worker：先把云端有的全拉下来（同一条以云端为准），再把这台设备独有的推上去；空设备不会清掉云端。
+ *   自带的世界书、预设每台设备都有一份同 id 的：拿 App 里的原文当底稿合并，连之前改过的留得住；
  * - 不同步：Key（secrets 表）、云端连接本身（settings 的 hub）、这台设备此刻的状态（正开着的场景、角色此刻的位置）；
  * - 回复生成中不同步（生成完再同步）。
  */
@@ -73,6 +74,8 @@ type Older = Record<string, [number, number]>;
  */
 interface Meta {
   hub: string; cursor: number; joined: boolean; enabled: boolean; parked?: number; restored?: boolean;
+  /** 点了"从云端重新下载"：不一样的一律以云端为准，自带的世界书、预设也不合并 */
+  realign?: boolean;
   /** 第一次同步只拉最近的：拉到 head 之前，每个聊天 createdAt 不超过 at[聊天] 的消息先不拉 */
   cut?: { head: number; at: Record<string, number> };
   older?: Older;
@@ -128,6 +131,8 @@ let parkedChecked = false;
 /** 生成回复中（不同步）、这一条现在不能推（这个聊天正在生成） */
 let busy: () => boolean = () => false;
 let held: (store: StoreName, key: string) => boolean = () => false;
+/** App 自带的那一条的原文（每台设备都有、id 一样）；不是自带的为 undefined */
+let seedOf: (store: StoreName, key: string) => unknown = () => undefined;
 /** 这次打开 App 以来传不上去的大文件记录（不每轮重试） */
 const skipped = new Set<string>();
 const isStore = (kind: string): kind is StoreName => (STORES as readonly string[]).includes(kind);
@@ -169,6 +174,19 @@ function keepSoft(store: StoreName, incoming: unknown, local: unknown): unknown 
 }
 
 const fingerprint = (store: StoreName, value: unknown) => hashText(canonical(strip(store, value)));
+
+/** 自带的那一条的原文，时间换成 like 的（每台设备放进来的时间不一样，不算改动）；不是自带的为 undefined */
+function seedLike(store: StoreName, key: string, like: unknown): unknown {
+  const seed = seedOf(store, key);
+  if (!seed || !like) return undefined;
+  const { createdAt, updatedAt } = like as { createdAt?: number; updatedAt?: number };
+  return { ...seed, createdAt, updatedAt };
+}
+/** 自带的、一处都没改过 */
+function untouched(store: StoreName, key: string, value: unknown): boolean {
+  const seed = seedLike(store, key, value);
+  return seed !== undefined && fingerprint(store, seed) === fingerprint(store, value);
+}
 
 function loadMeta(): Promise<void> {
   return (metaLoaded ??= (async () => {
@@ -254,17 +272,21 @@ function noteReachable() {
 
 /**
  * 打开 App、本机数据都读完以后调用：开始记录本机的改动（读库时的整理、补的默认值不算改动）。
- * busy：正在生成回复（这时不同步）；hold：这条记录现在不能推（这个聊天正在生成）
+ * busy：正在生成回复（这时不同步）；hold：这条记录现在不能推（这个聊天正在生成）；seed：App 自带的那一条的原文
  */
-export async function startSyncTracking(opts: { busy: () => boolean; hold: (store: StoreName, key: string) => boolean }) {
+export async function startSyncTracking(opts: { busy: () => boolean; hold: (store: StoreName, key: string) => boolean; seed: (store: StoreName, key: string) => unknown }) {
   busy = opts.busy;
   held = opts.hold;
+  seedOf = opts.seed;
   await loadMeta();
   tracking = true;
   hooks();
   // 旧版首次扫描期间生成的素材可能只有本机文件、没有同步账本和发件箱。
   // 每次启动只补这些漏记的素材；已同步过的只读键和账本，不重传图片。
-  if (meta.enabled && meta.joined) await scanAll(false, ['assets']);
+  if (meta.enabled && meta.joined) {
+    await scanAll(false, ['assets']);
+    await fillBookBases();
+  }
   void countPending();
 }
 
@@ -310,7 +332,7 @@ export async function forgetSyncForRestore() {
 export async function resetSync() {
   await loadMeta();
   if (running) await running.catch(() => undefined);
-  await clearSyncLedger(meta.hub);
+  await clearSyncLedger(meta.hub, true);
   hooks();
   await runSync();
 }
@@ -375,6 +397,7 @@ async function cycle() {
       await scanAll(meta.cursor === 0 && !meta.restored);
       meta.joined = true;
       delete meta.restored;
+      delete meta.realign;
       await saveMeta();
       hooks();
     }
@@ -398,10 +421,10 @@ async function cycle() {
 }
 
 /** 换了 Worker（或者要从头对齐）：同步的账本清掉，重新开始 */
-async function clearSyncLedger(hub: string) {
+async function clearSyncLedger(hub: string, realign = false) {
   await Promise.all([clearStore('syncState'), clearStore('syncOutbox')]);
   // 刚从备份恢复过的，换了 Worker 也照样以导入的为准
-  meta = { hub, cursor: 0, joined: false, enabled: meta.enabled, ...(meta.restored ? { restored: true } : {}) };
+  meta = { hub, cursor: 0, joined: false, enabled: meta.enabled, ...(meta.restored ? { restored: true } : {}), ...(realign ? { realign: true } : {}) };
   skipped.clear();
   syncState.head = 0;
   syncState.needsReload = false;
@@ -509,6 +532,8 @@ async function applyStore(store: StoreName, list: SyncRecord[]) {
     const encoded = await expand(r.data);
     resolved.set(r.id, { encoded, remote: hasBinRef(encoded) ? await decodeBinary(encoded, blobs!) : encoded });
   }
+  // 下载的时候还在改的（接着打字）：也先写进库、记进发件箱
+  if (recs.some((r) => isBlobRef(r.data))) await flushAll();
   // 大文件只问本机有没有（不把图片、模型都读进内存），别的读出来合并用
   const lazyIds = ids.filter((id) => isLazy(store, id));
   const eagerIds = ids.filter((id) => !isLazy(store, id));
@@ -558,7 +583,13 @@ async function applyStore(store: StoreName, list: SyncRecord[]) {
     const { encoded, remote } = resolved.get(r.id) ?? { encoded: undefined, remote: undefined };
     const remoteHash = encoded === undefined ? DELETED : fingerprint(store, encoded);
     let final: unknown;
-    if (!pending || (!st && pending.join)) {
+    const seed = !st && pending?.join && !pending.cloud ? seedLike(store, r.id, local) : undefined;
+    if (pending && seed !== undefined) {
+      // 第一次连上，自带的那一条两边都有：没改过的跟云端，改过的把改动并进云端那份；同一处都改了以云端为准
+      if (remote !== undefined) final = mergeValue(seed, local, remote, false);
+      else final = untouched(store, r.id, local) ? undefined : local;
+      if ((final === undefined ? DELETED : fingerprint(store, final)) === remoteHash) settled.push(pending);
+    } else if (!pending || (!st && pending.join)) {
       // 本机没改；或者是第一次连上时本机原有的、云端也有的同一条：以云端为准
       final = remote === undefined ? undefined : keepSoft(store, remote, local);
       if (pending) settled.push(pending);
@@ -570,8 +601,8 @@ async function applyStore(store: StoreName, list: SyncRecord[]) {
         // 云端删了：本机在上次同步之后改过就留着（改的比删的重要），没改就删
         final = local !== undefined && (base === undefined ? preferLocal || !st : fingerprint(store, base) !== fingerprint(store, local)) ? local : undefined;
       } else if (local === undefined) {
-        // 本机删了、云端改了：留云端改的
-        final = keepSoft(store, remote, undefined);
+        // 本机删了、云端改了：留云端改的；云端那份是自带的、没人改过，就照本机的删
+        final = !st && untouched(store, r.id, remote) ? undefined : keepSoft(store, remote, undefined);
       } else {
         final = keepSoft(store, st && base === undefined ? (preferLocal ? local : remote) : mergeValue(base, local, remote, preferLocal), local);
       }
@@ -600,9 +631,23 @@ async function applyStore(store: StoreName, list: SyncRecord[]) {
   }
 }
 
-/** 留不留底稿（合并用）：消息不留（长聊天每条再存一份太占地方），同一条两边都改了时后改的为准 */
+/**
+ * 留不留底稿（合并用）：消息不留（长聊天每条再存一份太占地方），同一条两边都改了时后改的为准。
+ * 世界书多大都留：一本几百条，没有底稿就只能整本用一边的，另一台改的全丢
+ */
 function keepBase(store: StoreName, json: string): boolean {
-  return store !== 'chatMessages' && json.length <= BASE_CHARS;
+  return store === 'lorebooks' || (store !== 'chatMessages' && json.length <= BASE_CHARS);
+}
+
+/** 以前大的世界书没留底稿：本机那本和账本对得上的就是上次同步的样子，补上 */
+async function fillBookBases() {
+  const books = await getEntries<unknown>('lorebooks');
+  const states = await getMany<RecordState>('syncState', books.map((b) => stateKey('lorebooks', b.key)));
+  const puts = books.flatMap(({ key, value }, i) => {
+    const st = states[i];
+    return st && st.b === undefined && st.h === fingerprint('lorebooks', value) ? [{ key: stateKey('lorebooks', key), value: { ...st, b: JSON.stringify(value) } }] : [];
+  });
+  await write('syncState', puts, [], { sync: true });
 }
 
 /** 以前收着的新版数据：这台设备更新以后认得了就放进去 */
@@ -623,7 +668,7 @@ async function scanAll(join: boolean, stores: readonly StoreName[] = STORES) {
   const now = Date.now();
   let n = 0;
   const outbox: { key: string; value: OutboxEntry }[] = [];
-  const add = (store: StoreName, key: string) => outbox.push({ key: outboxKey(store, key), value: { store, key, at: now, n: ++n, ...(join ? { join: true } : {}) } });
+  const add = (store: StoreName, key: string) => outbox.push({ key: outboxKey(store, key), value: { store, key, at: now, n: ++n, ...(join ? { join: true, ...(meta.realign ? { cloud: true } : {}) } : {}) } });
   for (const store of stores) {
     if (LOCAL_STORES.has(store)) continue;
     if (store === 'assets' || store === 'live2d' || store === 'books') {
@@ -756,9 +801,11 @@ async function recordOuts(entry: OutboxEntry, applied: Map<string, number>): Pro
     await removeOutbox([entry]);
   };
   if (raw === undefined) {
-    if (!st || st.h === DELETED) return { outs: null, finish };
+    // 没同步过的也推删除：App 更新时放进来的自带世界书、预设，别的设备上也各有一份，账本里没有。
+    // 消息和图片的 id 只有这台设备有，没推过就不用
+    if (st ? st.h === DELETED : store === 'chatMessages' || isLazy(store, key)) return { outs: null, finish };
     next = { s: 0, h: DELETED };
-    return { outs: [{ rec: { ...wire(store, key), updatedAt: entry.at, deleted: true, data: null, base: st.s }, applied: (seq) => applied.set(key, seq) }], finish };
+    return { outs: [{ rec: { ...wire(store, key), updatedAt: entry.at, deleted: true, data: null, base: st?.s ?? 0 }, applied: (seq) => applied.set(key, seq) }], finish };
   }
   // 大文件的表：拉到过、还没下载的（lazy）本机却有了，说明是这台设备自己存的同一个文件，也不用推
   const encoded = hasBinary(raw) ? await encodeBinary(raw, blobs!) : raw;

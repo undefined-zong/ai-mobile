@@ -198,9 +198,12 @@ function cleanMime(value: string | null): string {
 async function checkQuota(env: Env, size: number) {
   const quota = blobQuota(env);
   if (quota === null) return;
-  const used = await env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS used FROM sync_blobs').first<{ used: number }>();
+  const used = await env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS used FROM sync_blobs WHERE mime != ?').bind(PACKED_RECORD).first<{ used: number }>();
   if ((used?.used ?? 0) + size > quota) throw new HttpError(507, `云端存图片和文件的空间满了（D1 最多 ${Math.round(quota / 1024 / 1024)} MB）：绑定 R2 后可以继续同步图片，文字记录不受影响`);
 }
+
+/** 太大的文字记录（大的世界书、长的角色卡）手机压缩成 gzip 传上来：不算图片和文件的空间，满了也照样收 */
+const PACKED_RECORD = 'application/gzip';
 
 /**
  * 存一个大文件。
@@ -228,8 +231,8 @@ async function putBlob(request: Request, env: Env, url: URL, hash: string): Prom
   assert(parts === syncBlobParts(size), '分块数和大小对不上');
   const text = await request.text();
   assert(text.length <= SYNC_BLOB_PART_CHARS && /^[A-Za-z0-9+/]*={0,2}$/.test(text), '分块不是 base64');
-  if (part === 0) await checkQuota(env, size);
   const mime = cleanMime(request.headers.get('X-Blob-Type'));
+  if (part === 0 && mime !== PACKED_RECORD) await checkQuota(env, size);
   const [, count] = await env.DB.batch<{ n: number }>([
     env.DB.prepare('INSERT OR REPLACE INTO sync_blob_parts (hash, part, data) VALUES (?, ?, ?)').bind(hash, part, text),
     env.DB.prepare('SELECT COUNT(*) AS n FROM sync_blob_parts WHERE hash = ? AND part < ?').bind(hash, parts),
