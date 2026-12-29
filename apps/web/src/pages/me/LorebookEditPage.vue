@@ -12,7 +12,8 @@ import { useLibraryStore } from '@/stores/library';
 
 /**
  * 编辑一本世界书：
- * - 条目：点开改；长按一条拖动调顺序（电脑上按住直接拖）；一条（编辑弹层里）或者多选几条能复制一份、
+ * - 名字、说明、扫描设置；
+ * - 条目：添加，点开改；长按一条拖动调顺序（电脑上按住直接拖）；一条（编辑弹层里）或者多选几条能复制一份、
  *   复制到 / 移到别的世界书、导出、删除；
  * - 右上角 ⋯：复制整本、导出整本、删除整本。
  * 导出的是 SillyTavern 世界书文件，在"导入"页能导回来。
@@ -36,11 +37,26 @@ const POSITION: Record<LorePosition, string> = {
 const LOGIC = { and_any: '含任一', not_all: '不全含', not_any: '都不含', and_all: '全都含' } as const;
 const editing = ref<LoreEntry | null>(null);
 const open = computed({ get: () => !!editing.value, set: (v) => !v && (editing.value = null) });
-const keyDraft = ref('');
-function addKey() {
-  const k = keyDraft.value.trim();
-  if (k && editing.value) editing.value.keys.push(k);
-  keyDraft.value = '';
+function addEntry() {
+  if (book.value) editing.value = lib.addLoreEntry(book.value.id) ?? null;
+}
+/** 关键词输入框：按回车或点到别处就加上，可以用逗号、顿号隔开一次写几个；/正则/ 整个算一个 */
+function addKeys(list: 'keys' | 'secondaryKeys', ev: Event) {
+  const el = ev.target as HTMLInputElement;
+  const text = el.value.trim();
+  el.value = '';
+  const keys = editing.value?.[list];
+  if (!keys) return;
+  for (const k of text.startsWith('/') ? [text] : text.split(/[,，、]/).map((x) => x.trim())) if (k && !keys.includes(k)) keys.push(k);
+}
+/** 名字清空了就用回原来的 */
+function rename(ev: Event) {
+  const b = book.value;
+  const el = ev.target as HTMLInputElement;
+  if (!b) return;
+  b.name = el.value.trim() || b.name;
+  el.value = b.name;
+  b.updatedAt = Date.now();
 }
 
 function confirm(title: string, message: string, ok: string): Promise<boolean> {
@@ -210,6 +226,12 @@ watch(
       </template>
     </PageHeader>
     <div class="page-scroll pb-10">
+      <div class="px-4">
+        <label class="field-label" for="lb-name">名字</label>
+        <input id="lb-name" :value="book.name" class="input" autocomplete="off" @change="rename" />
+        <label class="field-label" for="lb-desc">说明（只给自己看）</label>
+        <input id="lb-desc" v-model="book.description" class="input" autocomplete="off" @change="book.updatedAt = Date.now()" />
+      </div>
       <van-cell-group inset class="!mt-3">
         <van-cell title="扫描深度" label="检查最近几条消息里的关键词" center>
           <template #right-icon><van-stepper v-model="book.scanDepth" min="0" /></template>
@@ -231,7 +253,7 @@ watch(
         <template v-else>
           条目（{{ book.entries.length }}）
           <button v-if="book.entries.length" type="button" class="action" data-testid="entries-select" @click="startSelect"><span class="i-lucide-list-checks" />选几条</button>
-          <button class="action" :class="{ '!ml-3': book.entries.length }"><span class="i-lucide-plus" />添加</button>
+          <button type="button" class="action" :class="{ '!ml-3': book.entries.length }" data-testid="entry-add" @click="addEntry"><span class="i-lucide-plus" />添加</button>
         </template>
       </div>
       <div ref="listEl" class="px-4 grid gap-2" data-testid="lore-entries">
@@ -292,15 +314,21 @@ watch(
     <van-popup v-model:show="open" position="bottom" round :style="{ maxHeight: '90%' }">
       <div v-if="editing" class="sheet">
         <div class="flex items-center">
-          <div class="sheet-title flex-1">{{ editing.comment }}</div>
-          <van-switch v-model="editing.enabled" size="20px" />
+          <div class="sheet-title flex-1">编辑这一条</div>
+          <van-switch v-model="editing.enabled" size="20px" aria-label="启用这一条" />
         </div>
+        <label class="field-label" for="le-title">标题（只给自己看，不发给模型）</label>
+        <input id="le-title" v-model="editing.comment" class="input" autocomplete="off" />
         <label class="field-label">主关键词（任一出现就触发）</label>
         <div class="flex flex-wrap gap-1.5">
           <span v-for="(k, i) in editing.keys" :key="k" class="key">{{ k }}<button class="ml-1" :aria-label="`删除 ${k}`" @click="editing.keys.splice(i, 1)">×</button></span>
-          <input v-model="keyDraft" class="key-input" placeholder="+ 关键词" aria-label="新关键词" @keydown.enter="addKey" />
+          <input class="key-input" placeholder="+ 关键词" aria-label="新关键词" enterkeyhint="done" @change="addKeys('keys', $event)" />
         </div>
         <label class="field-label">次关键词与逻辑</label>
+        <div class="flex flex-wrap gap-1.5 mb-2">
+          <span v-for="(k, i) in editing.secondaryKeys" :key="k" class="key second">{{ k }}<button class="ml-1" :aria-label="`删除 ${k}`" @click="editing.secondaryKeys.splice(i, 1)">×</button></span>
+          <input class="key-input" placeholder="+ 关键词" aria-label="新次关键词" enterkeyhint="done" @change="addKeys('secondaryKeys', $event)" />
+        </div>
         <div class="flex flex-wrap gap-1.5">
           <button v-for="(label, k) in LOGIC" :key="k" class="opt" :class="{ on: editing.logic === k }" @click="editing.logic = k">{{ label }}</button>
         </div>

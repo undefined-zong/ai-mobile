@@ -2,6 +2,7 @@ import pronounUpgrades from '@/migrations/presetPronouns.json';
 import assistantMergeUpgrades from '@/migrations/presetAssistantMerge.json';
 import tagFormatUpgrades from '@/migrations/presetTagFormats.json';
 import {
+  addLoreEntry as appendLoreEntry,
   appContextBeforeHistory,
   isRoleplayCategory,
   categoryMarkers,
@@ -1677,6 +1678,25 @@ export const useLibraryStore = defineStore('library', () => {
     return lorebooks.value.at(-1) as Lorebook;
   }
 
+  /** 新建一本空的，设置用 SillyTavern 的默认值 */
+  function createLorebook(): Lorebook {
+    const names = new Set(lorebooks.value.map((b) => b.name));
+    const stem = '新的世界书';
+    let name = stem;
+    for (let n = 2; names.has(name); n++) name = `${stem} ${n}`;
+    const now = Date.now();
+    return addLorebook({ ...parseLorebook({ name, entries: [] }), id: uid('lb'), createdAt: now, updatedAt: now });
+  }
+
+  /** 在一本的最后加一条空白的 */
+  function addLoreEntry(bookId: string): LoreEntry | undefined {
+    const book = lorebookById(bookId);
+    if (!book) return undefined;
+    appendLoreEntry(book, uid);
+    book.updatedAt = Date.now();
+    return book.entries.at(-1);
+  }
+
   /** 复制一整本，条目和设置原样保留；副本还没绑给谁 */
   function duplicateLorebook(id: string): Lorebook | undefined {
     const src = lorebookById(id);
@@ -1758,6 +1778,8 @@ export const useLibraryStore = defineStore('library', () => {
     restoreFromFile,
     exportFile,
     addLorebook,
+    createLorebook,
+    addLoreEntry,
     duplicateLorebook,
     copyLoreEntriesTo,
     moveLoreEntriesTo,
