@@ -72,6 +72,7 @@ export function communityMemberPostInput(context: CommunityContext, member: Soci
   // 她眼里你的名字（和她那条聊天选的人设）：和她记得的事、最近的聊天里的称呼一致
   const userName = member.userName || context.userName;
   const at = socialNowFill(now, context.timezone);
+  const recent = member.communityRecent ?? member.recent;
   return {
     task: 'community-member-post', characterName: c.name, pronoun: c.pronoun, userName, communityName: context.community.name, now: new Date(now), timeZone: context.timezone,
     fills: {
@@ -79,7 +80,7 @@ export function communityMemberPostInput(context: CommunityContext, member: Soci
       socialLife: day ? socialDayText(day, at.minute) : '',
       socialNow: at.text,
       socialMemories: member.memories,
-      socialRecent: member.recent ? `最近的聊天：\n${member.recent}` : '',
+      socialRecent: recent ? `最近的聊天：\n${recent}` : '',
       communityInfo: communityInfoText(context.community),
       communityMembers: communityMembersFill(userName, context.members),
       communityFeed: context.feed ? `最近的帖子（不要重复发过的内容）：\n${context.feed}` : '',

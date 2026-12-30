@@ -572,7 +572,7 @@ async function drawMoment(m: Moment, priority: 'user' | 'auto', look?: 'noticed'
     priority,
     locationId: location.value?.id ?? null,
     expression: chars.expression[her.value.id],
-    recent: chatId.value ? chat.recentLines(chatId.value, 20) : [],
+    recent: chatId.value ? chat.recentByScope(chatId.value, 20, 'study') : [],
     size: m === 'reward' ? 'portrait' : artShape.value,
     // 连线画她一个人，坐在她旁边画两个人同框
     withUser: mode.value === 'visit',

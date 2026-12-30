@@ -1,4 +1,4 @@
-import { mindClues, mindRecordsText, MIND_TOOLS, type Character, type Message, type MindTask, type MindToolId } from '@app/shared';
+import { MIND_CUE, mindClues, mindRecordsText, MIND_TOOLS, type Character, type Message, type MindTask, type MindToolId } from '@app/shared';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore, type SceneReplyResult } from '@/stores/chat';
@@ -12,7 +12,7 @@ import { useMindStore } from '@/stores/mind';
  * 任务（预设里触发条件写着的）：mind-talk 回你说的话、mind-open Ta先开口、mind-share 你拿刚记的给Ta看、mind-detective 交给Ta破案。
  */
 
-export const TALK_CUE = '心理咨询';
+export const TALK_CUE = MIND_CUE;
 
 export type TalkTask = MindTask;
 

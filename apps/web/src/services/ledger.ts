@@ -2,6 +2,7 @@ import { buildLedgerMessages, errorText, ledgerInput, samplerRequest } from '@ap
 import {
   AGENT_META, characterMoneyText, dueLedgerDates, getLocation, ledgerEnabled, ledgerId, ledgerLine, ledgerStatusText, ledgerTotal, monthLedger, packLedgerContext,
   parseLedgerDraft, piggyLines, rhythmDate, socialDayOf, type Character, type LedgerContext, type LedgerEntry, type Preset,
+  markerScope,
 } from '@app/shared';
 import { useAiStore } from '@/stores/ai';
 import { useCharacterStore } from '@/stores/characters';
@@ -72,7 +73,7 @@ export function ledgerContextOf(c: Character, preset: Preset | null, date = toda
     piggy: piggyLines(usePiggyStore().jarsOf(c.id), c.name, userName, Date.now()),
     day: rhythm ? socialDayOf(rhythm, (id) => getLocation(id)?.name ?? id) : null,
     date,
-    withUser: withUserText(c.id, date, userName),
+    withUser: withUserText(c.id, date, userName, { scope: markerScope(preset, 'ledgerUser') }),
     recent: recentText(c, date),
     preset,
   };

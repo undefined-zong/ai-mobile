@@ -1,3 +1,4 @@
+import { isHistoryScope } from './historyScope.ts';
 import { PRESET_USES, type PresetUseId } from './presetUses.ts';
 import { normalizeRegexScript } from './st/regex.ts';
 import {
@@ -80,6 +81,7 @@ function blockFrom(raw: unknown, i: number, warnings: string[]): PromptBlock | n
     ...(raw.origin === 'app' ? { origin: 'app' as const } : {}),
     ...(isObj(raw.extra) ? { extra: raw.extra } : {}),
     ...(isObj(raw.program) ? { program: programFrom(raw.program) } : {}),
+    ...(isHistoryScope(raw.historyScope) && raw.historyScope !== 'global' ? { historyScope: raw.historyScope } : {}),
   };
 }
 

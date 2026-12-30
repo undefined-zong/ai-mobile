@@ -7,6 +7,8 @@ import {
   programTouched,
   DEVICE_INLINE_FLAG,
   HEALTH_TASKS,
+  HISTORY_SCOPES,
+  isHistoryBlock,
   PLANNER_TASKS,
   ACADEMICS_TASKS,
   MIND_TASKS,
@@ -49,6 +51,7 @@ import { showConfirmDialog, showToast } from 'vant';
 import { computed, onMounted, ref, toRaw, watch, type ComponentPublicInstance } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Segmented from '@/components/common/Segmented.vue';
+import HistoryScopePicker from '@/components/settings/HistoryScopePicker.vue';
 import OutsideTexts from '@/components/settings/OutsideTexts.vue';
 import PresetChooser from '@/components/settings/PresetChooser.vue';
 import PresetRegex from '@/components/settings/PresetRegex.vue';
@@ -66,6 +69,7 @@ import { loadProgramCatalog, programMacro, refreshProgramTexts, type ProgramCata
  * 编辑一个预设（自带的和导入的一样）：
  * - 提示词：每一块的名字、内容、角色、位置都能改，能加块、删块、开关；长按一块拖动调顺序（电脑上按住直接拖）；
  *   程序填充的块点开能看到实际发的原文和程序会说的每一句，都能改（components/settings/ProgramBlockEditor.vue）；块外面的字在最下面（OutsideTexts.vue）；
+ *   聊天历史拼接块（聊天历史、最近的聊天、今天和你……）能选拼哪些聊天消息：全局 / 仅对话 / 仅模块 / 对话和模块（HistoryScopePicker.vue）；
  *   "加程序块"可选所有用途的程序块（角色卡、你的人设、场景、聊天记录……）；
  *   一块或者多选几块能复制一份、复制到别的预设（目标里已经有的程序块会跳过）；
  * - 采样参数；正则（导入、改、拖动调顺序，见 components/settings/PresetRegex.vue）；名字、说明、分类（所有分类都能互换）；
@@ -107,6 +111,8 @@ function where(b: PromptBlock): string {
   if (!roleplay.value || b.injection.position !== 'absolute') return '按顺序';
   return b.injection.depth === 0 ? '插在聊天记录最后' : `插在聊天记录倒数第 ${b.injection.depth} 条前`;
 }
+/** 聊天历史拼接块现在拼哪些聊天消息 */
+const scopeLabel = (b: PromptBlock) => HISTORY_SCOPES.find((s) => s.id === (b.historyScope ?? 'global'))!.label;
 function line(b: PromptBlock): string {
   if (b.marker) {
     const frame = b.program?.frame;
@@ -124,7 +130,7 @@ const catalog = ref<ProgramCatalog | null>(null);
 const macro = computed(() => programMacro(preset.value));
 onMounted(() => {
   loadProgramCatalog().then((c) => (catalog.value = c), () => undefined);
-  if (roleplay.value) refreshProgramTexts(preset.value);
+  if (roleplay.value) void refreshProgramTexts(preset.value);
 });
 /** 预设里没放、程序有内容时会自己接上的块：列出来，点一下放进来就能看能改 */
 const autoMarkers = computed(() => {
@@ -495,6 +501,7 @@ const HINT: Record<PresetCategory, string> = {
               <span class="block-name text-[14px] truncate" :class="{ 'font-600': !b.marker }">{{ b.name }}</span>
               <!-- 窄屏、大字体时标签先让位，名字尽量完整 -->
               <span class="block-tags">
+                <span v-if="isHistoryBlock(b)" class="tag" data-testid="scope-tag">{{ scopeLabel(b) }}</span>
                 <span class="tag">{{ ROLE[b.role] }}</span>
                 <span v-if="b.marker" class="tag accent">程序填充</span>
                 <span v-if="programTouched(b)" class="tag">改过</span>
@@ -587,6 +594,7 @@ const HINT: Record<PresetCategory, string> = {
         <div class="sheet-title">编辑这一块</div>
         <label class="field-label" for="be-name">名字</label>
         <input id="be-name" v-model="editing.name" class="input" autocomplete="off" @change="touch" />
+        <HistoryScopePicker v-if="isHistoryBlock(editing)" :block="editing" :preset="preset" @touch="touch" />
         <ProgramBlockEditor v-if="editing.marker" :key="editing.identifier" :block="editing" :preset="preset" @touch="touch" />
         <template v-else>
           <label class="field-label" for="be-content">内容</label>

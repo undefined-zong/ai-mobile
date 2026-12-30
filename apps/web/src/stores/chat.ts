@@ -4,8 +4,11 @@ import {
   describeCommand,
   getLocation,
   getScene,
+  HISTORY_SCOPES,
+  inHistoryScope,
   isRealPlace,
   loreSceneOf,
+  messageModule,
   parseControlTags,
   parseDeviceBlock,
   sceneAgent,
@@ -15,6 +18,7 @@ import {
   type Chat,
   type ChatImport,
   type ParsedChat,
+  type HistoryScope,
   type ImageMode,
   type LoreSceneId,
   type Message,
@@ -24,6 +28,7 @@ import {
   type AgentRole,
   type ControlTagKind,
   type ParsedReply,
+  type Preset,
   type PresetUseId,
 } from '@app/shared';
 import { AiError, applyFilters, compileFilters, errorReport, errorText, fromOpenAIBody, isAbortError, readAIStream, SECONDARY_TAGS, type SecondaryImageChoice } from '@app/ai';
@@ -40,7 +45,8 @@ import { services } from '@/services';
 import { putAsset } from '@/services/assets';
 import { describePhoto } from '@/services/photos';
 import { sessionSummary as musicSummary, stop as stopMusic } from '@/services/musicPlayer';
-import { assembleForChat, messageToText, personaOf, sceneTags, storeRegex, toLLMMessages, type ChatPrompt } from '@/services/prompt';
+import { prepareHistory, turnScope } from '@/services/historyScope';
+import { assembleForChat, messageToText, personaOf, presetForTurn, sceneTags, storeRegex, toLLMMessages, type ChatPrompt } from '@/services/prompt';
 import { latestRecall, noteRecallUsed, prefetchRecall } from '@/services/recall';
 import { backfillChat, pendingForSummary, summarizable, summarizeChat, SUMMARY_KEEP_RECENT, type BackfillProgress, type SummaryOutcome } from '@/services/summary';
 import { useMemoryStore } from './memory';
@@ -537,6 +543,7 @@ export const useChatStore = defineStore('chat', () => {
       // 拼提示词（真实发送：推进世界书粘性 / 冷却，保存 {{setvar}} 改过的变量）。
       // 预设按用途选：语音通话用"语音通话"的预设，在场景页里一起做某件事时用那件事的功能预设，聊天里用这个角色的对话预设；一个都选不到时报错
       if (!target) await refreshRecall(chatId, history.at(-1)?.id, abort.signal);
+      await loadHistory(chatId, agent, opts.use);
       abort.signal.throwIfAborted();
       const turn = { now, type: target ? 'swipe' as const : 'normal' as const, task: opts.task, targetId: target, flags: opts.flags };
       const prompt = assembleForChat(chat, character, history, { ...turn, agent, use: opts.use, allowedTags: mainTags, delegatedTags });
@@ -615,6 +622,7 @@ export const useChatStore = defineStore('chat', () => {
       }
       // 主回复写完了才问副对话：这条回复接在聊天记录最后交给它，记忆用主回复用的那些。
       // 副对话失败或在写时被停止：保留主回复，不追加
+      if (withSecondary) await loadHistory(chatId, 'secondary');
       const supplement = withSecondary
         ? await secondaryChat(turnChat, character, history, msg, { ...turn, targetId: id, allowedTags: delegatedTags }, abort.signal).catch((e) => {
             if (!isAbortError(e) && !abort.signal.aborted) ai.lastErrors.secondary = { at: Date.now(), summary: errorText(e), detail: errorReport(e) };
@@ -842,6 +850,7 @@ export const useChatStore = defineStore('chat', () => {
     if (!status.live) return { ok: false, reason: `「${AGENT_META[agent].label}」还没接通：${status.reason}`, notConnected: true };
     try {
       await refreshRecall(chatId, undefined, signal);
+      await loadHistory(chatId, agent, tune.use);
       signal?.throwIfAborted();
       const prompt = assembleForChat(chat, character, list(chatId), { agent, task, dryRun: true, use: tune.use, flags: tune.flags });
       lastPrompt[chatId] = { prompt, at: Date.now() };
@@ -954,15 +963,44 @@ export const useChatStore = defineStore('chat', () => {
     backfillAborts.get(chatId)?.abort();
   }
 
-  /** 最近几句对话（给生图提示词智能体、番外智能体看） */
-  function recentLines(chatId: string, n = 6): string[] {
+  /**
+   * 拼提示词之前：这一轮的预设给聊天历史选了范围（仅模块……）、内存里挑不够时，把本机库里更早的找出来（services/historyScope.ts）。
+   * 预设按什么选的同 presetForTurn
+   */
+  async function loadHistory(chatId: string, agent?: AgentRole, use?: PresetUseId, given?: Preset) {
+    const chat = chatById(chatId);
+    const character = useCharacterStore().byId(chat?.characterId);
+    if (!chat || !character) return;
+    const turn = presetForTurn(chat, character, agent, use);
+    await prepareHistory(chat, list(chatId), !!earlierInDb[chatId], turnScope(chat, given ?? turn.preset, turn.use));
+  }
+
+  /**
+   * 最近几句对话（番外、朋友圈、平行时空、控制指令……的"最近的聊天"）。
+   * scope、module：那一块选的范围和当前模块；before：只要这条消息之前的
+   */
+  function recentLines(chatId: string, n = 6, o: { scope?: HistoryScope; module?: LoreSceneId | null; before?: string } = {}): string[] {
     const chat = chatById(chatId);
     const character = useCharacterStore().byId(chat?.characterId);
     const user = personaOf(chat).name;
-    return list(chatId)
-      .filter((m) => m.text && (m.role === 'user' || m.role === 'assistant'))
+    const all = list(chatId);
+    const end = o.before ? all.findIndex((m) => m.id === o.before) : -1;
+    return (end < 0 ? all : all.slice(0, end))
+      .filter((m) => m.text && (m.role === 'user' || m.role === 'assistant') && inHistoryScope(messageModule(m), o.scope ?? 'global', o.module ?? null))
       .slice(-n)
       .map((m) => `${m.role === 'user' ? user : (character?.name ?? 'Ta')}: ${m.text}`);
+  }
+
+  /** 这条消息是在哪个模块说的；主动消息也在主对话里 */
+  function moduleOf(chatId: string, messageId: string): LoreSceneId {
+    const m = find(chatId, messageId);
+    const id = m ? messageModule(m) : 'free';
+    return id === 'proactive' ? 'free' : id;
+  }
+
+  /** 生图用的最近几句：四种范围各一份，生图预设里写了 {{image_recent}} 的那一块按自己选的取 */
+  function recentByScope(chatId: string, n: number, module: LoreSceneId | null): Record<HistoryScope, string[]> {
+    return Object.fromEntries(HISTORY_SCOPES.map(({ id }) => [id, recentLines(chatId, n, { scope: id, module })])) as Record<HistoryScope, string[]>;
   }
 
   /**
@@ -1026,7 +1064,8 @@ export const useChatStore = defineStore('chat', () => {
         place: getLocation(chat.togetherAt ?? character.locationId)?.name,
         expression: chars.expression[character.id],
         // 给 20 句，预设里 {{image_recent::N}} 自己挑用几句
-        recent: recentLines(chatId, 20),
+        // 当前模块是这条消息在的地方：主对话里要的图是主对话，场景里要的是那个场景
+        recent: recentByScope(chatId, 20, moduleOf(chatId, messageId)),
       });
       updatePart({
         assetKey: out.assetKey ?? out.url ?? null,
@@ -1488,10 +1527,11 @@ export const useChatStore = defineStore('chat', () => {
     return [...byPlace.values()].sort((a, b) => b.last - a.last);
   });
 
-  /** 场景结束时把记录卡片发进聊天（运动、饭照、学习、约会回忆……） */
+  /** 场景结束时把记录卡片发进聊天（运动、饭照、学习、约会回忆……），记下是哪个场景的 */
   function postCard(chatId: string, role: MessageRole, part: MessagePart, text?: string) {
     const parts: MessagePart[] = text ? [{ type: 'text', text }, part] : [part];
-    return push(chatId, role, parts);
+    const scene = chatById(chatId)?.currentScene;
+    return push(chatId, role, parts, scene ? { meta: { scene } } : {});
   }
 
   /** 你接了她打来的电话（卡片、横幅）：还在响的来电卡记成已接，通话的结果由通话页另记一张 */
@@ -1537,6 +1577,8 @@ export const useChatStore = defineStore('chat', () => {
     redraw,
     drawImage,
     recentLines,
+    recentByScope,
+    loadHistory,
     summarizing,
     summarizeNow,
     backfills,

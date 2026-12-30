@@ -4,7 +4,7 @@ import { reduceMotion } from '@/screen';
 import { previewImages } from '@/services/imageViewer';
 import { shotViewerImage, shotViewerImages } from '@/services/redraw';
 import { errorText } from '@app/ai';
-import { AGENT_META, DEVICE_INLINE_FLAG, getLocation, parseDeviceBlock, type AgentRole, type ControlTagKind, type ParsedReply } from '@app/shared';
+import { AGENT_META, DEVICE_INLINE_FLAG, getLocation, markerScope, parseDeviceBlock, type AgentRole, type ControlTagKind, type ParsedReply } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -153,13 +153,15 @@ function onParsed(p: ParsedReply, done: boolean) {
 }
 
 /** 单独生成："控制指令"预设按她这句话写指令，放到原话的位置上 */
-async function direct(text: string, tl: ReplyTimeline | null) {
+async function direct(text: string, tl: ReplyTimeline | null, messageId: string) {
   if (!tl || toys.settings.source !== 'separate' || !text.trim()) return;
   directCtrl?.abort();
   const ctrl = new AbortController();
   directCtrl = ctrl;
   try {
-    const recent = chat.recentLines(chatId.value, 7).slice(0, -1);
+    // 这句之前的几句，按控制指令预设里「最近的对话」选的范围
+    const scope = markerScope(lib.presetForUse('device', her.value), 'deviceRecent');
+    const recent = chat.recentLines(chatId.value, 6, { scope, module: 'heart', before: messageId });
     const steps = await toys.writeCommands({ character: her.value, userName: userName.value, line: text, recent, signal: ctrl.signal });
     if (ctrl.signal.aborted || timeline !== tl) return;
     tl.add(steps);
@@ -248,7 +250,7 @@ async function herTurn(task: 'heart-open' | 'heart-chat', target?: string) {
   herLine.value = msg.text;
   // 重新生成的不算多说了一句（不催着换图）
   if (!target) noteReply();
-  void direct(msg.text, tl);
+  void direct(msg.text, tl, msg.id);
 }
 
 const text = ref('');
@@ -309,7 +311,7 @@ const link = useMicLink({
     herMsgId.value = messageId;
     closeHerTools();
     noteReply();
-    void direct(t, timeline);
+    void direct(t, timeline, messageId);
   },
   input: (kind, info) =>
     kind === 'open'
@@ -455,7 +457,7 @@ async function drawMoment(moment: 'open' | 'now', priority: 'user' | 'auto') {
     priority,
     locationId: location.value?.id ?? null,
     expression: chars.expression[her.value.id],
-    recent: chatId.value ? chat.recentLines(chatId.value, 20) : [],
+    recent: chatId.value ? chat.recentByScope(chatId.value, 20, 'heart') : [],
     size: 'portrait',
     lockOutfit: false,
     // 连线画她一个人，在她身边画两个人同框

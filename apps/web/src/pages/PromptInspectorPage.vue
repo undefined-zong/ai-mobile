@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { RECALL_REASON_LABEL } from '@app/ai';
-import { computed, ref } from 'vue';
+import { HISTORY_SCOPES, loreSceneLabel } from '@app/shared';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import Segmented from '@/components/common/Segmented.vue';
 import PageHeader from '@/layouts/PageHeader.vue';
@@ -22,6 +23,8 @@ const character = computed(() => chars.byId(c.value?.characterId));
 
 const last = computed(() => chat.lastPrompt[chatId.value]);
 const which = ref<'last' | 'preview'>(last.value ? 'last' : 'preview');
+// 聊天历史选了范围、内存里挑不够时，把本机库里更早的找出来，找到了预览跟着更新
+watch(chatId, (id) => void chat.loadHistory(id), { immediate: true });
 /** 按现在的聊天预览；一个预设都选不到时显示原因 */
 const previewError = ref('');
 const preview = computed((): ChatPrompt | null => {
@@ -35,6 +38,13 @@ const preview = computed((): ChatPrompt | null => {
   }
 });
 const p = computed(() => (which.value === 'last' && last.value ? last.value.prompt : preview.value));
+/** 聊天历史选了范围时：选的哪种、当前模块、范围外有几条没拼 */
+const scopeNote = computed(() => {
+  const h = p.value?.history;
+  if (!h || h.scope === 'global') return '';
+  const module = h.module && h.module !== 'free' && h.scope !== 'chat' ? `（当前模块：${loreSceneLabel(h.module)}）` : '';
+  return `聊天历史选了「${HISTORY_SCOPES.find((s) => s.id === h.scope)?.label}」${module}，范围外的 ${h.left} 条没拼`;
+});
 
 const tab = ref<'messages' | 'blocks' | 'lore' | 'memory' | 'request'>('messages');
 const open = ref<Set<string>>(new Set());
@@ -113,7 +123,7 @@ function slotNote(position: string): string | null {
           <span v-for="(m, i) in p.messages" :key="i" :class="m.role" :style="{ flexGrow: Math.max(1, m.content.length) }" :title="m.label" />
         </div>
         <p class="text-[12px] text-ink-3 mt-2 mb-0 leading-relaxed" data-testid="inspect-history">
-          聊天记录放了 {{ p.historyIncluded }} / {{ p.historyTotal }} 条<template v-if="p.turnStats.last !== undefined">（仅发送最近 {{ p.turnStats.last }} 条，共 {{ p.turnStats.total }} 条）</template><template v-if="p.turnStats.regexed"> · 正则修改 {{ p.turnStats.regexed }} 条</template> · 世界书触发 {{ loreHits }} 条<template v-if="p.overBudget"> · <b class="text-[var(--bad)]">必带的块已经超出上下文预算</b></template>。
+          聊天记录放了 {{ p.historyIncluded }} / {{ p.historyTotal }} 条<template v-if="p.turnStats.last !== undefined">（仅发送最近 {{ p.turnStats.last }} 条，共 {{ p.turnStats.total }} 条）</template><template v-if="scopeNote"> · {{ scopeNote }}</template><template v-if="p.turnStats.regexed"> · 正则修改 {{ p.turnStats.regexed }} 条</template> · 世界书触发 {{ loreHits }} 条<template v-if="p.overBudget"> · <b class="text-[var(--bad)]">必带的块已经超出上下文预算</b></template>。
           {{ which === 'last' ? '这是上一次实际发给模型的内容。' : '预览不推进世界书的粘性 / 冷却；真正发送时用的是同一个拼装函数。' }}
         </p>
       </div>

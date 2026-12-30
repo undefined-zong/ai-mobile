@@ -115,6 +115,7 @@ export const useProactiveStore = defineStore('proactive', () => {
     // 规则 id 当触发条件：预设里写给这条规则的块（怎么说）只在这一条发送，同云端
     // 早上这一条：设了锁手机时提一句该换新密码了（密码只在学业页早上那一阵给，聊天里不写，同云端）
     const lockMorning = t.ruleId === 'morning' && !!useAcademicsStore().state.data?.lock;
+    await chat.loadHistory(ch.id, 'proactive');
     const prompt = assembleForChat(ch, c, chat.list(ch.id), { type: 'quiet', dryRun: true, quiet, agent: 'proactive', now, flags: [t.ruleId, ...(lockMorning ? ['lock-morning'] : [])] });
     const r = await services.llm.chat({
       agent: 'proactive',

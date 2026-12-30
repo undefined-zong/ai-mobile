@@ -1,4 +1,4 @@
-import { assembleTaskPrompt, IMAGE_PROMPT_PERSON_SEPARATOR, IMAGE_PROMPT_SECTIONS, joinTags, leadCountTags, substituteMacros, triggerMatches, type PromptBlock, type TaskBlockReport } from '@app/shared';
+import { assembleTaskPrompt, IMAGE_PROMPT_PERSON_SEPARATOR, IMAGE_PROMPT_SECTIONS, isHistoryBlock, joinTags, leadCountTags, recentIn, substituteMacros, triggerMatches, type PromptBlock, type RecentLines, type TaskBlockReport } from '@app/shared';
 import type { ImageCharacter, ImageRequest, ImageSize } from '../image/types.ts';
 import type { ChatMessage } from '../llm/types.ts';
 import type { TaskPreset } from './taskPreset.ts';
@@ -55,8 +55,8 @@ export interface ImagePromptInput {
     weather?: string;
     expression?: string;
   };
-  /** 最近的对话（一句一行）：宏 {{image_recent}}，{{image_recent::N}} 是最后 N 句 */
-  recent?: string[];
+  /** 最近的对话（一句一行）：宏 {{image_recent}}，{{image_recent::N}} 是最后 N 句；四种范围各一份时按写了这个宏的那一块选的取 */
+  recent?: RecentLines;
   /** 你（这条聊天的人设）：宏 {{user}} {{user_appearance}} {{user_outfit}} {{user_negative}} */
   withUser?: {
     name: string;
@@ -118,7 +118,7 @@ export function imagePromptMacros(input: ImagePromptInput): Record<string, strin
     image_weather: scene.weather ?? '',
     image_expression: scene.expression ?? '',
     image_size: input.size ?? '',
-    image_recent: (input.recent ?? []).join('\n'),
+    image_recent: recentIn(input.recent).join('\n'),
     image_caption: input.caption ?? '',
     ...vars,
   };
@@ -153,9 +153,20 @@ function macroContext(input: ImagePromptInput, extra: Record<string, string> = {
   };
 }
 
-/** {{image_recent::N}}：最近的对话只要最后 N 句 */
-function withRecentCount(text: string, recent: string[] | undefined): string {
-  return text.replace(/\{\{image_recent::(\d+)\}\}/gi, (_, n: string) => (recent ?? []).slice(-Number(n)).join('\n'));
+/** 块里的 {{image_recent::N}}（最近的对话只要最后 N 句）换好；这一块选了拼哪些聊天消息时，两种写法都按它选的取，一句都没有就整块不发 */
+function withRecent(b: PromptBlock, input: ImagePromptInput): string {
+  const recent = recentIn(input.recent, b.historyScope);
+  const scoped = !!b.historyScope && isHistoryBlock(b);
+  if (scoped && !recent.length && b.triggers?.some((t) => t.split('+').some((x) => x.trim() === 'has:image_recent'))) return '';
+  const text = b.content.replace(/\{\{image_recent::(\d+)\}\}/gi, (_, n: string) => recent.slice(-Number(n)).join('\n'));
+  return scoped ? text.replace(/\{\{image_recent\}\}/gi, () => recent.join('\n')) : text;
+}
+
+/** 世界书按这次的数据扫描；最近的对话按预设里的块选的范围 */
+function scanTexts(input: ImagePromptInput, preset: Pick<TaskPreset, 'blocks'>): string[] {
+  const scopes = new Set(preset.blocks.filter((b) => b.enabled && isHistoryBlock(b)).map((b) => b.historyScope ?? 'global'));
+  const { image_recent: all = '', ...data } = imagePromptMacros(input);
+  return [...Object.values(data), ...(scopes.size ? [...scopes].map((s) => recentIn(input.recent, s).join('\n')) : [all])].filter((v) => v.trim());
 }
 
 /** 按"生图"预设拼发给模型的提示词：块按触发条件和这次的类型挑，宏换成这次的数据；世界书按这次的数据扫描 */
@@ -165,11 +176,11 @@ export function buildImagePromptMessages(input: ImagePromptInput, preset: TaskPr
 
 /** 同 buildImagePromptMessages，另外给出每一块发没发、为什么没发（请求记录里看） */
 export function buildImagePromptReport(input: ImagePromptInput, preset: TaskPreset): { messages: ChatMessage[]; blocks: TaskBlockReport[] } {
-  const blocks: PromptBlock[] = preset.blocks.map((b) => (b.content.includes('{{') ? { ...b, content: withRecentCount(b.content, input.recent) } : b));
+  const blocks: PromptBlock[] = preset.blocks.map((b) => (b.content.includes('{{') ? { ...b, content: withRecent(b, input) } : b));
   return assembleTaskPrompt({
     preset: { ...preset, blocks },
     fills: {},
-    scan: Object.values(imagePromptMacros(input)).filter((v) => v.trim()),
+    scan: scanTexts(input, preset),
     macros: macroContext(input),
     type: imagePromptTypes(input),
   });
@@ -189,7 +200,7 @@ function presetText(preset: Pick<TaskPreset, 'blocks'> | null | undefined, trigg
   const blocks = presetBlocks(preset, trigger, input, extra);
   if (!blocks.length) return null;
   const ctx = macroContext(input, extra);
-  return blocks.map((b) => substituteMacros(withRecentCount(b.content, input.recent), ctx).trim()).filter(Boolean).join(', ');
+  return blocks.map((b) => substituteMacros(withRecent(b, input), ctx).trim()).filter(Boolean).join(', ');
 }
 
 /** 预设里有没有这一类的块（任何拼法） */

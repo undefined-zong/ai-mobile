@@ -25,7 +25,8 @@ import { useCommunityStore } from './community';
 import { useEnvironmentStore } from './environment';
 import { useLibraryStore } from './library';
 import { useMemoryStore } from './memory';
-import { lastN, useMessageSettingsStore } from './messageSettings';
+import { useMessageSettingsStore } from './messageSettings';
+import { historyToUpload } from '@/services/historyScope';
 import { useRhythmStore } from './rhythm';
 import { useHealthStore } from './health';
 import { useParallelStore } from './parallel';
@@ -362,15 +363,18 @@ export const useHubStore = defineStore('hub', () => {
       const chat = chats.chatOfCharacter(character.id);
       if (!chat || chats.streams[chat.id]) return [];
       const blocks = memoryBlocks(chat, character, Date.now(), timeZone, { proactive: true });
+      const preset = lib.presetForUse('proactive', character) ?? null;
       return [packProactiveContext({ character, chat, persona: personaOf(chat),
-        preset: lib.presetForUse('proactive', character) ?? null,
+        preset,
         lorebooks: lib.lorebooksFor('proactive', character),
         chatLength: chats.list(chat.id).filter((m) => !m.deleted && !m.meta.error && !m.meta.interrupted).length,
         // 消息设置 → 发送条数、已总结的消息不发送：云端主动消息的上下文同样截取
-        history: lastN(
+        history: historyToUpload(
+          chat,
           (msgSettings.settings.dropSummarized ? chats.list(chat.id).slice(useMemoryStore().summarizedIndex(chat, chats.list(chat.id)) + 1) : chats.list(chat.id)).filter((m) => !m.meta.error && !m.meta.interrupted),
-          msgSettings.sendCount(),
-        ).slice(-200),
+          chats.list(chat.id),
+          preset,
+        ),
         // 只传排期要用的待跟进、每次都带的和最重要的几十条，记忆再多也不会超长
         memories: cloudMemories(character.id),
         memoryBlocks: {
@@ -392,6 +396,9 @@ export const useHubStore = defineStore('hub', () => {
   }
 
   async function uploadContexts() {
+    // 主动消息的聊天历史选了范围、内存里挑不够时，先把本机库里更早的找出来
+    const chats = useChatStore();
+    await Promise.all(chats.chats.map((c) => chats.loadHistory(c.id, 'proactive')));
     const snapshots = clone(contexts());
     const present = new Set(useCharacterStore().list.map((c) => c.id));
     // Independent characters upload concurrently. A change during its own upload is picked up next tick.

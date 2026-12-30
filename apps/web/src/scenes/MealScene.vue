@@ -316,7 +316,7 @@ async function drawMoment(m: Moment, priority: 'user' | 'auto'): Promise<void> {
     priority,
     locationId: herLocId.value,
     expression: chars.expression[her.value.id],
-    recent: chatId.value ? chat.recentLines(chatId.value, 20) : [],
+    recent: chatId.value ? chat.recentByScope(chatId.value, 20, 'meal') : [],
     size: m === 'table' || (m === 'cheers' && how.value === 'together') ? 'portrait' : halfShape.value,
     // 连线画她一个人，坐在她旁边画两个人同框
     withUser: together.value === 'visit',

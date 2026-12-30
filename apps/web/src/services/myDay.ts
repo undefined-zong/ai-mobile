@@ -1,4 +1,4 @@
-import { getScene, MEAL_LABEL, rhythmDate, shiftDate, zonedInstant, type Message, type MessagePart } from '@app/shared';
+import { getScene, inHistoryScope, MEAL_LABEL, messageModule, rhythmDate, shiftDate, zonedInstant, type HistoryScope, type LoreSceneId, type Message, type MessagePart } from '@app/shared';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { useEnvironmentStore } from '@/stores/environment';
@@ -218,9 +218,10 @@ export function dayLine(s: DayStats): string {
 
 /**
  * 这一天你和这个角色（日记里的"今天和你"）：一起做过的事，加上聊天里说过的话（每句截短，最多几十句）。
- * 没有就是空字符串
+ * scope、module：日记、记账预设里那一块选的范围和当前模块。没有就是空字符串
  */
-export function withUserText(characterId: string, date: string, userName: string, maxLines = 40): string {
+export function withUserText(characterId: string, date: string, userName: string, o: { scope?: HistoryScope; module?: LoreSceneId | null; maxLines?: number } = {}): string {
+  const { scope = 'global', module = null, maxLines = 40 } = o;
   const tz = useEnvironmentStore().settings.timezone;
   const [from, to] = dayBounds(date, tz);
   const chat = useChatStore();
@@ -230,6 +231,7 @@ export function withUserText(characterId: string, date: string, userName: string
   const lines: string[] = [];
   const time = (at: number) => new Intl.DateTimeFormat('zh-CN', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: false }).format(at);
   for (const m of messagesIn(c.id, from, to)) {
+    if (!inHistoryScope(messageModule(m), scope, module)) continue;
     for (const p of m.parts) {
       const e = partEvent(p, ch.name, '');
       if (e) lines.push(`${time(m.createdAt)} [${m.role === 'user' ? `${userName}：` : ''}${e.title}${e.detail ? ` · ${e.detail}` : ''}]`);

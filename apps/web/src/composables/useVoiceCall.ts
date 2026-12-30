@@ -1,5 +1,5 @@
 import { errorText } from '@app/ai';
-import { expressionPromptLines } from '@app/shared';
+import { expressionPromptLines, VIDEO_CALL_CUE, VOICE_CALL_CUE } from '@app/shared';
 import { computed, reactive, watch, type Ref } from 'vue';
 import { services } from '@/services';
 import { ttsLiveFor } from '@/services/ai';
@@ -85,7 +85,7 @@ export function useVoiceCall(characterId: Ref<string>, opts: { incoming: boolean
 
   /** 挂断了没有（await 之后要重新看，所以写成函数） */
   const ended = () => state.phase === 'ended';
-  const callLabel = () => opts.video?.() ? '视频通话' : '语音通话';
+  const callLabel = () => opts.video?.() ? VIDEO_CALL_CUE : VOICE_CALL_CUE;
   let hadVideo = !!opts.video?.();
   watch(() => opts.video?.(), on => { if (on) hadVideo = true; });
 

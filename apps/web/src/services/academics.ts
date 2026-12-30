@@ -27,6 +27,7 @@ import {
   type MessagePart,
   type Persona,
   type Preset,
+  inHistoryScope, markerScope, messageModule,
 } from '@app/shared';
 import { calendarBusy, calendarState } from './calendarSync';
 import { canvasConnection, fetchCanvas } from './canvas';
@@ -197,7 +198,7 @@ const GATHER: Record<AcademicsFill, (c: GatherCtx) => string | Promise<string>> 
     );
   },
   academicsChats: (c) =>
-    join(recentMessages(c.since).filter(({ m }) => m.role === 'user' && m.text?.trim()).map(({ m, name }) => `${stamp(m.createdAt, c.timeZone)} 对${name}说：${m.text.trim()}`)),
+    join(recentMessages(c.since).filter(({ m }) => m.role === 'user' && m.text?.trim() && inHistoryScope(messageModule(m), markerScope(academicsPreset(), 'academicsChats'), null)).map(({ m, name }) => `${stamp(m.createdAt, c.timeZone)} 对${name}说：${m.text.trim()}`)),
   academicsStudy: (c) =>
     join(
       partsOf(c.since, 'study').map(({ at, name, p }) => {

@@ -1,5 +1,5 @@
 import { errorReport, errorText, isAbortError, NOVELAI_DEFAULT_MODEL } from '@app/ai';
-import { getLocation, momentLabel, rhythmDate, sceneImageUse } from '@app/shared';
+import { getLocation, momentLabel, rhythmDate, sceneImageUse, type RecentLines } from '@app/shared';
 import { defineStore } from 'pinia';
 import { reactive, ref } from 'vue';
 import { useAiStore } from './ai';
@@ -74,7 +74,7 @@ export interface SceneDrawRequest {
   /** 地点的名字：不给时按 locationId 在世界里找 */
   place?: string;
   expression?: string | null;
-  recent?: string[];
+  recent?: RecentLines;
   /** 画幅由程序定；不给按生图预设（模型写的） */
   size?: ImageShape;
   /** 衣服锁成节律里今天这一套（默认锁）；心跳里不锁，衣服按画面写 */
