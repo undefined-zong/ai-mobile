@@ -37,6 +37,7 @@ import { usePiggyStore } from '@/stores/piggy';
 import { usePersonaStore } from '@/stores/personas';
 import { useWeatherStore } from '@/stores/weather';
 import { hhmm, listTime } from '@/utils/time';
+import { chatRoute } from '@/utils/chatRoute';
 
 /**
  * 地图：每个角色有自己的小世界，你在真实世界（Google 地图）。
@@ -174,7 +175,7 @@ const sleepText = computed(() => {
 });
 const myDayLimit = ref(6);
 function openEvent(e: DayEvent) {
-  if (e.chatId) void router.push({ path: `/chat/${e.chatId}`, query: e.messageId ? { at: e.messageId } : {} });
+  if (e.chatId) void router.push(chatRoute(e.chatId, e.messageId));
 }
 
 // —— 共同的家：她的世界"一起做点什么"里，紧挨着打电话，一直在（地点是你的家） ——
@@ -628,7 +629,7 @@ watch(
           <button class="big-btn primary" @click="go(locOf(selectedChar), locOf(selectedChar).activities[0]!, selectedChar.id)">
             <span class="i-lucide-footprints" />去找{{ selectedChar.pronoun }}
           </button>
-          <RouterLink :to="`/chat/${chat.chatOfCharacter(selectedChar.id)?.id}`" class="big-btn"><span class="i-lucide-message-circle" />发消息</RouterLink>
+          <RouterLink :to="chatRoute(chat.chatOfCharacter(selectedChar.id)?.id ?? '')" class="big-btn"><span class="i-lucide-message-circle" />发消息</RouterLink>
           <RouterLink :to="`/call/${selectedChar.id}`" class="big-btn"><span class="i-lucide-phone" />打电话</RouterLink>
         </div>
       </div>

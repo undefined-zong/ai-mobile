@@ -11,6 +11,7 @@ import {
   restActivity,
   type BackgroundPlace,
   type Character,
+  type Message,
   type EscapeView,
   type RestKind,
   type RestNoise,
@@ -39,6 +40,7 @@ import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { clock as linkClock } from '@/utils/time';
+import { useSaidLine, type Said } from '@/composables/useSaid';
 
 /**
  * 休息：午睡、散步、泡澡、静坐、听音乐（每种的背景、姿势、计时可选的时长在 @app/shared 的 rest.ts）。
@@ -146,7 +148,7 @@ function backToSetup() {
   logTime();
   phase.value = 'setup';
   line.value = '';
-  clearMine();
+  myLine.value = '';
   doneNote.value = '';
   talkOpen.value = false;
   clearTimeout(remarkTimer);
@@ -255,26 +257,15 @@ const musicPlaying = computed(() => restMusic.state.playing && !restMusic.state.
 onBeforeUnmount(() => {
   cancelAnimationFrame(breathRaf);
   clearTimeout(remarkTimer);
-  clearTimeout(mineTimer);
   ambience.stop();
   restMusic.stop();
 });
 
 // —— 她说话 ——
-const line = ref('');
+const line = useSaidLine(() => chatId.value);
 /** 你刚说的那句：浮在面板上沿右边冒一会儿（同做家务、陪伴学习）；连着麦时换成你最近说的那句 */
 const MINE_MS = 25_000;
-const myLine = ref('');
-let mineTimer = 0;
-function sayMine(t: string) {
-  myLine.value = t;
-  clearTimeout(mineTimer);
-  mineTimer = window.setTimeout(() => (myLine.value = ''), MINE_MS);
-}
-function clearMine() {
-  myLine.value = '';
-  clearTimeout(mineTimer);
-}
+const myLine = useSaidLine(() => chatId.value, { who: 'you', ttl: MINE_MS });
 const typing = ref(false);
 const failed = ref('');
 const notConnected = ref('');
@@ -297,9 +288,10 @@ function sceneInput(endedMinutes?: number): string {
   if (said.length) lines.push(`你刚才说过：${said.slice(-3).join(' / ')}`);
   return lines.join('\n');
 }
-function sayIt(text: string, expr?: string | null) {
-  line.value = text;
-  said.push(text);
+function sayIt(m: Message | string, expr?: string | null) {
+  line.show(m);
+  if (!line.value) line.value = '……';
+  said.push(line.value);
   if (expr && her.value) chars.setExpression(her.value.id, expr);
 }
 async function speak(task: 'rest-start' | 'rest-check' | 'rest-end', endedMinutes?: number) {
@@ -321,7 +313,7 @@ async function speak(task: 'rest-start' | 'rest-check' | 'rest-end', endedMinute
     return;
   }
   notConnected.value = '';
-  sayIt(r.message.text || '……', r.message.expression);
+  sayIt(r.message, r.message.expression);
 }
 
 /** 散步、泡澡换了一幅画面：等画面停下来一会儿她再说一句（一直在翻就不说；午睡、静坐不打扰） */
@@ -349,7 +341,6 @@ async function sendTalk() {
     clearTimeout(remarkTimer);
     talk.value = '';
     lastTalkAt = Date.now();
-    sayMine(text);
     void link.say(text);
     return;
   }
@@ -357,10 +348,9 @@ async function sendTalk() {
   clearTimeout(remarkTimer);
   talk.value = '';
   lastTalkAt = Date.now();
-  sayMine(text);
   typing.value = true;
   failed.value = '';
-  const r = await chat.sceneReply(id, { task: 'rest-chat', input: sceneInput(), userText: text, cue: `休息 · ${activity.value.name}`, allowedTags: ['expr'], agent: 'rest' });
+  const r = await chat.sceneReply(id, { task: 'rest-chat', input: sceneInput(), userText: text, cue: `休息 · ${activity.value.name}`, allowedTags: ['expr'], agent: 'rest', onSaid: (m) => myLine.show(m) });
   typing.value = false;
   if (!r.ok) {
     if (r.notConnected) notConnected.value = r.reason;
@@ -368,7 +358,7 @@ async function sendTalk() {
     return;
   }
   notConnected.value = '';
-  sayIt(r.message.text || '……', r.message.expression);
+  sayIt(r.message, r.message.expression);
 }
 
 // —— 连麦：说话她就听得到，用她的声音回你（输入框左边，同出逃） ——
@@ -402,10 +392,10 @@ const link = useMicLink({
     k === 'open'
       ? `${info.context}\n你们刚连上麦，${userName.value}在休息的时候用语音跟你说话。先开口说第一句，1–2 个短句，轻一点。`
       : `${info.context}\n连麦中（已经连了 ${info.linked}）。回${userName.value}刚才说的话。`,
-  onReply: (text) => {
+  onReply: (_text, messageId) => {
     notConnected.value = '';
     failed.value = '';
-    sayIt(text);
+    sayIt(messageId);
   },
 });
 function toggleLink() {
@@ -421,10 +411,8 @@ watch(chatId, () => {
   if (link.state.on) void link.hangUp();
 });
 /** 连着麦时画面上显示她正在说的那句 */
-const lastSpoken = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
-const shownLine = computed(() => (link.state.on && lastSpoken.value) || line.value);
-const lastYou = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'you')?.text ?? '');
-const shownMine = computed(() => (link.state.on && lastYou.value) || myLine.value);
+const shownLine = computed<Said>(() => (link.lastHer.value.text ? link.lastHer.value : line.said.value));
+const shownMine = computed<Said>(() => (link.lastYou.value.text ? link.lastYou.value : myLine.said.value));
 const herThinking = computed(() => typing.value || link.state.her === 'thinking');
 onBeforeUnmount(() => {
   link.dispose();
@@ -486,7 +474,7 @@ function goSolo() {
   clearTimeout(remarkTimer);
   void link.hangUp();
   line.value = '';
-  clearMine();
+  myLine.value = '';
   failed.value = '';
   notConnected.value = '';
   talkOpen.value = false;
@@ -546,7 +534,7 @@ const clockText = computed(() => {
     :expression="expression"
     :line="solo ? undefined : shownLine"
     :mine="solo || phase === 'setup' ? undefined : shownMine"
-    :typing="!solo && herThinking && !shownLine"
+    :typing="!solo && herThinking && !shownLine.text"
     cap-line
     :hide-figure="solo"
     :hide-mode="solo"

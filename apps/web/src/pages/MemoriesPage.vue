@@ -37,6 +37,7 @@ import { memKey, useMemoryStore } from '@/stores/memory';
 import { showErrorDialog } from '@/utils/errors';
 import { uid } from '@/utils/id';
 import { monthDay, pad } from '@/utils/time';
+import { chatRoute } from '@/utils/chatRoute';
 
 type Tab = 'timeline' | 'diary' | 'album' | 'book';
 const route = useRoute();
@@ -160,7 +161,7 @@ function fullDay(at: number): string {
   return `${y !== new Date().getFullYear() ? `${y}年` : ''}${monthDay(at)}`;
 }
 function openNode(n: TimelineNode) {
-  if (n.messageId && chat.value) void router.push({ path: `/chat/${chat.value.id}`, query: { at: n.messageId } });
+  if (n.messageId && chat.value) void router.push(chatRoute(chat.value.id, n.messageId));
 }
 function span(a: number, b: number) {
   const x = monthDay(a);
@@ -251,7 +252,7 @@ function openSource(m: Memory) {
   const c = chat.value;
   const first = m.sourceMessageIds[0];
   if (!c || !first) return;
-  void router.push({ path: `/chat/${c.id}`, query: { at: first } });
+  void router.push(chatRoute(c.id, first));
 }
 const statusLabel = (m: Memory) => (m.status === 'superseded' ? '已被新的取代' : m.status === 'archived' ? '已归档' : '');
 
@@ -400,7 +401,7 @@ async function runConsolidate() {
         <template v-if="slices.length">
           <div class="sub-title">故事片段<span>{{ slices.length }} 段</span></div>
           <div class="px-4 grid gap-2">
-            <button v-for="s in slices.slice(0, sliceLimit)" :key="s.id" type="button" class="slice press" :class="{ stale: s.stale }" @click="chat && router.push({ path: `/chat/${chat.id}`, query: { at: s.fromMessageId } })">
+            <button v-for="s in slices.slice(0, sliceLimit)" :key="s.id" type="button" class="slice press" :class="{ stale: s.stale }" @click="chat && router.push(chatRoute(chat.id, s.fromMessageId))">
               <div class="flex items-center gap-1.5 text-[12px] text-ink-3 num">
                 {{ monthDay(s.startAt) }}
                 <span v-if="s.tags.important" class="tag-imp">重要</span>

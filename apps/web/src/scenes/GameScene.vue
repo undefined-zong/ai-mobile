@@ -11,6 +11,7 @@ import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { useKingdomStore } from '@/stores/kingdom';
+import { NOTHING, type Said } from '@/composables/useSaid';
 
 /**
  * 一起游戏（设计文档 §9.11）：进来先是游戏列表，点一个进那个游戏（地址上 ?g=游戏），左上角返回回到列表。
@@ -66,9 +67,19 @@ const replying = computed(() => !!chat.streams[chatId.value]);
 
 const game = computed<GameInfo | null>(() => GAMES.value.find((g) => g.id === route.query.g) ?? null);
 /** 每个游戏自己的那句话和阶段（回列表再回来还在） */
-const lines = reactive<Record<Game, string>>({ soup: '', truthdare: '', flight: '', decor: '', workshop: '', brawl: '', kingdom: '' });
+const lines = reactive<Record<Game, Said>>({ soup: NOTHING, truthdare: NOTHING, flight: NOTHING, decor: NOTHING, workshop: NOTHING, brawl: NOTHING, kingdom: NOTHING });
 const phases = reactive<Record<Game, string>>({ soup: 'menu', truthdare: 'menu', flight: 'menu', decor: 'menu', workshop: 'menu', brawl: 'menu', kingdom: 'menu' });
-const herLine = computed(() => (game.value ? lines[game.value.id] : ''));
+/** 每个游戏只写自己那一份：退回列表、换了游戏以后，它还没说完的那句也不会写到别的游戏里 */
+function stateOf(id: Game) {
+  return {
+    line: lines[id],
+    phase: phases[id],
+    'onUpdate:line': (s: Said) => (lines[id] = s),
+    'onUpdate:phase': (p: string) => (phases[id] = p),
+    onProgress: (s: string | null) => (progress[id] = s),
+  };
+}
+const herLine = computed(() => (game.value ? lines[game.value.id] : NOTHING));
 const busy = (g: GameInfo) => g.id === 'kingdom' ? kingdom.runs.some(r => !r.result) : g.busy.includes(phases[g.id]);
 
 const notConnected = ref('');
@@ -119,7 +130,7 @@ onBeforeUnmount(() => {
     scene-id="game"
     pose="sit"
     :line="herLine"
-    :typing="!!game && replying && !herLine"
+    :typing="!!game && replying && !herLine.text"
     :title="game?.label"
     :fill="!!game?.fill"
     :hide-figure="!!game?.fill"
@@ -137,10 +148,8 @@ onBeforeUnmount(() => {
         :is="COMPONENTS[game.id]"
         v-if="game && game.id !== 'kingdom'"
         :key="game.id"
-        v-model:line="lines[game.id]"
-        v-model:phase="phases[game.id]"
+        v-bind="stateOf(game.id)"
         @fail="fail"
-        @progress="(s: string | null) => (progress[game!.id] = s)"
         @done="(s: string) => played.push(s)"
       />
     </KeepAlive>

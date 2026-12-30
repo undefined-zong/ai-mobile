@@ -8,10 +8,11 @@ import { personaOf } from '@/services/prompt';
 import { SentenceStream, SpeechQueue } from '@/services/speech';
 import { useAiStore } from '@/stores/ai';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore } from '@/stores/chat';
+import { useChatStore, type GenerateOptions, type RedoResult } from '@/stores/chat';
 import { useVoiceStore, type CallInput } from '@/stores/voice';
 import { sleep } from '@/utils/id';
 import { clock } from '@/utils/time';
+import { captionEdited, captionSaid, type SpokenCaption } from '@/composables/useSaid';
 
 /**
  * 语音通话（设计文档 §11.2）：
@@ -24,7 +25,7 @@ import { clock } from '@/utils/time';
 
 export type CallPhase = 'ringing' | 'dialing' | 'connected' | 'ended';
 
-export interface Caption {
+export interface Caption extends SpokenCaption {
   id: number;
   who: 'her' | 'you';
   text: string;
@@ -78,6 +79,8 @@ export function useVoiceCall(characterId: Ref<string>, opts: { incoming: boolean
   let queue: SpeechQueue | null = null;
   let generating: Promise<string | undefined> | null = null;
   let replyId: string | null = null;
+  /** 正在回的这条是重做的：一句都没说出口就停下时回到原来那句 */
+  let redoingId: string | null = null;
   let hintTimer: ReturnType<typeof setTimeout> | undefined;
   const sttCtrl = new AbortController();
   /** 她最近说过的话（判断识别结果是不是回声） */
@@ -179,16 +182,18 @@ export function useVoiceCall(characterId: Ref<string>, opts: { incoming: boolean
     }
     state.sttIssue = '';
     Object.assign(cap, { text, pending: false });
-    await youSaid(text, false);
+    await youSaid(text, cap);
   }
 
   /** 你说了一句（识别出来的，或者打的字） */
-  async function youSaid(text: string, typed: boolean) {
+  async function youSaid(text: string, heardCap?: Caption) {
     const t = text.trim();
     if (!t || !chatId.value || state.phase === 'ended') return;
-    if (typed) addCaption('you', t);
+    const cap = heardCap ?? addCaption('you', t);
     if (state.her !== 'idle') await interruptHer();
-    chat.push(chatId.value, 'user', [{ type: 'text', text: t }], { meta: { scene: chat.chatById(chatId.value)?.currentScene ?? undefined, cue: callLabel() } });
+    cap.messageId = chat.push(chatId.value, 'user', [{ type: 'text', text: t }], { meta: { scene: chat.chatById(chatId.value)?.currentScene ?? undefined, cue: callLabel() } }).id;
+    // 她那句删了、没回上时点你这句重做：再回一次
+    chat.howToRedo(cap.messageId, () => (ended() ? null : again('reply')));
     await herTurn('reply');
   }
 
@@ -209,21 +214,25 @@ export function useVoiceCall(characterId: Ref<string>, opts: { incoming: boolean
     return `这是一通${callLabel()}：${user}打电话给你，你刚接起来。先开口打招呼，1–2 个短句。${visual}`;
   }
 
-  async function herTurn(kind: 'open' | 'reply') {
-    if (!chatId.value || state.phase === 'ended') return;
+  /** target：重做这一条（再写一个备选、重新念出来） */
+  async function herTurn(kind: 'open' | 'reply', target?: string): Promise<RedoResult> {
+    const STOPPED: RedoResult = { ok: false, reason: '' };
+    if (!chatId.value || state.phase === 'ended') return STOPPED;
     if (!llmStatus.value.live) {
       state.llmIssue = `主对话还没接通：${llmStatus.value.reason}`;
       if (state.phase === 'dialing') connectNow();
-      return;
+      return { ok: false, reason: state.llmIssue };
     }
     // 聊天里还有一条在生成（比如刚才在聊天页发的）：停掉，等它收尾
     if (chat.streams[chatId.value]) {
       chat.stop(chatId.value);
       for (let i = 0; i < 40 && chat.streams[chatId.value]; i += 1) await sleep(50);
     }
-    if (ended()) return;
+    if (ended()) return STOPPED;
     state.her = 'thinking';
     let cap: Caption | null = null;
+    let mine: string | null = null;
+    let written: string | undefined;
     const q = new SpeechQueue({
       characterId: character.value.id,
       onLevel: (l) => (state.herLevel = l),
@@ -236,15 +245,20 @@ export function useVoiceCall(characterId: Ref<string>, opts: { incoming: boolean
         listener.herSpeaking = true;
         herRecent.push(text);
         if (herRecent.length > 8) herRecent.shift();
-        if (!cap) cap = addCaption('her', text);
-        else cap.text += text;
+        if (cap) {
+          cap.text += text;
+          return;
+        }
+        // 重做的还在原来那条字幕上
+        cap = (target && state.captions.find((c) => c.messageId === target)) || addCaption('her', text);
+        Object.assign(cap, { text, live: true, messageId: mine ?? undefined, full: written });
       },
       onError: (msg) => (state.ttsIssue = `${msg}（完整报错在"我的 → API 设置 → 语音合成"）`),
     });
     queue = q;
     const stream = new SentenceStream();
     let posesSeen = 0;
-    const run = chat.generate(chatId.value, undefined, {
+    const how: GenerateOptions = {
       use: 'call',
       task: { name: kind === 'open' ? 'call-open' : 'call', input: taskInput(kind) },
       cue: callLabel(),
@@ -261,31 +275,44 @@ export function useVoiceCall(characterId: Ref<string>, opts: { incoming: boolean
       onText: (full) => {
         if (!q.stopped) q.pushAll(stream.feed(full));
       },
-    });
+    };
+    redoingId = target ?? null;
+    const run = target ? chat.regenerate(chatId.value, target, how) : chat.generate(chatId.value, undefined, how);
     generating = run;
-    replyId = chat.streams[chatId.value]?.messageId ?? null;
+    mine = replyId = target ?? chat.streams[chatId.value]?.messageId ?? null;
+    if (mine) chat.howToRedo(mine, () => (ended() ? null : again(kind, mine!)));
     const id = await run;
     if (generating === run) generating = null;
-    if (q.stopped) return;
+    if (q.stopped) return STOPPED;
     const msg = id ? chat.list(chatId.value).find((m) => m.id === id) : undefined;
     if (!msg || msg.meta.error) {
       state.llmIssue = msg?.meta.error ? `主对话回复失败：${msg.meta.error}` : '没有生成回复';
       q.stop();
       finishHer(q);
+      if (target) chat.revertSwipe(chatId.value, target);
       if (state.phase === 'dialing') connectNow();
-      return;
+      return STOPPED;
     }
     state.llmIssue = '';
+    written = msg.text;
+    for (const c of state.captions) if (c.live && c.messageId === msg.id) c.full = written;
     q.pushAll(stream.flush(msg.text));
     q.end();
-    await q.drained();
-    finishHer(q);
+    void q.drained().then(() => finishHer(q));
+    return { ok: true };
+  }
+  /** 点字幕重做：她正说着的先停下，这条重新写、重新念 */
+  async function again(kind: 'open' | 'reply', target?: string): Promise<RedoResult> {
+    if (state.her !== 'idle') await interruptHer();
+    return herTurn(kind, target);
   }
 
   function finishHer(q: SpeechQueue) {
     if (queue !== q) return;
     queue = null;
     replyId = null;
+    redoingId = null;
+    for (const c of state.captions) if (c.live) c.live = false;
     state.her = 'idle';
     state.herLevel = 0;
     state.herAudioLevel = 0;
@@ -293,18 +320,31 @@ export function useVoiceCall(characterId: Ref<string>, opts: { incoming: boolean
     listener.herSpeaking = false;
   }
 
+  // 念着的时候把这条删了：不再往下念
+  watch(
+    () => state.captions.some((c) => c.live && !!c.messageId && !chat.list(chatId.value ?? '').some((m) => m.id === c.messageId)),
+    (gone) => {
+      if (gone) void interruptHer();
+    },
+  );
+
   /** 你开口了：她停下来，聊天里只留已经说出口的部分 */
   async function interruptHer() {
     const q = queue;
     const id = replyId;
     const run = generating;
+    const redo = !!id && redoingId === id;
     if (!q) return;
     const spoken = q.spoken.join('');
+    // 念着的时候你改过这条：留改过的
+    const edited = captionEdited(state.captions.find((c) => c.live && c.messageId === id), chat.list(chatId.value ?? '').find((m) => m.id === id));
     q.stop();
     finishHer(q);
     if (chatId.value && chat.streams[chatId.value]) chat.stop(chatId.value);
     await run?.catch(() => undefined);
-    if (id && chatId.value) chat.keepSpoken(chatId.value, id, spoken);
+    if (!id || !chatId.value || edited) return;
+    if (redo && !spoken.trim()) chat.revertSwipe(chatId.value, id);
+    else chat.keepSpoken(chatId.value, id, spoken);
   }
 
   // —— 接通、挂断 ——
@@ -414,7 +454,8 @@ export function useVoiceCall(characterId: Ref<string>, opts: { incoming: boolean
     dial,
     hangUp,
     replyBusy,
-    youSaid,
+    youSaid: (text: string) => youSaid(text),
+    captionSaid: (c: Caption) => captionSaid(c, chatId.value ?? ''),
     setInput,
     setMuted,
     holdStart,

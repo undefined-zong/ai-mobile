@@ -20,8 +20,10 @@ import KingdomCity from './KingdomCity.vue';
 import KingdomDialog from './KingdomDialog.vue';
 import KingdomMap from './KingdomMap.vue';
 import KingdomPerson from './KingdomPerson.vue';
+import { NOTHING, type Said } from '@/composables/useSaid';
+import SaidLine from '@/components/scene/SaidLine.vue';
 
-const line = defineModel<string>('line', { required: true });
+const lineOut = defineModel<Said>('line', { required: true });
 const phase = defineModel<string>('phase', { required: true });
 const emit = defineEmits<{ exit: []; progress: [summary: string | null]; done: [summary: string]; fail: [r: { reason: string; notConnected?: boolean }] }>();
 const store = useKingdomStore();
@@ -66,7 +68,7 @@ const deltaText = (n = 0) => `${n > 0 ? '+' : ''}${statText(n)}`;
 let controller: AbortController | null = null;
 onBeforeUnmount(() => { controller?.abort(); void store.save(); });
 watch([run, view], () => {
-  line.value = '';
+  lineOut.value = NOTHING;
   phase.value = view.value === 'reign' && run.value ? run.value.result ? 'ended' : 'playing' : 'menu';
   const r = run.value;
   emit('progress', r && view.value === 'reign' && r.npcs.some(n => n.characterId === app.activeCharacterId)
@@ -175,6 +177,28 @@ async function talk() {
     talkText.value = '';
     await store.save();
   });
+}
+type KingdomTalk = NonNullable<typeof run.value>['conversations'][number];
+/** 御前叙话的一句：点一下编辑、重做（让 ta 照这句重新回）、删除（这一问一答一起） */
+function talkSaid(t: KingdomTalk, who: 'user' | 'reply'): Said {
+  return {
+    text: t[who], id: `kingdom:${t.npcId}:${t.turn}:${run.value?.conversations.indexOf(t)}:${who}`, chatId: '',
+    own: {
+      busy: !!busy.value,
+      edit: (text) => { if (text.trim()) { t[who] = text.trim(); void store.save(); } },
+      remove: () => { const r = run.value; if (r) { r.conversations = r.conversations.filter(x => x !== t); void store.save(); } },
+      redo: async () => {
+        const r = run.value; const npc = r?.npcs.find(n => n.id === t.npcId);
+        if (!r || !npc) return { ok: false, reason: '找不到这个人了' };
+        // 出错的原因由 task 显示在下面
+        await task(`${npc.name}正在回应`, async signal => {
+          t.reply = await talkKingdomNpc({ ...r, conversations: r.conversations.slice(0, r.conversations.indexOf(t)) }, npc, t.user, signal);
+          await store.save();
+        });
+        return { ok: true };
+      },
+    },
+  };
 }
 </script>
 
@@ -341,7 +365,7 @@ async function talk() {
       <p v-if="busy" class="status" role="status">{{ busy }}…<button type="button" @click="controller?.abort()">取消</button></p><p v-if="problem" class="problem" role="alert">{{ problem }}</p>
       <p v-if="!ai.isLive('image')" class="muted">配置 NovelAI 后，可绘制符合朝代的专属立绘。<button type="button" class="text-button" @click="router.push('/me/api?feature=image')">生图设置</button></p>
       <h3>御前叙话</h3><p class="muted">聊朝政、家事与志向；相处的数值收益在季度结算时生效。</p>
-      <div v-for="(t, i) in talks" :key="i" class="talk"><p class="your-words">{{ run.ruler }}：{{ t.user }}</p><p>{{ viewNpc.name }}：{{ t.reply }}</p></div>
+      <div v-for="(t, i) in talks" :key="i" class="talk"><SaidLine v-for="who in (['user', 'reply'] as const)" :key="who" v-slot="{ text, can, tap }" :said="talkSaid(t, who)" class="talk-line"><p :class="{ 'your-words': who === 'user' }" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">{{ who === 'user' ? run.ruler : viewNpc.name }}：{{ text }}</p></SaidLine></div>
       <form class="talk-form" @submit.prevent="talk"><input v-model="talkText" class="field" :aria-label="`对${viewNpc.name}说的话`" placeholder="卿有何见解？" :disabled="!ai.isLive('game')" /><button type="submit" class="primary" :disabled="!!busy || !talkText.trim() || !ai.isLive('game')">交谈</button></form>
       <button v-if="!ai.isLive('game')" type="button" class="text-button" @click="router.push('/me/api?feature=game')">配置「一起游戏」API 后即可交谈</button>
     </KingdomDialog>

@@ -2,6 +2,8 @@
 import type { Character } from '@app/shared';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Avatar from '@/components/common/Avatar.vue';
+import SaidLine from './SaidLine.vue';
+import { type Said } from '@/composables/useSaid';
 
 /**
  * 飘过的弹幕（一起观影的放映厅、一起听歌里用）：从右边进、匀速飘到左边出去。
@@ -10,7 +12,8 @@ import Avatar from '@/components/common/Avatar.vue';
  *   新的一条放进最早空出来的那一行（上一条整个进了画面、还隔开一点），都没空出来就放最快空出来的那行；
  * - 她的带头像、底色是她的颜色；你的带一个框（像 B 站里自己发的弹幕）；
  * - 系统设置了"减少动态效果"时不飘，在原地淡入淡出。
- * 用 push(who, text) 发一条；count 是现在画面上有几条。
+ * - 点一条：它停下来放大，下面是编辑、重做、删除（SaidLine），收起以后就没了；重做好的由场景再发一条。
+ * 用 push(who, said) 发一条；count 是现在画面上有几条。
  */
 const props = withDefaults(defineProps<{ character: Character; top?: number; fill?: number }>(), { top: 10, fill: 0.62 });
 
@@ -21,7 +24,7 @@ const FONT = 17;
 interface Fly {
   id: number;
   who: 'her' | 'you';
-  text: string;
+  said: Said;
   lane: number;
   dur: number;
 }
@@ -69,8 +72,8 @@ function textWidth(text: string): number {
   return [...text].reduce((w, ch) => w + (/[\u0000-ÿ]/.test(ch) ? FONT * 0.56 : FONT), 0);
 }
 
-function push(who: Fly['who'], text: string) {
-  const t = text.trim();
+function push(who: Fly['who'], said: Said) {
+  const t = said.text.trim();
   if (!t) return;
   const W = width.value || window.innerWidth;
   const H = height.value || window.innerHeight;
@@ -84,7 +87,7 @@ function push(who: Fly['who'], text: string) {
   laneFree[lane] = now + ((w + GAP) / speed) * 1000;
   const dur = (W + w) / speed;
   const id = (seq += 1);
-  flies.value = [...flies.value, { id, who, text: t, lane, dur }];
+  flies.value = [...flies.value, { id, who, said, lane, dur }];
   const timer = setTimeout(() => {
     timers.delete(timer);
     flies.value = flies.value.filter((f) => f.id !== id);
@@ -92,19 +95,65 @@ function push(who: Fly['who'], text: string) {
   timers.add(timer);
 }
 
+/** 点了的那条：不飘了，停在中间 */
+const held = ref<Fly | null>(null);
+function hold(f: Fly) {
+  flies.value = flies.value.filter((x) => x.id !== f.id);
+  held.value = f;
+}
+
 defineExpose({ push, count: computed(() => flies.value.length) });
 </script>
 
 <template>
-  <div ref="root" class="fly-layer" :style="{ '--dm-w': `${width}px` }" aria-live="polite" data-testid="flying-danmaku">
-    <div v-for="f in flies" :key="f.id" class="fly" :class="f.who" :style="{ top: `${top + f.lane * LANE}px`, animationDuration: `${f.dur}s` }">
-      <Avatar v-if="f.who === 'her'" :character="character" :size="24" />
-      <span>{{ f.text }}</span>
+  <div class="fly-root">
+    <div ref="root" class="fly-layer" :style="{ '--dm-w': `${width}px` }" aria-live="polite" data-testid="flying-danmaku">
+      <button v-for="f in flies" :key="f.id" type="button" class="fly" :class="f.who" :style="{ top: `${top + f.lane * LANE}px`, animationDuration: `${f.dur}s` }" @click.stop="hold(f)">
+        <Avatar v-if="f.who === 'her'" :character="character" :size="24" />
+        <span>{{ f.said.text }}</span>
+      </button>
+    </div>
+    <div v-if="held" :key="held.id" class="held" :style="{ top: `${top}px` }" @click.stop>
+      <SaidLine v-slot="{ text, tap }" :said="held.said" :side="held.who === 'her' ? 'her' : 'me'" start-open @closed="held = null">
+        <button type="button" class="held-line" :class="held.who" @click="tap">{{ text }}</button>
+      </SaidLine>
     </div>
   </div>
 </template>
 
 <style scoped>
+.fly-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.held {
+  position: absolute;
+  z-index: 2;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+}
+.held-line {
+  max-width: 100%;
+  max-height: 4.8em;
+  overflow-y: auto;
+  padding: 7px 14px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: left;
+}
+.held-line.her {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.held-line.you {
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+}
 .fly-layer {
   position: absolute;
   inset: 0;
@@ -114,6 +163,7 @@ defineExpose({ push, count: computed(() => flies.value.length) });
 .fly {
   position: absolute;
   left: 0;
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;

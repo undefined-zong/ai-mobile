@@ -34,6 +34,7 @@ import { showErrorDialog } from '@/utils/errors';
 import { importedTargets, subjectOf } from '@/services/assistant';
 import { useAssistantStore } from '@/stores/assistant';
 import { wereadConnection } from '@/services/weread';
+import { chatRoute } from '@/utils/chatRoute';
 
 const router = useRouter();
 const route = useRoute();
@@ -309,7 +310,7 @@ function drawStory() {
   const part = msg.parts[0];
   if (part) chat.redraw(id, part);
   story.value = null;
-  void router.push(`/chat/${id}`);
+  void router.push(chatRoute(id));
 }
 </script>
 

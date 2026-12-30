@@ -1,7 +1,7 @@
 import { MIND_CUE, mindClues, mindRecordsText, MIND_TOOLS, type Character, type Message, type MindTask, type MindToolId } from '@app/shared';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore, type SceneReplyResult } from '@/stores/chat';
+import { useChatStore, type GenerateOptions, type SceneReplyResult } from '@/stores/chat';
 import { useMindStore } from '@/stores/mind';
 
 /**
@@ -50,6 +50,11 @@ function inputFor(task: TalkTask, share?: TalkShare): string {
   const parts = [data ? mindRecordsText(data, mind.today) : '（心理里还空着，什么都没记）'];
   if (share) parts.push(`${task === 'mind-detective' ? '线索' : '拿给你看的'}（来自「${share.tool ? MIND_TOOLS[share.tool].name : '心理'}」）：\n${share.text}`);
   return parts.join('\n\n');
+}
+
+/** 重开过 App 以后重做一句：照"平常聊"来（当时怎么写的不记得了） */
+export function talkHow(): GenerateOptions {
+  return { agent: 'mind', use: 'mind', cue: TALK_CUE, allowedTags: ['expr'], task: { name: 'mind-talk', input: inputFor('mind-talk') } };
 }
 
 /** 侦探交给Ta的线索：本机算出来的那几条写成一段 */

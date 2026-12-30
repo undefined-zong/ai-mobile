@@ -31,6 +31,9 @@ import { useSocialStore } from '@/stores/social';
 import { showErrorDialog } from '@/utils/errors';
 import { messagePreview, splitActions } from '@/utils/messagePreview';
 import { hhmm } from '@/utils/time';
+import SaidLine from '@/components/scene/SaidLine.vue';
+import { NOTHING, saidOf, type Said } from '@/composables/useSaid';
+import { chatRoute } from '@/utils/chatRoute';
 
 /**
  * 聚焦主题的首页：打开就是她，不是一张列表。
@@ -77,6 +80,8 @@ const stream = computed(() => (thread.value ? chat.streams[thread.value.id] : un
 const lastAi = computed(() => [...messages.value].reverse().find((m) => m.role === 'assistant'));
 const cardParts = computed(() => lastAi.value?.parts.filter((p) => p.type !== 'text' && p.type !== 'poke') ?? []);
 const line = computed(() => (cardParts.value.length ? (lastAi.value?.text ?? '') : her.value ? messagePreview(lastAi.value, her.value) : ''));
+/** 她说的那句点一下编辑、重做、删除；只有卡片时（line 是"发来一张图"）点了没有操作 */
+const lineSaid = computed<Said>(() => (lastAi.value?.text.trim() && line.value === lastAi.value.text ? saidOf(lastAi.value) : { ...NOTHING, text: line.value }));
 const choices = computed(() => (stream.value ? [] : (lastAi.value?.meta.choices ?? [])));
 const failed = computed(() => !stream.value && !!lastAi.value?.meta.error);
 /** 进来之前她连着发了几条（首页显示最后一条，提醒打开完整对话） */
@@ -144,7 +149,7 @@ function openChat() {
   const id = ensureThread();
   if (!id) return;
   unseen.value = 0;
-  void router.push(`/chat/${id}`);
+  void router.push(chatRoute(id));
 }
 
 function openMusic(p: MessagePart) {
@@ -347,9 +352,11 @@ async function openTogether() {
             </button>
           </div>
           <div :key="lastAi?.id ?? her.id" class="line" role="region" :aria-label="`${her.name}的最新回复`" tabindex="0">
-            <div v-if="line" class="line-text" :class="{ 'stream-caret': stream && !stream.thinking }">
-              <span v-for="(s, i) in splitActions(line)" :key="i" :class="{ action: s.action }">{{ s.text }}</span>
-            </div>
+            <SaidLine v-if="line" v-slot="{ text, can, open, tap }" :said="lineSaid" wide>
+              <div class="line-text" :class="{ 'stream-caret': stream && !stream.thinking }" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" :aria-expanded="can ? open : undefined" @click="tap" @keydown.enter="tap">
+                <span v-for="(s, i) in splitActions(text)" :key="i" :class="{ action: s.action }">{{ s.text }}</span>
+              </div>
+            </SaidLine>
             <div v-if="cardParts.length" class="line-cards">
               <PartCard
                 v-for="(p, i) in cardParts"

@@ -2,7 +2,7 @@
 import { characterPronoun } from '@app/shared';
 import { previewImages } from '@/services/imageViewer';
 import { shotViewerImages } from '@/services/redraw';
-import { DATE_CHOICE_KINDS, isRainy, parseDateChoices, worldOf, type DateChoice, type DateChoiceKind, type MapLocation, type MessagePart, type ParsedReply } from '@app/shared';
+import { DATE_CHOICE_KINDS, isRainy, parseDateChoices, worldOf, type DateChoice, type DateChoiceKind, type MapLocation, type Message, type MessagePart, type ParsedReply } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -17,14 +17,17 @@ import { dateMusic } from '@/services/musicPlayer';
 import { dateSearches } from '@/services/playlistSearches';
 import { personaOf } from '@/services/prompt';
 import { leaveTo } from '@/router';
+import { chatRoute } from '@/utils/chatRoute';
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore } from '@/stores/chat';
+import { useChatStore, type GenerateOptions, type RedoResult } from '@/stores/chat';
 import { useGalleryStore, type GalleryItem } from '@/stores/gallery';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useWeatherStore } from '@/stores/weather';
 import { uid } from '@/utils/id';
+import SaidLine from '@/components/scene/SaidLine.vue';
+import { saidOf, useSaidLine } from '@/composables/useSaid';
 
 /**
  * 约会（设计文档 §9.6）：从地图上点了地点就直接开始；没指定地点（比如从聊天进来）先从她小世界里能约会的地方选，她会按天气推荐。
@@ -186,6 +189,91 @@ const ownInput = ref<HTMLInputElement | null>(null);
 /** 上一次请求（失败了重试）：你说的话已经存进聊天的，重试时不再存 */
 let lastAsk: { task: string; lines: string[]; userText?: string } | null = null;
 
+/** 对话框里现在是哪条消息：念到最后一句、她说完了，点一下能编辑、重做、删除（SaidLine） */
+const current = useSaidLine(() => chatId.value, { changed: onChanged });
+/** 对话框里放的是第几个备选回复：左右换了要从头翻，改字不用 */
+let shownSwipe = 0;
+const REMOVED = '这段删掉了，点重试重新说';
+function takeChoices(m: Message) {
+  if (!m.meta.choices) return;
+  choices.value = parseDateChoices(m.meta.choices);
+  // 带"顺着："前缀的选项只在这里用；聊天里不再显示成快捷回复
+  m.meta.choices = undefined;
+}
+/** 对话框里那条的 id（"记录"里删的正好是它时，对话框也清掉） */
+let boxId = '';
+/** 改了字、换了备选、删掉以后重新说了：对话框照新的来 */
+function onChanged(m: Message) {
+  boxId = m.id;
+  takeChoices(m);
+  if (m.text.trim() !== visible.value.trim()) {
+    const flipped = m.swipeIndex !== shownSwipe;
+    visible.value = m.text;
+    tags.value = [];
+    if (m.expression) baseExpr = m.expression;
+    beatIdx.value = flipped ? 0 : Math.max(0, beats.value.length - 1);
+  }
+  shownSwipe = m.swipeIndex;
+  if (failed.value === REMOVED && !ending.value) turns.value += 1;
+  failed.value = '';
+  done.value = true;
+  const card = cardRef && ending.value ? chat.list(cardRef.chatId).find((x) => x.id === cardRef!.messageId)?.parts.find((x) => x.type === 'date') : undefined;
+  if (card?.type === 'date') card.farewell = farewellLine();
+}
+function onDeleted() {
+  visible.value = '';
+  tags.value = [];
+  choices.value = [];
+  beatIdx.value = 0;
+  done.value = false;
+  failed.value = REMOVED;
+  if (!ending.value) turns.value = Math.max(0, turns.value - 1);
+}
+function onRowDeleted(id: string) {
+  if (id === boxId) onDeleted();
+}
+function onBox(tap: (e?: Event) => void, e: Event) {
+  if (atLast.value && done.value) tap(e);
+  else advance();
+}
+/** 重做对话框里这一段：照这一次的情况再写一个备选，从第一句翻起；没写成回到原来那段 */
+async function redoCurrent(id: string, how: GenerateOptions): Promise<RedoResult> {
+  const keep = { visible: visible.value, tags: tags.value, choices: choices.value, at: beatIdx.value };
+  visible.value = '';
+  tags.value = [];
+  choices.value = [];
+  beatIdx.value = 0;
+  done.value = false;
+  ownOpen.value = false;
+  busy.value = true;
+  await chat.regenerate(chatId.value, id, {
+    ...how,
+    onParsed: (p) => {
+      visible.value = p.visible;
+      tags.value = p.tags;
+    },
+  });
+  busy.value = false;
+  done.value = true;
+  const m = chat.list(chatId.value).find((x) => x.id === id);
+  if (!m || m.meta.error || m.meta.interrupted) {
+    const reason = m?.meta.error ?? '';
+    if (m) {
+      chat.revertSwipe(chatId.value, id);
+      m.meta.choices = undefined;
+    }
+    visible.value = keep.visible;
+    tags.value = keep.tags;
+    choices.value = keep.choices;
+    beatIdx.value = keep.at;
+    return { ok: false, reason };
+  }
+  if (!visible.value.trim()) visible.value = m.text;
+  takeChoices(m);
+  shownSwipe = m.swipeIndex;
+  return { ok: true };
+}
+
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function cleanLine(t: string): string {
   const s = t.replace(new RegExp(`^${escapeRe(her.value.name)}\\s*[:：]\\s*`), '');
@@ -265,6 +353,7 @@ async function ask(task: string, lines: string[], userText?: string): Promise<{ 
   if (!chatId.value) return null;
   lastAsk = { task, lines, userText };
   baseExpr = chars.expression[her.value.id] ?? 'smile';
+  current.value = '';
   visible.value = '';
   tags.value = [];
   choices.value = [];
@@ -296,9 +385,14 @@ async function ask(task: string, lines: string[], userText?: string): Promise<{ 
   notConnected.value = '';
   if (!visible.value.trim()) visible.value = r.message.text;
   const choice = [...tags.value].reverse().find((t) => t.tag.kind === 'choice')?.tag;
-  choices.value = parseDateChoices(choice?.kind === 'choice' ? choice.options : (r.message.meta.choices ?? []));
-  // 带"顺着："前缀的选项只在这里用；聊天里不再显示成快捷回复
-  r.message.meta.choices = undefined;
+  if (choice?.kind === 'choice') r.message.meta.choices = choice.options;
+  takeChoices(r.message);
+  const id = r.message.id;
+  current.show(r.message);
+  boxId = id;
+  shownSwipe = r.message.swipeIndex;
+  // 早先的几段（在"记录"里点开的）照平常重做，不动对话框
+  chat.howToRedo(id, (how) => (how && current.said.value.id === id && phase.value === 'date' ? redoCurrent(id, how) : null));
   done.value = true;
   turns.value += 1;
   const cg = tags.value.find((t) => t.tag.kind === 'cg')?.tag;
@@ -431,7 +525,7 @@ function again() {
 }
 /** 看完回忆去聊天 / 回地图：上一页就是那里时直接返回，否则替换掉约会这一页 */
 function toChat() {
-  leaveTo(`/chat/${chatId.value}`);
+  leaveTo(chatRoute(chatId.value));
 }
 function toMap() {
   // 地图页和像素小镇都算地图：从哪个进来的就回哪个
@@ -780,7 +874,9 @@ onBeforeUnmount(() => {
             <p v-if="!transcript.length" class="text-[12.5px] text-ink-3 m-0">还没有说话</p>
             <div v-for="m in transcript" :key="m.id" class="log-row" :class="m.role === 'user' ? 'me' : 'her'">
               <span class="who">{{ m.role === 'user' ? userName : her.name }}<template v-if="m.meta.cue"> · {{ m.meta.cue }}</template></span>
-              <span class="what">{{ m.text }}</span>
+              <SaidLine v-slot="{ text, waiting, can, tap }" :said="saidOf(m)" :side="m.role === 'user' ? 'me' : 'her'" @deleted="onRowDeleted(m.id)">
+                <span class="what" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">{{ waiting ? '……' : text }}</span>
+              </SaidLine>
             </div>
           </div>
         </Transition>
@@ -833,20 +929,22 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="box" :class="beat?.kind ?? 'line'" role="button" tabindex="0" :aria-label="atLast ? '对话' : '下一句'" data-testid="date-box" @click="advance" @keydown.enter.prevent="advance" @keydown.space.prevent="advance">
-            <span v-if="!beat || beat.kind === 'line'" class="name"><span class="i-lucide-heart text-[11px]" />{{ her.name }}</span>
-            <p v-if="failed && !busy" class="text error">没说出来：{{ failed }}</p>
-            <p v-else-if="!beat" class="text">
-              <span class="inline-flex gap-1 text-accent-ink"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
-            </p>
-            <p v-else class="text" :class="{ 'stream-caret': streamingHere }">
-              <template v-for="(s, i) in segments(beat.text)" :key="i">
-                <span :class="{ action: s.action && beat.kind === 'line' }">{{ s.text }}</span>
-              </template>
-            </p>
-            <span v-if="!atLast" class="next" aria-hidden="true"><span class="i-lucide-chevron-down" /></span>
-            <button v-if="beats.length - beatIdx > 2" type="button" class="skip" aria-label="跳到最后一句" @click.stop="skipToLast"><span class="i-lucide-chevrons-right" /></button>
-          </div>
+          <SaidLine v-slot="{ tap }" :said="current.said.value" wide @deleted="onDeleted">
+            <div class="box" :class="beat?.kind ?? 'line'" role="button" tabindex="0" :aria-label="atLast ? '对话：点一下编辑、重做、删除' : '下一句'" data-testid="date-box" @click="onBox(tap, $event)" @keydown.enter.prevent="onBox(tap, $event)" @keydown.space.prevent="onBox(tap, $event)">
+              <span v-if="!beat || beat.kind === 'line'" class="name"><span class="i-lucide-heart text-[11px]" />{{ her.name }}</span>
+              <p v-if="failed && !busy" class="text error">{{ failed === REMOVED ? REMOVED : `没说出来：${failed}` }}</p>
+              <p v-else-if="!beat" class="text">
+                <span class="inline-flex gap-1 text-accent-ink"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
+              </p>
+              <p v-else class="text" :class="{ 'stream-caret': streamingHere }">
+                <template v-for="(s, i) in segments(beat.text)" :key="i">
+                  <span :class="{ action: s.action && beat.kind === 'line' }">{{ s.text }}</span>
+                </template>
+              </p>
+              <span v-if="!atLast" class="next" aria-hidden="true"><span class="i-lucide-chevron-down" /></span>
+              <button v-if="beats.length - beatIdx > 2" type="button" class="skip" aria-label="跳到最后一句" @click.stop="skipToLast"><span class="i-lucide-chevrons-right" /></button>
+            </div>
+          </SaidLine>
         </div>
 
         <!-- 约会回忆 -->

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { previewImages } from '@/services/imageViewer';
-import { expressionField, expressionMood, parseControlTags, type MessagePart, type PresetUseId } from '@app/shared';
+import { expressionField, expressionMood, parseControlTags, type Message, type MessagePart, type PresetUseId } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -52,6 +52,7 @@ import {
   type DecorRoom,
   type PlanAction,
 } from './model';
+import { NOTHING, openSaid, saidOf, useSaidLine, type Said } from '@/composables/useSaid';
 
 /**
  * 一起游戏 · 装修小屋（设计文档 §9.11）：
@@ -70,7 +71,7 @@ const NIGHT_KEY = 'ai-mobile:decor-night';
 const LIGHTING_KEY = 'ai-mobile:decor-lighting';
 const WISHES = ['温馨一点', '多放点绿植', '弄个看电影的角落', '换个颜色', '给我们添张床'];
 
-const line = defineModel<string>('line', { required: true });
+const lineOut = defineModel<Said>('line', { required: true });
 const phase = defineModel<DecorPhase>('phase', { required: true });
 const emit = defineEmits<{
   fail: [r: { reason: string; notConnected?: boolean }];
@@ -121,14 +122,22 @@ const lifeOpen = ref(false);
 const lifePresetOpen = ref(false);
 const residentStates = ref({ you: idleActivity(), her: idleActivity() });
 const bubbleAnchors = shallowRef<BubbleAnchors>({ you: { x: 0, y: 0, visible: false }, her: { x: 0, y: 0, visible: false } });
-const bubbles = ref<Record<Resident, string>>({ you: '', her: '' });
+const bubbles = ref<Record<Resident, Said>>({ you: NOTHING, her: NOTHING });
 const bubbleTimers: Partial<Record<Resident, ReturnType<typeof setTimeout>>> = {};
-function bubble(who: Resident, text: string) {
+const brief = (text: string) => clean(text, 100);
+/** 小人头上冒一句：说过的话（点开能编辑、重做、删除），或者他在做的事 */
+function bubble(who: Resident, said: Message | string) {
   clearTimeout(bubbleTimers[who]);
-  bubbles.value[who] = clean(text, 100);
-  bubbleTimers[who] = setTimeout(() => { bubbles.value[who] = ''; }, Math.min(15000, 6000 + text.length * 90));
+  const now = typeof said === 'string' ? { ...NOTHING, text: brief(said) } : saidOf(said, brief);
+  bubbles.value[who] = now;
+  // 点开着的不收
+  const drop = () => {
+    if (now.id && openSaid.id === now.id) bubbleTimers[who] = setTimeout(drop, 1500);
+    else bubbles.value[who] = NOTHING;
+  };
+  bubbleTimers[who] = setTimeout(drop, Math.min(15000, 6000 + now.text.length * 90));
 }
-watch(() => room.value.id, () => { bubbles.value = { you: '', her: '' }; });
+watch(() => room.value.id, () => { bubbles.value = { you: NOTHING, her: NOTHING }; });
 
 onMounted(() => {
   if (!canvas.value) return;
@@ -456,12 +465,22 @@ function clean(v: unknown, max: number): string {
   return typeof v === 'string' ? parseControlTags(v, []).visible.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
 
-function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string; agent?: boolean; cue?: string } = {}) {
-  chat.push(chatId.value, role, [{ type: 'text', text }], {
+/** 她的那句话（面板顶上的气泡）；重做好了小人头上再冒一次 */
+const line = useSaidLine(() => chatId.value, { redone: (m) => bubble('her', m) });
+watch(line.said, (s) => (lineOut.value = s), { immediate: true });
+/** 按格式写的那几句（布置完说的、捏完小人说的、自己过日子时说的）：重做只换这句话，家具和动作不动 */
+function showLine(m: Message) {
+  chat.noteHow(m, { use: USE, task: { name: 'decor-chat', input: decorInput([`你刚才说：${m.text}`, '把这句换个说法重新说一次']) }, cue: m.meta.cue, allowedTags: ['expr'] });
+  line.show(m);
+}
+
+function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string; agent?: boolean; cue?: string } = {}): Message {
+  const m = chat.push(chatId.value, role, [{ type: 'text', text }], {
     meta: { scene: 'game', cue: extra.cue ?? '装修小屋', ...(extra.agent ? { agent: 'game' as const } : {}) },
     expression: extra.expression ?? null,
   });
   if (extra.expression) chars.setExpression(her.value.id, extra.expression);
+  return m;
 }
 
 const life = useRoomLife({
@@ -475,9 +494,9 @@ const life = useRoomLife({
   reply: (decision) => {
     const expr = expressionField(decision.expr, her.value.portraits).expr;
     if (decision.line) {
-      line.value = decision.line;
-      bubble('her', decision.line);
-      chat.push(chatId.value, 'assistant', [{ type: 'text', text: decision.line }], { meta: { scene: 'game', cue: '小屋生活', agent: 'decor' }, expression: expr ?? null });
+      const m = chat.push(chatId.value, 'assistant', [{ type: 'text', text: decision.line }], { meta: { scene: 'game', cue: '小屋生活', agent: 'decor' }, expression: expr ?? null });
+      showLine(m);
+      bubble('her', m);
     }
     if (expr) chars.setExpression(her.value.id, expr);
     engine.value?.herReact(expressionMood(expr ?? 'smile', her.value.portraits));
@@ -500,6 +519,7 @@ async function herReply(task: string, userText: string | undefined, extra: (stri
       cue,
       use: USE,
       allowedTags: ['expr'],
+      onSaid: (m) => bubble('you', m),
       onText: (t) => {
         if (alive) line.value = t;
       },
@@ -509,8 +529,8 @@ async function herReply(task: string, userText: string | undefined, extra: (stri
       return false;
     }
     if (alive) {
-      line.value = r.message.text;
-      bubble('her', r.message.text);
+      line.show(r.message);
+      bubble('her', r.message);
       engine.value?.herReact(expressionMood(r.message.expression ?? chars.expression[her.value.id], her.value.portraits));
     }
     return true;
@@ -528,9 +548,8 @@ async function talk() {
   const t = talkText.value.trim();
   if (!t || busy.value || !chatId.value) return;
   talkText.value = '';
-  bubble('you', t);
   if (mode.value === 'live') {
-    say('user', t, { cue: '小屋生活' });
+    bubble('you', say('user', t, { cue: '小屋生活' }));
     await life.request(t);
     return;
   }
@@ -576,8 +595,7 @@ async function herPlan() {
     const out = applyPlan(room.value, plan.actions);
     const said = plan.line || (out.done.length ? '弄好啦，你看看～' : '');
     if (said) {
-      line.value = said;
-      say('assistant', said, { expression: plan.expr, agent: true });
+      showLine(say('assistant', said, { expression: plan.expr, agent: true }));
     }
     engine.value?.herReact(expressionMood(plan.expr ?? 'smile', her.value.portraits));
     if (!out.done.length) {
@@ -634,8 +652,7 @@ async function design(who: 'you' | 'her'): Promise<Avatar | null> {
     }
     const { avatar, line: l, expr } = res.value;
     if (l) {
-      line.value = l;
-      say('assistant', l, { expression: expr, agent: true });
+      showLine(say('assistant', l, { expression: expr, agent: true }));
     }
     say('narrator', `${her.value.name}${who === 'her' ? '给自己' : `给${userName.value}`}捏了个小人：${describeAvatar(avatar)}`);
     engine.value?.herReact(expr ?? 'smile');

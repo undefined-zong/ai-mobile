@@ -10,6 +10,7 @@ import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { usePersonaStore } from '@/stores/personas';
 import { usePiggyStore } from '@/stores/piggy';
+import { chatRoute } from '@/utils/chatRoute';
 
 /**
  * 共同存钱罐（设计文档 §9.18）：你和一个角色一起攒钱做一件事。
@@ -139,7 +140,7 @@ function saveRecord() {
   const chat = chats.chatOfCharacter(c.id);
   if (rec.tell && chat && said) {
     void chats.send(chat.id, said);
-    void router.push(`/chat/${chat.id}`);
+    void router.push(chatRoute(chat.id));
     return;
   }
   showToast(reached ? `攒够啦！${moneyText(after.total, j.unit)}` : '记上了');

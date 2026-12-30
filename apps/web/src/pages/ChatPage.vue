@@ -47,6 +47,8 @@ import { cameraSupported } from '@/utils/camera';
 import { uid } from '@/utils/id';
 import { compressPhoto } from '@/utils/image';
 import { openPip, pipOpen, pipSupported, preparePip, releasePip } from '@/services/replyPip';
+import SaidLine from '@/components/scene/SaidLine.vue';
+import { saidOf } from '@/composables/useSaid';
 
 const route = useRoute();
 const router = useRouter();
@@ -609,11 +611,11 @@ const voiceOn = ref(true);
  * 剧场对话框里的那句：她最近一条说了话的回复。新回复还在想（正文还是空的）、回复失败、只发了图片 / 歌曲卡片时接着显示上一条说了话的，
  * 开始往外写字了就显示正在写的这条。聊天里没有她说过的话就空着，不拿角色卡的开场白顶替（那句不在聊天记录里）
  */
-const stageText = computed(() => {
+const stageMsg = computed(() => {
   const s = stream.value;
-  const said = [...messages.value].reverse().find((m) => m.role === 'assistant' && (m.text.trim() || (m.id === s?.messageId && !s.thinking)));
-  return said?.text ?? '';
+  return [...messages.value].reverse().find((m) => m.role === 'assistant' && (m.text.trim() || (m.id === s?.messageId && !s.thinking)));
 });
+const stageText = computed(() => stageMsg.value?.text ?? '');
 /** 她在哪、那里的天气：顶栏、剧场的背景和时间条用 */
 const { herWeatherText, loc: stageLoc, placeKnown, weather: stageWeather, mapLink, backdrop: stageBackdrop, rain: stageRain } = useHerPlace(character);
 const weatherStore = useWeatherStore();
@@ -778,6 +780,7 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
         :name="character.name"
         :character="character"
         :text="stageText"
+        :said="stageMsg ? saidOf(stageMsg) : undefined"
         :streaming="!!stream"
         :thinking="!!stream?.thinking"
         :choices="lastAi?.meta.choices ?? []"
@@ -832,7 +835,10 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
         <div class="text-[15px] font-600 mb-2">对话记录</div>
         <div v-for="m in messages.slice(-12)" :key="m.id" class="py-2 text-[14px] leading-relaxed border-b border-line">
           <span class="font-600" :class="m.role === 'user' ? 'text-ink-2' : 'text-accent-ink'">{{ m.role === 'user' ? '我' : m.role === 'narrator' ? '旁白' : character.name }}：</span>
-          {{ m.text || '［卡片］' }}
+          <SaidLine v-if="m.text.trim() && (m.role === 'user' || m.role === 'assistant')" v-slot="{ text, waiting, can, tap }" :said="saidOf(m)" class="log-said">
+            <span :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">{{ waiting ? '……' : text }}</span>
+          </SaidLine>
+          <template v-else>{{ m.text || '［卡片］' }}</template>
         </div>
       </div>
     </van-popup>

@@ -3,7 +3,7 @@ import { characterPronoun } from '@app/shared';
 import { previewImages } from '@/services/imageViewer';
 import type { MessagePart, PresetUseId } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
-import { computed, onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import AssetImg from '@/components/common/AssetImg.vue';
 import { assetUrl } from '@/services/assets';
@@ -17,6 +17,7 @@ import { drawingAlbum, useWorkshopStore, type Drawing } from '@/stores/workshop'
 import { uid } from '@/utils/id';
 import DrawStudio from './DrawStudio.vue';
 import NovelStudio from './NovelStudio.vue';
+import { useSaidLine, type Said } from '@/composables/useSaid';
 
 /**
  * 一起游戏 · 创意工坊（设计文档 §9.11）：你自己的作品，AI 帮你一起做。
@@ -34,7 +35,7 @@ const USE: PresetUseId = 'game-workshop';
 /** 给她看的一章最多带多少字（太长的截掉后面，告诉她后面还有） */
 const SHOW_CHARS = 6000;
 
-const line = defineModel<string>('line', { required: true });
+const lineOut = defineModel<Said>('line', { required: true });
 const phase = defineModel<WorkshopPhase>('phase', { required: true });
 const emit = defineEmits<{
   fail: [r: { reason: string; notConnected?: boolean }];
@@ -180,6 +181,9 @@ function showInput(): { task: string; input: string; card: MessagePart } | null 
   };
 }
 
+/** 她的那句话（场景外壳的气泡，点开能编辑、重做、删除） */
+const line = useSaidLine(() => chatId.value);
+watch(line.said, (s) => (lineOut.value = s), { immediate: true });
 async function herReply(task: string, input: string, userText: string | undefined, flags: string[], cue: string): Promise<boolean> {
   busy.value = true;
   line.value = '';
@@ -200,7 +204,7 @@ async function herReply(task: string, input: string, userText: string | undefine
       fail(r);
       return false;
     }
-    if (alive) line.value = r.message.text;
+    if (alive) line.show(r.message);
     return true;
   } finally {
     busy.value = false;

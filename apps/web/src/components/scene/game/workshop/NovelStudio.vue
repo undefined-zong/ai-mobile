@@ -6,7 +6,10 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Segmented from '@/components/common/Segmented.vue';
 import { chapterLabel, chapterNo, novelChat, novelRewrite, novelStatus, novelWrite, parseChapter } from '@/services/workshop';
-import { useWorkshopStore, type NovelChapter } from '@/stores/workshop';
+import { useWorkshopStore, type NovelChapter, type NovelTalk } from '@/stores/workshop';
+import SaidLine from '@/components/scene/SaidLine.vue';
+import type { Said } from '@/composables/useSaid';
+import type { RedoResult } from '@/stores/chat';
 
 /**
  * 创意工坊 · 一部小说（设计文档 §9.11）：
@@ -63,32 +66,68 @@ async function send(text = said.value) {
   if (!status.value.live) return showToast(status.value.reason);
   said.value = '';
   ws.addTalk(n.id, { role: 'user', text: t });
+  // 你刚说的那句已经在讨论里了：提示词里"这一次要做的"再写一遍，讨论里先去掉这一句
+  await answer(t, n.talk.slice(0, -1));
+}
+/** 写作助手回一句；into：重做的是这一句（写在原来的位置上，没写成留着原来的） */
+const rewriting = ref<number | null>(null);
+async function answer(t: string, before: NovelTalk[], into?: NovelTalk): Promise<RedoResult> {
+  const n = novel.value;
+  if (!n) return { ok: false, reason: '' };
+  rewriting.value = into?.at ?? null;
   replying.value = '';
-  scrollTalk();
+  if (!into) scrollTalk();
   abort = new AbortController();
   try {
-    // 你刚说的那句已经在讨论里了：提示词里"这一次要做的"再写一遍，讨论里先去掉这一句
-    const r = await novelChat({ ...n, talk: n.talk.slice(0, -1) }, t, {
+    const r = await novelChat({ ...n, talk: before }, t, {
       character: props.character,
       userName: props.userName,
       signal: abort.signal,
       onText: (x) => {
         if (alive) {
           replying.value = x;
-          scrollTalk();
+          if (!into) scrollTalk();
         }
       },
     });
-    ws.addTalk(n.id, { role: 'assistant', text: r.text || '（没说什么）', ...(r.notes.length ? { notes: r.notes } : {}) });
+    if (into) Object.assign(into, { text: r.text || '（没说什么）', notes: r.notes.length ? r.notes : undefined });
+    else ws.addTalk(n.id, { role: 'assistant', text: r.text || '（没说什么）', ...(r.notes.length ? { notes: r.notes } : {}) });
+    return { ok: true };
   } catch (e) {
+    if (into) return { ok: false, reason: isAbortError(e) ? '' : errorText(e) };
     if (isAbortError(e)) {
       if (replying.value?.trim()) ws.addTalk(n.id, { role: 'assistant', text: `${replying.value.trim()}…` });
     } else showToast(errorText(e));
+    return { ok: false, reason: '' };
   } finally {
     replying.value = null;
+    rewriting.value = null;
     abort = null;
-    scrollTalk();
+    if (!into) scrollTalk();
   }
+}
+/** 讨论里的一句：点一下编辑、重做、删除 */
+function talkSaid(t: NovelTalk): Said {
+  return {
+    text: t.text, id: `novel:${t.at}:${t.role}`, chatId: '',
+    own: {
+      busy: replying.value !== null || !!writing.value,
+      edit: (text) => { if (text.trim()) t.text = text.trim(); },
+      remove: () => { const n = novel.value; if (n) n.talk = n.talk.filter((x) => x !== t); },
+      redo: async () => {
+        const n = novel.value;
+        if (!n) return { ok: false, reason: '' };
+        if (!status.value.live) return { ok: false, reason: status.value.reason };
+        const at = n.talk.indexOf(t);
+        // 重做的是助手的那句：找到引出它的你那句；是你那句：后面那句回答重写，没有就新回一句
+        const askAt = t.role === 'user' ? at : n.talk.slice(0, at).map((x) => x.role).lastIndexOf('user');
+        const asked = n.talk[askAt];
+        if (!asked) return { ok: false, reason: '前面没有你说的话' };
+        const next = n.talk[askAt + 1];
+        return answer(asked.text, n.talk.slice(0, askAt), t.role === 'assistant' ? t : next?.role === 'assistant' ? next : undefined);
+      },
+    },
+  };
 }
 
 function keepNote(i: number, note: string) {
@@ -286,14 +325,16 @@ async function removeNovel() {
           <div>想写个什么样的故事？先和写作助手聊聊：主角是谁、发生在哪、你最想写的那一幕。</div>
         </div>
         <template v-for="(t, i) in novel.talk" :key="t.at + '-' + i">
-          <div class="bubble" :class="t.role">{{ t.text }}</div>
+          <SaidLine v-slot="{ text, can, tap }" :said="talkSaid(t)" :side="t.role === 'user' ? 'me' : 'her'" class="talk-line" :class="t.role">
+            <div class="bubble" :class="t.role" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">{{ rewriting === t.at && t.role === 'assistant' ? replying || '……' : text }}</div>
+          </SaidLine>
           <div v-if="t.notes?.length" class="notes">
             <button v-for="note in t.notes" :key="note" type="button" class="note press" @click="keepNote(i, note)">
               <span class="i-lucide-plus shrink-0" /><span class="min-w-0">记进设定：{{ note }}</span>
             </button>
           </div>
         </template>
-        <div v-if="replying !== null" class="bubble assistant">
+        <div v-if="replying !== null && rewriting === null" class="bubble assistant">
           <template v-if="replying">{{ replying }}</template>
           <span v-else class="inline-flex gap-1 text-accent-ink"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
         </div>
@@ -467,6 +508,18 @@ async function removeNovel() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.talk-line {
+  max-width: 88%;
+}
+.talk-line.user {
+  align-self: flex-end;
+}
+.talk-line.assistant {
+  align-self: flex-start;
+}
+.talk-line .bubble {
+  max-width: 100%;
 }
 .bubble {
   max-width: 88%;

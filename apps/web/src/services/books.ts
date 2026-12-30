@@ -30,6 +30,8 @@ export interface BookNote {
   quote?: string;
   text: string;
   at: number;
+  /** 存进聊天的是哪条消息：点批注编辑、重做、删除改的是它，这里的 text 跟着变 */
+  mid?: string;
   /** 从微信读书带来的想法（再从微信读书更新时换成新的；在这里写的留着） */
   from?: 'weread';
 }

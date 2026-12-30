@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { characterPronoun } from '@app/shared';
-import { expressionField, presetLevels, SOUP_LEVEL, worldOf, type MessagePart } from '@app/shared';
+import { expressionField, presetLevels, SOUP_LEVEL, worldOf, type Message, type MessagePart } from '@app/shared';
 import { showToast } from 'vant';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { personaOf } from '@/services/prompt';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore } from '@/stores/chat';
+import { useChatStore, type RedoResult } from '@/stores/chat';
 import { useLibraryStore } from '@/stores/library';
 import { parseSoup, useSoupStore, type Soup } from '@/stores/soups';
 import { uid } from '@/utils/id';
+import { useSaidLine, type Said } from '@/composables/useSaid';
+import { chatRoute } from '@/utils/chatRoute';
 
 /**
  * 一起游戏 · 海龟汤（设计文档 §9.11）：
@@ -40,7 +42,7 @@ const chat = useChatStore();
 const soupStore = useSoupStore();
 const lib = useLibraryStore();
 const router = useRouter();
-const herLine = defineModel<string>('line', { required: true });
+const lineOut = defineModel<Said>('line', { required: true });
 const phase = defineModel<SoupPhase>('phase', { required: true });
 const emit = defineEmits<{
   fail: [r: { reason: string; notConnected?: boolean }];
@@ -136,8 +138,25 @@ function leaks(line: string): boolean {
   return false;
 }
 
-function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string | null; agent?: boolean } = {}) {
-  chat.push(chatId.value, role, [{ type: 'text', text }], { meta: { scene: 'game', cue: cue.value, ...(extra.agent ? { agent: 'game' as const } : {}) }, expression: extra.expression ?? null });
+/** 上面那个气泡；她的问题、提议、判定改了、重做了，面板里的跟着换 */
+let follow: ((m: Message) => void) | null = null;
+const herLine = useSaidLine(() => chatId.value, { changed: (m) => follow?.(m) });
+watch(herLine.said, (s) => (lineOut.value = s), { immediate: true });
+function showLine(m: Message, onChange: ((m: Message) => void) | null = null) {
+  follow = onChange;
+  herLine.show(m);
+  onChange?.(m);
+}
+/** 按格式写的那几句（判定、主持人的提示）重做：照原来那一步再要一次，换到这条消息上 */
+async function rejson<T>(m: Message, task: { name: string; input: string }, parse: (v: unknown) => T | null, text: (v: T) => string): Promise<RedoResult> {
+  const r = await chat.sceneJson(chatId.value, task, parse);
+  if (!r.ok) return { ok: false, reason: r.reason };
+  chat.addSwipe(m.chatId, m.id, text(r.value));
+  return { ok: true };
+}
+
+function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string | null; agent?: boolean } = {}): Message {
+  return chat.push(chatId.value, role, [{ type: 'text', text }], { meta: { scene: 'game', cue: cue.value, ...(extra.agent ? { agent: 'game' as const } : {}) }, expression: extra.expression ?? null });
 }
 
 // —— 开始 ——
@@ -215,21 +234,29 @@ async function ask(text?: string) {
   busy.value = true;
   try {
     say('user', q);
-    const r = await chat.sceneJson(chatId.value, { name: mode.value === 'host' ? 'soup-judge' : 'soup-judge-coop', input: soupInput(true, [`这一问：${q}`]) }, parseJudge);
+    const task = { name: mode.value === 'host' ? 'soup-judge' : 'soup-judge-coop', input: soupInput(true, [`这一问：${q}`]) };
+    const r = await chat.sceneJson(chatId.value, task, parseJudge);
     if (!r.ok) return fail(r);
     const j = r.value;
     const fresh = j.hits.filter((i) => !hit.value.includes(i));
     hit.value = [...hit.value, ...fresh];
     close.value = j.close;
+    qa.value.push({ q, a: j.answer, by: 'you' });
+    const row = qa.value.at(-1)!;
     if (mode.value === 'host') {
-      const line = j.line && !leaks(j.line) ? j.line : '';
-      herLine.value = line ? `${j.answer}。${line}` : `${j.answer}。`;
-      say('assistant', herLine.value, { expression: j.expr ?? null, agent: true });
+      const judged = (x: Judge) => `${x.answer}。${x.line && !leaks(x.line) ? x.line : ''}`;
+      const m = say('assistant', judged(j), { expression: j.expr ?? null, agent: true });
+      // 改了、重做了：下面问答里的"是 / 不是"照新的来
+      showLine(m, (now) => { row.a = ANSWERS.find((a) => now.text.startsWith(`${a}。`)) ?? row.a; });
+      chat.howToRedo(m.id, () => rejson(m, task, parseJudge, (x) => {
+        hit.value = [...new Set([...hit.value, ...x.hits])];
+        close.value = x.close;
+        return judged(x);
+      }));
       if (j.expr) chars.setExpression(her.value.id, j.expr);
     } else {
       say('narrator', `主持人：${j.answer}`);
     }
-    qa.value.push({ q, a: j.answer, by: 'you' });
     if (mode.value === 'coop' && (fresh.length || qa.value.length % 3 === 0)) void teammate();
     if (soup.value.keys.length && hit.value.length === soup.value.keys.length) showToast('关键点都问出来了，说出你的答案吧');
   } finally {
@@ -241,8 +268,7 @@ async function ask(text?: string) {
 async function teammate() {
   const r = await chat.sceneReply(chatId.value, { task: 'soup-teammate', input: soupInput(false), cue: `第 ${qa.value.length} 问后` });
   if (!r.ok) return fail(r);
-  herLine.value = r.message.text;
-  herIdea.value = /我想问[:：]\s*(.+)/.exec(r.message.text)?.[1]?.trim() ?? '';
+  showLine(r.message, (m) => { herIdea.value = /我想问[:：]\s*(.+)/.exec(m.text)?.[1]?.trim() ?? ''; });
 }
 
 // —— 提示 ——
@@ -255,14 +281,15 @@ async function hint() {
     if (mode.value === 'host') {
       const r = await chat.sceneReply(chatId.value, { task: 'soup-hint', input: soupInput(true, [level]), cue: `第 ${hints.value} 次提示` });
       if (!r.ok) return fail(r);
-      herLine.value = r.message.text;
+      showLine(r.message);
     } else {
-      const r = await chat.sceneJson(chatId.value, { name: 'soup-hint-coop', input: soupInput(true, [level]) }, (v) =>
-        v && typeof v === 'object' && typeof (v as { hint?: unknown }).hint === 'string' ? (v as { hint: string }).hint.trim() : null,
-      );
+      const task = { name: 'soup-hint-coop', input: soupInput(true, [level]) };
+      const parse = (v: unknown) => (v && typeof v === 'object' && typeof (v as { hint?: unknown }).hint === 'string' ? (v as { hint: string }).hint.trim() : null);
+      const r = await chat.sceneJson(chatId.value, task, parse);
       if (!r.ok) return fail(r);
-      say('narrator', `主持人提示：${r.value}`);
-      herLine.value = `主持人提示：${r.value}`;
+      const m = say('narrator', `主持人提示：${r.value}`);
+      showLine(m);
+      chat.howToRedo(m.id, () => rejson(m, task, parse, (x) => `主持人提示：${x}`));
     }
   } finally {
     busy.value = false;
@@ -304,11 +331,12 @@ async function herTurn() {
   herGuess.value = '';
   const r = await chat.sceneReply(chatId.value, { task: 'soup-guess', input: soupInput(false), cue: cue.value });
   if (!r.ok) return fail(r);
-  herLine.value = r.message.text;
-  const guess = /我猜[:：]\s*([\s\S]+)/.exec(r.message.text)?.[1]?.trim();
-  const question = /我想问[:：]\s*(.+)/.exec(r.message.text)?.[1]?.trim();
-  if (guess) herGuess.value = guess;
-  else herQuestion.value = question ?? r.message.text.trim();
+  showLine(r.message, (m) => {
+    const guess = /我猜[:：]\s*([\s\S]+)/.exec(m.text)?.[1]?.trim();
+    const question = /我想问[:：]\s*(.+)/.exec(m.text)?.[1]?.trim();
+    herGuess.value = guess ?? '';
+    herQuestion.value = guess ? '' : (question ?? m.text.trim());
+  });
 }
 async function answerHer(a: Answer) {
   qa.value.push({ q: herQuestion.value, a, by: 'her' });
@@ -330,7 +358,7 @@ async function reveal() {
   phase.value = 'reveal';
   if (s.truth) chat.push(chatId.value, 'narrator', [{ type: 'text', text: `汤底：${s.truth}` }], { meta: { scene: 'game', cue: '揭晓' } });
   const r = await chat.sceneReply(chatId.value, { task: 'soup-reveal', input: soupInput(true, [`结果：${{ solved: '猜出来了', partial: '猜对了一半', 'gave-up': '认输了' }[result.value ?? 'gave-up']}`]), cue: '揭晓' });
-  if (r.ok) herLine.value = r.message.text;
+  if (r.ok) showLine(r.message);
   else fail(r);
   const card: MessagePart = { type: 'game', logId: uid('game'), game: 'soup', title: s.title, mode: mode.value, result: result.value ?? 'gave-up', questions: qa.value.length, hints: hints.value, ...(s.truth ? { truth: s.truth } : {}) };
   chat.postCard(chatId.value, 'user', card);
@@ -427,7 +455,7 @@ async function reveal() {
       <div class="text-[12.5px] text-ink-3 mt-1.5">问了 {{ qa.length }} 个问题<template v-if="hints"> · 提示 {{ hints }} 次</template> · 对局卡片已经发进聊天</div>
       <div class="flex gap-2.5 mt-3">
         <van-button round block @click="phase = 'menu'">再来一道</van-button>
-        <van-button type="primary" round block @click="router.push(`/chat/${chatId}`)">回聊天</van-button>
+        <van-button type="primary" round block @click="router.push(chatRoute(chatId))">回聊天</van-button>
       </div>
     </template>
 

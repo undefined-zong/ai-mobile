@@ -8,7 +8,7 @@ import RichText from '@/components/common/RichText.vue';
 import PdfPage from '@/components/scene/PdfPage.vue';
 import SceneShell from '@/components/scene/SceneShell.vue';
 import { services } from '@/services';
-import { pdfPageImage, readPageText, scanFallbackOf, scanPageOf, type Book, type BookChapter, type BookView } from '@/services/books';
+import { pdfPageImage, readPageText, scanFallbackOf, scanPageOf, type Book, type BookChapter, type BookNote, type BookView } from '@/services/books';
 import { personaOf } from '@/services/prompt';
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
@@ -18,6 +18,9 @@ import { useChatStore } from '@/stores/chat';
 import { useLibraryStore } from '@/stores/library';
 import { uid } from '@/utils/id';
 import { paraKind, selectionSource } from '@/utils/math';
+import SaidLine from '@/components/scene/SaidLine.vue';
+import { NOTHING, saidOf, useSaidLine, type Said } from '@/composables/useSaid';
+import { chatRoute } from '@/utils/chatRoute';
 
 /**
  * 一起看书的阅读页（设计文档 §9.10；书架页是 BookShelf.vue）：EPUB、TXT、PDF、粘贴的文章、拍下的书页、微信读书的划线和想法。
@@ -60,7 +63,7 @@ const book = ref<Book | null>(null);
 const loading = ref(true);
 const talk = ref<Talk>('normal');
 const notConnected = ref('');
-const herLine = ref('');
+const herLine = useSaidLine(() => chatId.value);
 const replying = computed(() => !!chat.streams[chatId.value]);
 const visionLive = computed(() => ai.isLive('vision'));
 
@@ -424,10 +427,11 @@ function showPending() {
     const n = pending.get(key(ci, p));
     if (!n) continue;
     pending.delete(key(ci, p));
-    b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'her', quote: n.quote, text: n.note, at: Date.now() }];
-    chat.push(chatId.value, 'assistant', [{ type: 'text', text: n.note }], { meta: { scene: 'read', cue: cueOf(ci, p, n.quote), agent: 'read' }, expression: n.expr ?? null });
+    const m = chat.push(chatId.value, 'assistant', [{ type: 'text', text: n.note }], { meta: { scene: 'read', cue: cueOf(ci, p, n.quote), agent: 'read' }, expression: n.expr ?? null });
+    chat.noteHow(m, { task: { name: 'read-chat', input: [...bookLines(b), `你在读的这一段：${clipRich(b.chapters[ci]?.paras[p] ?? '', 800)}`, n.quote ? `你划了：「${n.quote}」` : '', `你在页边写的：${n.note}`, '这句批注换个说法重新写一次，只写批注本身'].filter(Boolean).join('\n') }, cue: m.meta.cue, allowedTags: ['expr'] });
+    b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'her', quote: n.quote, text: n.note, at: Date.now(), mid: m.id }];
     if (n.expr) chars.setExpression(her.value.id, n.expr);
-    herLine.value = n.note;
+    herLine.show(m);
   }
 }
 
@@ -512,7 +516,8 @@ async function saveNote() {
   const ci = b.pos.chapter;
   const p = notePara.value;
   const quote = noteQuote.value.trim();
-  b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'you', quote, text, at: Date.now() }];
+  const mine: BookNote = { chapter: ci, para: p, who: 'you', quote, text, at: Date.now() };
+  b.notes = [...(b.notes ?? []), mine];
   sessionNotes.value += 1;
   if (quote) lastQuote.value = quote;
   const para = c.paras[p] ?? '';
@@ -522,10 +527,13 @@ async function saveNote() {
     input: [...bookLines(b), `${c.title} 第 ${p + 1} 段：${clipRich(body, 800)}`, quote ? `${userName.value}划了：「${quote}」` : ''].filter(Boolean).join('\n'),
     userText: text,
     cue: cueOf(ci, p, quote),
+    onSaid: (m) => {
+      b.notes = (b.notes ?? []).map((n) => (n.at === mine.at && n.who === 'you' ? { ...n, mid: m.id } : n));
+    },
   });
   if (!r.ok) return fail(r);
-  b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'her', text: r.message.text, at: Date.now() }];
-  herLine.value = r.message.text;
+  b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'her', text: r.message.text, at: Date.now(), mid: r.message.id }];
+  herLine.show(r.message);
 }
 
 async function chapterEnd(title: string) {
@@ -533,7 +541,7 @@ async function chapterEnd(title: string) {
   if (!b || endedChapters.has(title)) return;
   endedChapters.add(title);
   const r = await chat.sceneReply(chatId.value, { task: 'read-chapter-end', input: [...bookLines(b), `刚读完：${title}`, `前情提要：${b.summary || '（没有）'}`].join('\n'), cue: `读完${title}` });
-  if (r.ok) herLine.value = r.message.text;
+  if (r.ok) herLine.show(r.message);
   else fail(r);
 }
 
@@ -550,7 +558,7 @@ async function sendChat() {
     userText: text,
     cue: cueOf(b.pos.chapter, b.pos.para),
   });
-  if (r.ok) herLine.value = r.message.text;
+  if (r.ok) herLine.show(r.message);
   else fail(r);
 }
 
@@ -595,7 +603,7 @@ function finish() {
   const card: MessagePart = { type: 'read', logId: uid('read'), title: b.title, chapter: chapter.value?.title ?? '', progress: progress.value, notes: sessionNotes.value, ...(lastQuote.value ? { quote: lastQuote.value } : {}) };
   chat.postCard(chatId.value, 'user', card);
   chat.leaveScene(her.value.id, `一起读了《${b.title}》`);
-  void router.push(`/chat/${chatId.value}`);
+  void router.push(chatRoute(chatId.value));
 }
 
 // —— 显示 ——
@@ -609,6 +617,27 @@ const items = computed(() =>
   }),
 );
 const notesOn = (p: number) => (book.value?.notes ?? []).filter((n) => n.chapter === book.value!.pos.chapter && n.para === p);
+/** 批注在聊天里的那条（点一下编辑、重做、删除）；以前写的没记，照旧只显示 */
+function noteSaid(n: BookNote): Said {
+  const m = n.mid ? chat.list(chatId.value).find((x) => x.id === n.mid) : undefined;
+  return m ? saidOf(m) : { ...NOTHING, text: n.text };
+}
+function dropNote(n: BookNote) {
+  const b = book.value;
+  if (b && n.mid) b.notes = (b.notes ?? []).filter((x) => x.mid !== n.mid);
+}
+// 改了、重做了：书里存的批注（给她看、数条数用）跟着换；在顶上的气泡里删掉的，页边也去掉
+watch(
+  () => Object.fromEntries((book.value?.notes ?? []).flatMap((n) => (n.mid ? [[n.mid, chat.redoing === n.mid ? n.text : chat.list(chatId.value).find((m) => m.id === n.mid)?.text]] : []))) as Record<string, string | undefined>,
+  (now, was) => {
+    const b = book.value;
+    if (!b) return;
+    const gone = (n: BookNote) => !!n.mid && was[n.mid] !== undefined && now[n.mid] === undefined;
+    const notes = b.notes ?? [];
+    if (!notes.some((n) => gone(n) || (n.mid && now[n.mid] && now[n.mid] !== n.text))) return;
+    b.notes = notes.filter((n) => !gone(n)).map((n) => (n.mid && now[n.mid] ? { ...n, text: now[n.mid]! } : n));
+  },
+);
 /** 原版看法：这一页上的批注 */
 const pageNotes = computed(() => shownParas.value.flatMap((p) => notesOn(p)));
 /** 原版看法：这一页还没转成文字（扫描页、公式页） */
@@ -635,7 +664,7 @@ function onPageCount(n: number) {
 </script>
 
 <template>
-  <SceneShell scene-id="read" hide-figure fill pose="sit" :line="herLine" :typing="replying && !herLine" :title="`《${book?.title ?? shelf.byId(bookId)?.title ?? ''}》`" :back="closeBook" :layout="{ left: 78, bottom: 56, height: 30 }">
+  <SceneShell scene-id="read" hide-figure fill pose="sit" :line="herLine.said.value" :typing="replying && !herLine.value" :title="`《${book?.title ?? shelf.byId(bookId)?.title ?? ''}》`" :back="closeBook" :layout="{ left: 78, bottom: 56, height: 30 }">
     <div v-if="notConnected" class="notice">
       <span class="i-lucide-plug-zap shrink-0" />
       <span class="flex-1 min-w-0">{{ notConnected }}</span>
@@ -678,9 +707,11 @@ function onPageCount(n: number) {
           <button v-else-if="!reading.has(pageScan)" type="button" class="text-accent-ink shrink-0" @click="transcribe(pageScan, true)">{{ readFailed.has(pageScan) ? '重新读' : '转成文字' }}</button>
         </div>
         <div v-if="pageScan !== null && readFailed.get(pageScan)" class="scan-err">{{ readFailed.get(pageScan) }}</div>
-        <div v-for="(n, k) in pageNotes" :key="k" class="margin" :class="n.who">
-          <span v-if="n.quote" class="q">「<RichText :text="n.quote" />」</span>{{ n.who === 'her' ? `${her.name}：` : '我：' }}<RichText :text="n.text" />
-        </div>
+        <SaidLine v-for="(n, k) in pageNotes" :key="n.mid ?? k" v-slot="{ text: note, waiting, can, tap }" :said="noteSaid(n)" :side="n.who === 'her' ? 'her' : 'me'" wide class="margin-said" @deleted="dropNote(n)">
+          <div class="margin" :class="n.who" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">
+            <span v-if="n.quote" class="q">「<RichText :text="n.quote" />」</span>{{ n.who === 'her' ? `${her.name}：` : '我：' }}<template v-if="waiting">……</template><RichText v-else :text="note" />
+          </div>
+        </SaidLine>
       </div>
 
       <!-- 重排成文字 -->
@@ -698,9 +729,11 @@ function onPageCount(n: number) {
             <PdfPage :book-id="book.id" :page="scan" />
           </div>
           <div v-else class="para" :class="paraClass(p)" @click="openNote(p, $event.currentTarget)"><RichText :text="text" block /></div>
-          <div v-for="(n, k) in notesOn(p)" :key="k" class="margin" :class="n.who">
-            <span v-if="n.quote" class="q">「<RichText :text="n.quote" />」</span>{{ n.who === 'her' ? `${her.name}：` : '我：' }}<RichText :text="n.text" />
-          </div>
+          <SaidLine v-for="(n, k) in notesOn(p)" :key="n.mid ?? k" v-slot="{ text: note, waiting, can, tap }" :said="noteSaid(n)" :side="n.who === 'her' ? 'her' : 'me'" wide class="margin-said" @deleted="dropNote(n)">
+            <div class="margin" :class="n.who" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">
+              <span v-if="n.quote" class="q">「<RichText :text="n.quote" />」</span>{{ n.who === 'her' ? `${her.name}：` : '我：' }}<template v-if="waiting">……</template><RichText v-else :text="note" />
+            </div>
+          </SaidLine>
         </template>
       </div>
 
@@ -782,14 +815,19 @@ function onPageCount(n: number) {
   background: var(--accent-soft);
   border-radius: 6px;
 }
-.margin {
+.margin-said {
   margin: -4px 0 10px 1.5em;
+}
+.margin-said.me :deep(.said-tools) {
+  justify-content: flex-start;
+}
+.margin {
   padding: 4px 10px;
   border-left: 2px solid var(--accent-line);
   font-size: 13px;
   color: var(--ink-2);
 }
-.paper > .margin:first-of-type {
+.paper > .margin-said:first-of-type {
   margin-top: 10px;
 }
 .margin.her {

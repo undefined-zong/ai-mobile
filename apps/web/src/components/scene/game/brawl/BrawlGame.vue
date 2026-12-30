@@ -16,8 +16,9 @@ import { uid } from '@/utils/id';
 import { DEFAULT_AVATAR, seededAvatar, type Avatar } from '../decor/avatar';
 import { BrawlEngine, DASH_COOLDOWN } from './engine';
 import { BrawlRenderer } from './renderer';
+import { useSaidLine, type Said } from '@/composables/useSaid';
 
-const line = defineModel<string>('line', { required: true });
+const lineOut = defineModel<Said>('line', { required: true });
 const phase = defineModel<string>('phase', { required: true });
 const emit = defineEmits<{ fail: [r: { reason: string; notConnected?: boolean }]; progress: [summary: string | null]; done: [summary: string] }>();
 const app = useAppStore(), chars = useCharacterStore(), chat = useChatStore(), personas = usePersonaStore();
@@ -209,18 +210,27 @@ function togglePause() {
 function visibility() { if (document.hidden) { pause(); cancelAnimationFrame(frame); frame = 0; } else runFrames(); }
 function blur() { pause(); }
 
+const line = useSaidLine(() => chatId.value);
+watch(line.said, (s) => (lineOut.value = s), { immediate: true });
+const parseLine = (value: unknown) => {
+  const v = value as { line?: unknown } | null;
+  return typeof v?.line === 'string' ? v.line.trim().slice(0, 160) : null;
+};
 async function say(task: 'brawl-open' | 'brawl-end', input: string, id: string) {
   if (!connected.value || !preset.value || !roundChatId) return;
   lineRequest?.abort(); const controller = new AbortController(); lineRequest = controller;
   const targetChat = roundChatId;
-  const response = await chat.sceneJson(targetChat, { name: task, input }, value => {
-    const v = value as { line?: unknown } | null;
-    return typeof v?.line === 'string' ? v.line.trim().slice(0, 160) : null;
-  }, controller.signal, { use: 'game-brawl' });
+  const response = await chat.sceneJson(targetChat, { name: task, input }, parseLine, controller.signal, { use: 'game-brawl' });
   if (!alive || controller.signal.aborted || id !== roundId) return;
   if (response.ok) {
-    line.value = response.value;
-    chat.push(targetChat, 'assistant', [{ type: 'text', text: response.value }], { meta: { scene: 'game', cue: task === 'brawl-open' ? '大乱斗开场' : '大乱斗结算' } });
+    const m = chat.push(targetChat, 'assistant', [{ type: 'text', text: response.value }], { meta: { scene: 'game', cue: task === 'brawl-open' ? '大乱斗开场' : '大乱斗结算' } });
+    line.show(m);
+    chat.howToRedo(m.id, async () => {
+      const r = await chat.sceneJson(targetChat, { name: task, input }, parseLine, undefined, { use: 'game-brawl' });
+      if (!r.ok) return { ok: false, reason: r.reason };
+      chat.addSwipe(targetChat, m.id, r.value);
+      return { ok: true };
+    });
   }
 }
 function begin() {
