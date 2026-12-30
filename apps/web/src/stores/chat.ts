@@ -110,9 +110,16 @@ export interface SceneReplyOptions {
   sceneArt?: boolean;
   /** 用哪个功能的 API（心理咨询用「心理咨询」）；不给时用这个场景自己的那一项（sceneAgent） */
   agent?: AgentRole;
+  /** 你说的那句存进聊天了（userText）：场景里"你刚说的"气泡接到这条消息上，点了能编辑、重做、删除 */
+  onSaid?(message: Message): void;
 }
 
 export type SceneReplyResult = { ok: true; message: Message } | { ok: false; reason: string; notConnected?: boolean };
+
+/** 重做一句的结果 */
+export type RedoResult = { ok: true; id: string } | { ok: false; reason: string; notConnected?: boolean };
+/** 不是流式写出来的句子（按 JSON 写的弹幕、批注、判断……）怎么重做：再写一句同样的 */
+export type Rewriter = () => Promise<{ ok: true; text: string; expression?: string | null } | { ok: false; reason: string; notConnected?: boolean }>;
 
 /** 正在生成的回复。只放内存，不进同步数据（math-reader 回滚提交的教训） */
 interface StreamState {
@@ -509,6 +516,7 @@ export const useChatStore = defineStore('chat', () => {
     const agent = opts.agent ?? 'main';
 
     const id = target ?? push(chatId, 'assistant', [{ type: 'text', text: '' }], opts.task || opts.cue ? { meta: { scene: chat.currentScene ?? undefined, cue: opts.cue } } : {}).id;
+    if (!target && (opts.task || opts.agent)) rememberWriting(id, opts);
     // 重新生成：发屏幕上排在这条前面的。以前存的消息里你那句和她回复的占位时间一样（同一毫秒），
     // 不能按"比它早"挑，会漏掉你那句；重开 App 后你那句还可能排到了它后面，同一毫秒的也算在它前面
     const all = list(chatId);
@@ -805,8 +813,13 @@ export const useChatStore = defineStore('chat', () => {
     const chat = chatById(chatId);
     if (!chat) return { ok: false, reason: '找不到这条聊天' };
     const said = opts.userText?.trim();
-    if (said) push(chatId, 'user', [{ type: 'text', text: said }], { meta: { scene: chat.currentScene ?? undefined, cue: opts.cue } });
     const agent = opts.agent ?? sceneAgent(chat.currentScene, opts.use);
+    if (said) {
+      const mine = push(chatId, 'user', [{ type: 'text', text: said }], { meta: { scene: chat.currentScene ?? undefined, cue: opts.cue } });
+      // 她没回上时，重做你这句也知道该怎么让她回
+      rememberWriting(mine.id, { agent, task: { name: opts.task, input: opts.input }, cue: opts.cue, allowedTags: opts.allowedTags, use: opts.use, flags: opts.flags, sceneArt: opts.sceneArt });
+      opts.onSaid?.(mine);
+    }
     const status = useAiStore().status(agent);
     if (!status.live) return { ok: false, reason: `「${AGENT_META[agent].label}」还没接通：${status.reason}`, notConnected: true };
     if (streams[chatId]) return { ok: false, reason: `${characterPronoun(useCharacterStore().byId(chat.characterId))}还在回上一句` };
@@ -1337,6 +1350,83 @@ export const useChatStore = defineStore('chat', () => {
     Object.assign(msg.meta, { interrupted: undefined, error: undefined, errorDetail: undefined });
   }
 
+  // —— 重做场景里的一句：照它原来的写法再写一个备选 ——
+
+  /** 每一句是怎么写出来的（场景任务、API、预设、标签……）。只放内存：场景里看得到的都是这一次说的 */
+  const writings = new Map<string, GenerateOptions>();
+  const rewriters = new Map<string, Rewriter>();
+  /** 正在重做的消息 */
+  const redoing = reactive<Record<string, boolean>>({});
+  /** 刚重做好的那条（你那句原来没有回复时是新的一条）：场景里她的气泡跟着换过去 */
+  const redone = ref<{ chatId: string; id: string } | null>(null);
+
+  /** 流式的回调属于原来那一次（翻页、朗读……），重做时不再调用 */
+  function rememberWriting(id: string, opts: GenerateOptions) {
+    const { onText: _t, onParsed: _p, ...rest } = opts;
+    writings.set(id, rest);
+  }
+  function setRewriter(id: string, fn: Rewriter) {
+    rewriters.set(id, fn);
+  }
+  /** 重做的是哪一条：她的就是它自己；你的是她接着回你的那条（还没回就没有） */
+  function replyOf(chatId: string, id: string): string | undefined {
+    const msgs = list(chatId);
+    const at = msgs.findIndex((m) => m.id === id);
+    if (at < 0) return undefined;
+    if (msgs[at]!.role !== 'user') return id;
+    for (const m of msgs.slice(at + 1)) {
+      if (m.role === 'user') return undefined;
+      if (m.role === 'assistant') return m.id;
+    }
+    return undefined;
+  }
+  /** hooks：场景要跟着流式做事（约会从头翻页、戳戳乐边写边念）时给；没写成、被停下时这条回到原来那句 */
+  async function redo(chatId: string, id: string, hooks: Pick<GenerateOptions, 'onText' | 'onParsed'> = {}): Promise<RedoResult> {
+    const pronoun = characterPronoun(useCharacterStore().byId(chatById(chatId)?.characterId));
+    if (streams[chatId] || Object.keys(redoing).length) return { ok: false, reason: `${pronoun}还在回上一句` };
+    const target = replyOf(chatId, id);
+    const rewrite = rewriters.get(target ?? id);
+    redoing[id] = true;
+    if (target) redoing[target] = true;
+    try {
+      if (target && rewrite) {
+        const r = await rewrite();
+        if (!r.ok) return r;
+        addSwipe(chatId, target, r.text, r.expression);
+        redone.value = { chatId, id: target };
+        return { ok: true, id: target };
+      }
+      const scene = chatById(chatId)?.currentScene;
+      const opts = writings.get(target ?? id) ?? (scene ? { agent: sceneAgent(scene) } : {});
+      const agent = opts.agent ?? 'main';
+      const status = useAiStore().status(agent);
+      if (!status.live) return { ok: false, reason: `「${AGENT_META[agent].label}」还没接通：${status.reason}`, notConnected: true };
+      const done = target ? await regenerate(chatId, target, { ...opts, ...hooks }) : await generate(chatId, undefined, { ...opts, ...hooks });
+      const msg = done ? find(chatId, done) : undefined;
+      if (!msg) return { ok: false, reason: '没有生成回复' };
+      const { error, interrupted } = msg.meta;
+      if (target && (error || interrupted)) revertSwipe(chatId, msg.id);
+      if (error) return { ok: false, reason: error };
+      if (interrupted && target) return { ok: false, reason: '停下了，还是原来那句' };
+      redone.value = { chatId, id: msg.id };
+      return { ok: true, id: msg.id };
+    } finally {
+      delete redoing[id];
+      if (target) delete redoing[target];
+    }
+  }
+  /** 给一条消息加一个备选并换过去（原来那句留着，左右切换看得到） */
+  function addSwipe(chatId: string, id: string, text: string, expression?: string | null) {
+    const msg = find(chatId, id);
+    if (!msg || !text.trim()) return;
+    sourceChanged(chatId, [id]);
+    if (!msg.swipes.length) msg.swipes = [{ text: msg.text, parts: msg.parts, expression: msg.expression, createdAt: msg.createdAt }];
+    const parts: MessagePart[] = [{ type: 'text', text: text.trim() }];
+    msg.swipes = [...msg.swipes, { text: text.trim(), parts, expression: expression ?? msg.expression, createdAt: Date.now() }];
+    msg.swipeIndex = msg.swipes.length - 1;
+    Object.assign(msg, { text: text.trim(), parts, expression: expression ?? msg.expression, updatedAt: Date.now() });
+  }
+
   /** 戳一戳：先在聊天里留一条"你拍了拍她的头"，需要时再让她回应 */
   async function poke(chatId: string, target: string, withReply = true) {
     push(chatId, 'user', [{ type: 'poke', actor: 'user', target }]);
@@ -1570,6 +1660,12 @@ export const useChatStore = defineStore('chat', () => {
     swipe,
     regenerate,
     revertSwipe,
+    redo,
+    redoing,
+    redone,
+    replyOf,
+    setRewriter,
+    find,
     editMessage,
     patchWorkoutCard,
     keepSpoken,

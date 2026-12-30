@@ -8,7 +8,7 @@ import { putAsset } from '@/services/assets';
 import { personaOf } from '@/services/prompt';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore } from '@/stores/chat';
+import { useChatStore, type Rewriter } from '@/stores/chat';
 import { useDecorStore } from '@/stores/decor';
 import { useLibraryStore } from '@/stores/library';
 import { useServicesStore } from '@/stores/services';
@@ -71,6 +71,8 @@ const LIGHTING_KEY = 'ai-mobile:decor-lighting';
 const WISHES = ['温馨一点', '多放点绿植', '弄个看电影的角落', '换个颜色', '给我们添张床'];
 
 const line = defineModel<string>('line', { required: true });
+/** 那句话是聊天里的哪条消息（点了编辑、重做、删除的就是它） */
+const lineId = defineModel<string | null>('lineId', { default: null });
 const phase = defineModel<DecorPhase>('phase', { required: true });
 const emit = defineEmits<{
   fail: [r: { reason: string; notConnected?: boolean }];
@@ -121,14 +123,25 @@ const lifeOpen = ref(false);
 const lifePresetOpen = ref(false);
 const residentStates = ref({ you: idleActivity(), her: idleActivity() });
 const bubbleAnchors = shallowRef<BubbleAnchors>({ you: { x: 0, y: 0, visible: false }, her: { x: 0, y: 0, visible: false } });
-const bubbles = ref<Record<Resident, string>>({ you: '', her: '' });
+/** 小人头上的话：id 是聊天里的哪条，点了编辑、重做、删除，跟着变 */
+type RoomLine = { text: string; id: string | null };
+const noLine = (): Record<Resident, RoomLine> => ({ you: { text: '', id: null }, her: { text: '', id: null } });
+const bubbles = ref(noLine());
+const bubbleTexts = computed(() => {
+  const of = ({ text, id }: RoomLine) => (id ? clean(chat.find(chatId.value, id)?.text ?? '', 100) : text);
+  return { you: of(bubbles.value.you), her: of(bubbles.value.her) };
+});
 const bubbleTimers: Partial<Record<Resident, ReturnType<typeof setTimeout>>> = {};
-function bubble(who: Resident, text: string) {
-  clearTimeout(bubbleTimers[who]);
-  bubbles.value[who] = clean(text, 100);
-  bubbleTimers[who] = setTimeout(() => { bubbles.value[who] = ''; }, Math.min(15000, 6000 + text.length * 90));
+function bubble(who: Resident, text: string, id: string | null = null) {
+  bubbles.value[who] = { text: clean(text, 100), id };
+  bubbleHold(who, false);
 }
-watch(() => room.value.id, () => { bubbles.value = { you: '', her: '' }; });
+/** 点开着按钮、在改、在重做的时候先留着 */
+function bubbleHold(who: Resident, on: boolean) {
+  clearTimeout(bubbleTimers[who]);
+  if (!on) bubbleTimers[who] = setTimeout(() => { bubbles.value[who] = { text: '', id: null }; }, Math.min(15000, 6000 + bubbleTexts.value[who].length * 90));
+}
+watch(() => room.value.id, () => { bubbles.value = noLine(); });
 
 onMounted(() => {
   if (!canvas.value) return;
@@ -456,12 +469,13 @@ function clean(v: unknown, max: number): string {
   return typeof v === 'string' ? parseControlTags(v, []).visible.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 }
 
-function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string; agent?: boolean; cue?: string } = {}) {
-  chat.push(chatId.value, role, [{ type: 'text', text }], {
+function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string; agent?: boolean; cue?: string } = {}): string {
+  const { id } = chat.push(chatId.value, role, [{ type: 'text', text }], {
     meta: { scene: 'game', cue: extra.cue ?? '装修小屋', ...(extra.agent ? { agent: 'game' as const } : {}) },
     expression: extra.expression ?? null,
   });
   if (extra.expression) chars.setExpression(her.value.id, extra.expression);
+  return id;
 }
 
 const life = useRoomLife({
@@ -472,12 +486,14 @@ const life = useRoomLife({
   active: () => mode.value === 'live' && phase.value !== 'end',
   blocked: () => !!busy.value || radioOpen.value || lifeOpen.value || lifePresetOpen.value || catalogOpen.value || finishOpen.value || avatarOpen.value || planOpen.value,
   context: () => decorInput([]),
-  reply: (decision) => {
+  reply: (decision, rewrite) => {
     const expr = expressionField(decision.expr, her.value.portraits).expr;
     if (decision.line) {
       line.value = decision.line;
-      bubble('her', decision.line);
-      chat.push(chatId.value, 'assistant', [{ type: 'text', text: decision.line }], { meta: { scene: 'game', cue: '小屋生活', agent: 'decor' }, expression: expr ?? null });
+      const { id } = chat.push(chatId.value, 'assistant', [{ type: 'text', text: decision.line }], { meta: { scene: 'game', cue: '小屋生活', agent: 'decor' }, expression: expr ?? null });
+      lineId.value = id;
+      bubble('her', decision.line, id);
+      chat.setRewriter(id, rewrite);
     }
     if (expr) chars.setExpression(her.value.id, expr);
     engine.value?.herReact(expressionMood(expr ?? 'smile', her.value.portraits));
@@ -500,6 +516,7 @@ async function herReply(task: string, userText: string | undefined, extra: (stri
       cue,
       use: USE,
       allowedTags: ['expr'],
+      onSaid: (m) => bubble('you', m.text, m.id),
       onText: (t) => {
         if (alive) line.value = t;
       },
@@ -510,7 +527,8 @@ async function herReply(task: string, userText: string | undefined, extra: (stri
     }
     if (alive) {
       line.value = r.message.text;
-      bubble('her', r.message.text);
+      lineId.value = r.message.id;
+      bubble('her', r.message.text, r.message.id);
       engine.value?.herReact(expressionMood(r.message.expression ?? chars.expression[her.value.id], her.value.portraits));
     }
     return true;
@@ -528,9 +546,8 @@ async function talk() {
   const t = talkText.value.trim();
   if (!t || busy.value || !chatId.value) return;
   talkText.value = '';
-  bubble('you', t);
   if (mode.value === 'live') {
-    say('user', t, { cue: '小屋生活' });
+    bubble('you', t, say('user', t, { cue: '小屋生活' }));
     await life.request(t);
     return;
   }
@@ -555,7 +572,7 @@ async function herPlan() {
   line.value = '';
   try {
     if (w) say('user', `帮我布置一下：${w}`);
-    const res = await chat.sceneJson(
+    const askPlan = () => chat.sceneJson(
       chatId.value,
       {
         name: 'decor-plan',
@@ -570,6 +587,7 @@ async function herPlan() {
       abort.signal,
       { use: USE },
     );
+    const res = await askPlan();
     if (!alive) return;
     if (!res.ok) return fail(res);
     const plan = res.value;
@@ -577,7 +595,14 @@ async function herPlan() {
     const said = plan.line || (out.done.length ? '弄好啦，你看看～' : '');
     if (said) {
       line.value = said;
-      say('assistant', said, { expression: plan.expr, agent: true });
+      const id = say('assistant', said, { expression: plan.expr, agent: true });
+      lineId.value = id;
+      // 重做只重新说这句，家具已经摆好的不动
+      chat.setRewriter(id, async (): ReturnType<Rewriter> => {
+        const again = await askPlan();
+        if (!again.ok) return again;
+        return again.value.line ? { ok: true, text: again.value.line, expression: again.value.expr } : { ok: false, reason: `${her.value.pronoun}这次没说话，再点一次重做` };
+      });
     }
     engine.value?.herReact(expressionMood(plan.expr ?? 'smile', her.value.portraits));
     if (!out.done.length) {
@@ -609,7 +634,7 @@ async function design(who: 'you' | 'her'): Promise<Avatar | null> {
   busy.value = 'avatar';
   try {
     const base = who === 'you' ? home.value.you : home.value.her;
-    const res = await chat.sceneJson(
+    const askAvatar = () => chat.sceneJson(
       chatId.value,
       {
         name: 'decor-avatar',
@@ -626,6 +651,7 @@ async function design(who: 'you' | 'her'): Promise<Avatar | null> {
       abort.signal,
       { use: USE },
     );
+    const res = await askAvatar();
     if (!alive) return null;
     if (!res.ok) {
       fail(res);
@@ -635,7 +661,13 @@ async function design(who: 'you' | 'her'): Promise<Avatar | null> {
     const { avatar, line: l, expr } = res.value;
     if (l) {
       line.value = l;
-      say('assistant', l, { expression: expr, agent: true });
+      const id = say('assistant', l, { expression: expr, agent: true });
+      lineId.value = id;
+      chat.setRewriter(id, async (): ReturnType<Rewriter> => {
+        const again = await askAvatar();
+        if (!again.ok) return again;
+        return again.value.line ? { ok: true, text: again.value.line, expression: again.value.expr } : { ok: false, reason: `${her.value.pronoun}这次没说话，再点一次重做` };
+      });
     }
     say('narrator', `${her.value.name}${who === 'her' ? '给自己' : `给${userName.value}`}捏了个小人：${describeAvatar(avatar)}`);
     engine.value?.herReact(expr ?? 'smile');
@@ -709,7 +741,7 @@ const hint = computed(() =>
 
     <div class="view" :data-lighting="lighting" :style="{ '--room-bg': LIGHTING[lighting].background, '--room-sky': LIGHTING[lighting].skyBottom }">
       <canvas ref="canvas" class="block w-full h-full" aria-label="3D 小屋：点家具选中，拖着挪；一根手指上下划调俯仰；两根手指拖动挪视角、拧着转，捏合缩放" />
-      <RoomBubbles :anchors="bubbleAnchors" :messages="bubbles" :names="{ you: userName, her: her.name }" />
+      <RoomBubbles :anchors="bubbleAnchors" :messages="bubbleTexts" :ids="{ you: bubbles.you.id, her: bubbles.her.id }" :chat-id="chatId" :names="{ you: userName, her: her.name }" @hold="bubbleHold" />
       <div v-if="webglFailed" class="fallback">这台设备打不开 3D 画面（WebGL），装修小屋玩不了</div>
       <div class="view-top">
         <div class="modes" role="tablist">

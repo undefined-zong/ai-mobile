@@ -46,7 +46,8 @@ import {
 import { personaOf } from '@/services/prompt';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore } from '@/stores/chat';
+import { useSceneLine } from '@/composables/useSceneLine';
+import { useChatStore, type Rewriter } from '@/stores/chat';
 import { useServicesStore } from '@/stores/services';
 import { clock, listTime } from '@/utils/time';
 
@@ -135,7 +136,8 @@ const planning = ref(0);
 const notConnected = ref('');
 const herSaid: string[] = [];
 const flyEl = ref<InstanceType<typeof FlyingDanmaku> | null>(null);
-const herLine = ref('');
+const herMsg = useSceneLine(chatId, { her: true });
+const herLine = herMsg.text;
 
 /** 作词作曲这类署名行不交给她 */
 const CREDIT = /^(作词|作曲|编曲|制作人|混音|母带|和声|吉他|贝斯|鼓|弦乐|录音|监制|出品|演唱|原唱|翻唱|词|曲|OP|SP|Lyricist|Composer|Arranger|Producer)\s*[:：]/i;
@@ -159,6 +161,36 @@ function parseBatch(valid: Set<number>) {
   };
 }
 
+type BatchLine = { i: number; t: number; text: string; tr?: string };
+/** 写弹幕的场景任务：整首歌一次写好；重做一条时只给那一行歌词 */
+function askBatch(s: SongInfo, lines: BatchLine[]) {
+  return chat.sceneJson(
+    chatId.value,
+    {
+      name: 'music-batch',
+      input: [
+        `歌：《${s.title}》- ${s.artist}${s.album ? `（专辑《${s.album}》）` : ''}${player.demo ? '（示例歌曲，虚构的）' : ''}`,
+        durationMs.value ? `时长：${clock(durationMs.value / 1000)}` : '',
+        lines.length === 1 ? '话量：这一行说 1 句' : '话量：适中（这首歌说 2–4 句，不想说也可以一句都不说）',
+        herSaid.length ? `你刚才说过：${herSaid.slice(-4).join(' / ')}` : '',
+        '歌词（编号 时间 歌词 / 译文）：',
+        ...lines.map((l) => `#${l.i} ${clock(l.t / 1000)} ${l.text}${l.tr ? ` / ${l.tr}` : ''}`),
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    },
+    parseBatch(new Set(lines.map((l) => l.i))),
+  );
+}
+async function rewriteReaction(s: SongInfo, line: number): Promise<Awaited<ReturnType<Rewriter>>> {
+  const l = player.lines[line];
+  if (song.value?.id !== s.id || !l) return { ok: false, reason: '已经换歌了，这句重做不了' };
+  const r = await askBatch(s, [{ i: line, t: l.timeMs, text: l.text.trim(), tr: l.translation }]);
+  if (!r.ok) return r;
+  const x = r.value[0];
+  return x ? { ok: true, text: x.text, expression: x.expr } : { ok: false, reason: `${characterPronoun(her.value)}这次没写出来，再点一次重做` };
+}
+
 /** 一首歌开始、歌词到了：让她一次写好这首歌的弹幕（「一起听歌」的 API +"一起听歌"预设的"批量写弹幕"） */
 async function planReactions() {
   const s = song.value;
@@ -173,23 +205,7 @@ async function planReactions() {
     return;
   }
   planning.value += 1;
-  const r = await chat.sceneJson(
-    chatId.value,
-    {
-      name: 'music-batch',
-      input: [
-        `歌：《${s.title}》- ${s.artist}${s.album ? `（专辑《${s.album}》）` : ''}${player.demo ? '（示例歌曲，虚构的）' : ''}`,
-        durationMs.value ? `时长：${clock(durationMs.value / 1000)}` : '',
-        '话量：适中（这首歌说 2–4 句，不想说也可以一句都不说）',
-        herSaid.length ? `你刚才说过：${herSaid.slice(-4).join(' / ')}` : '',
-        '歌词（编号 时间 歌词 / 译文）：',
-        ...lines.map((l) => `#${l.i} ${clock(l.t / 1000)} ${l.text}${l.tr ? ` / ${l.tr}` : ''}`),
-      ]
-        .filter(Boolean)
-        .join('\n'),
-    },
-    parseBatch(new Set(lines.map((l) => l.i))),
-  );
+  const r = await askBatch(s, lines);
   planning.value -= 1;
   if (song.value?.id !== s.id) return;
   if (!r.ok) {
@@ -204,10 +220,13 @@ async function planReactions() {
 watch(() => [song.value?.id, player.lyricState], () => void planReactions(), { immediate: true });
 
 /** 她说了一句：弹幕从右往左飘过唱片；回你的话（line）也留在上面那行 */
-function say(text: string, expr?: string, line = false) {
-  if (line) herLine.value = text;
+function say(text: string, messageId: string | undefined, expr?: string, line = false) {
+  if (line) {
+    if (messageId) herMsg.show(messageId);
+    else herLine.value = text;
+  }
   herSaid.push(text);
-  flyEl.value?.push('her', text);
+  flyEl.value?.push('her', text, messageId);
   if (expr) chars.setExpression(her.value.id, expr);
 }
 
@@ -222,13 +241,15 @@ watch(
       if (t - r.at > 8000) continue;
       const s = song.value;
       const lyric = player.lines[r.line]?.text ?? '';
+      let id: string | undefined;
       if (chatId.value && s) {
-        chat.push(chatId.value, 'assistant', [{ type: 'text', text: r.text }], {
+        id = chat.push(chatId.value, 'assistant', [{ type: 'text', text: r.text }], {
           meta: { scene: 'music', cue: `《${s.title}》「${lyric.slice(0, 20)}」`, agent: 'music' },
           expression: r.expr ?? null,
-        });
+        }).id;
+        chat.setRewriter(id, () => rewriteReaction(s, r.line));
       }
-      say(r.text, r.expr);
+      say(r.text, id, r.expr);
     }
   },
 );
@@ -251,7 +272,8 @@ const talkError = ref('');
 const suggestion = ref<{ title: string; artist: string } | null>(null);
 /** 你刚说的那句：浮在面板上沿右边冒一会儿（SceneShell 的 mine，同做家务、休息） */
 const MINE_MS = 25_000;
-const myLine = ref('');
+const mySaid = useSceneLine(chatId);
+const myLine = mySaid.text;
 let mineTimer = 0;
 function sayMine(t: string) {
   myLine.value = t;
@@ -282,13 +304,14 @@ async function sendTalk() {
     cue: s ? `《${s.title}》${clock(player.posMs / 1000)}` : undefined,
     allowedTags: ['expr', 'music'],
     onText: (text) => { herLine.value = text; },
+    onSaid: (m) => mySaid.show(m),
   });
   talking.value = false;
   if (!r.ok) {
     talkError.value = r.notConnected ? `${r.reason}（接通以后${characterPronoun(her.value)}才能回你）` : `${her.value.name}没回上：${r.reason}`;
     return;
   }
-  say(r.message.text || '……', r.message.expression ?? undefined, true);
+  say(r.message.text || '……', r.message.text ? r.message.id : undefined, r.message.expression ?? undefined, true);
   const rec = r.message.parts.find((p): p is Extract<MessagePart, { type: 'music' }> => p.type === 'music');
   suggestion.value = rec ? { title: rec.title, artist: rec.artist } : null;
 }
@@ -632,7 +655,7 @@ const subtitle = computed(() => {
 </script>
 
 <template>
-  <SceneShell class="music-shell" scene-id="music" hide-figure :hide-mode="solo" :title="solo ? '听音乐' : undefined" :line="solo ? undefined : line" :mine="solo ? undefined : myLine" :typing="!solo && talking" cap-line>
+  <SceneShell class="music-shell" scene-id="music" hide-figure :hide-mode="solo" :title="solo ? '听音乐' : undefined" :line="solo ? undefined : line" :line-id="line === herLine ? herMsg.id.value : null" :mine="solo ? undefined : myLine" :mine-id="mySaid.id.value" :typing="!solo && talking" cap-line>
     <template #actions>
       <button class="pill-btn" aria-label="搜歌" @click="openSearch"><span class="i-lucide-search" /></button>
     </template>
@@ -660,7 +683,7 @@ const subtitle = computed(() => {
       </div>
       <!-- 她的弹幕：从右往左飘过唱片 -->
       <div v-if="!solo" class="dm-zone">
-        <FlyingDanmaku ref="flyEl" :character="her" :top="0" :fill="1" />
+        <FlyingDanmaku ref="flyEl" :character="her" :chat-id="chatId" :top="0" :fill="1" />
       </div>
 
       <!-- 右上角一列：音量、白噪音、这首歌的弹幕，竖着排在顶栏下面；面板在这一列左边展开，点空白处收起 -->

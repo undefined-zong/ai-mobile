@@ -37,6 +37,7 @@ import { personaOf } from '@/services/prompt';
 import { SpeechQueue } from '@/services/speech';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import { useSceneLine } from '@/composables/useSceneLine';
 import { useChatStore } from '@/stores/chat';
 import { clock as linkClock } from '@/utils/time';
 
@@ -261,10 +262,12 @@ onBeforeUnmount(() => {
 });
 
 // —— 她说话 ——
-const line = ref('');
+const herSaid = useSceneLine(chatId, { her: true });
+const line = herSaid.text;
 /** 你刚说的那句：浮在面板上沿右边冒一会儿（同做家务、陪伴学习）；连着麦时换成你最近说的那句 */
 const MINE_MS = 25_000;
-const myLine = ref('');
+const mySaid = useSceneLine(chatId);
+const myLine = mySaid.text;
 let mineTimer = 0;
 function sayMine(t: string) {
   myLine.value = t;
@@ -297,8 +300,9 @@ function sceneInput(endedMinutes?: number): string {
   if (said.length) lines.push(`你刚才说过：${said.slice(-3).join(' / ')}`);
   return lines.join('\n');
 }
-function sayIt(text: string, expr?: string | null) {
-  line.value = text;
+function sayIt(text: string, messageId: string, expr?: string | null) {
+  if (text) herSaid.show(messageId);
+  else line.value = '……';
   said.push(text);
   if (expr && her.value) chars.setExpression(her.value.id, expr);
 }
@@ -321,7 +325,7 @@ async function speak(task: 'rest-start' | 'rest-check' | 'rest-end', endedMinute
     return;
   }
   notConnected.value = '';
-  sayIt(r.message.text || '……', r.message.expression);
+  sayIt(r.message.text, r.message.id, r.message.expression);
 }
 
 /** 散步、泡澡换了一幅画面：等画面停下来一会儿她再说一句（一直在翻就不说；午睡、静坐不打扰） */
@@ -360,7 +364,7 @@ async function sendTalk() {
   sayMine(text);
   typing.value = true;
   failed.value = '';
-  const r = await chat.sceneReply(id, { task: 'rest-chat', input: sceneInput(), userText: text, cue: `休息 · ${activity.value.name}`, allowedTags: ['expr'], agent: 'rest' });
+  const r = await chat.sceneReply(id, { task: 'rest-chat', input: sceneInput(), userText: text, onSaid: (m) => mySaid.show(m), cue: `休息 · ${activity.value.name}`, allowedTags: ['expr'], agent: 'rest' });
   typing.value = false;
   if (!r.ok) {
     if (r.notConnected) notConnected.value = r.reason;
@@ -368,7 +372,7 @@ async function sendTalk() {
     return;
   }
   notConnected.value = '';
-  sayIt(r.message.text || '……', r.message.expression);
+  sayIt(r.message.text, r.message.id, r.message.expression);
 }
 
 // —— 连麦：说话她就听得到，用她的声音回你（输入框左边，同出逃） ——
@@ -402,10 +406,10 @@ const link = useMicLink({
     k === 'open'
       ? `${info.context}\n你们刚连上麦，${userName.value}在休息的时候用语音跟你说话。先开口说第一句，1–2 个短句，轻一点。`
       : `${info.context}\n连麦中（已经连了 ${info.linked}）。回${userName.value}刚才说的话。`,
-  onReply: (text) => {
+  onReply: (text, messageId) => {
     notConnected.value = '';
     failed.value = '';
-    sayIt(text);
+    sayIt(text, messageId);
   },
 });
 function toggleLink() {
@@ -421,10 +425,10 @@ watch(chatId, () => {
   if (link.state.on) void link.hangUp();
 });
 /** 连着麦时画面上显示她正在说的那句 */
-const lastSpoken = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
-const shownLine = computed(() => (link.state.on && lastSpoken.value) || line.value);
-const lastYou = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'you')?.text ?? '');
-const shownMine = computed(() => (link.state.on && lastYou.value) || myLine.value);
+const shownLine = computed(() => (link.state.on && link.lastHer.value.text) || line.value);
+const shownId = computed(() => (link.state.on && link.lastHer.value.text ? link.lastHer.value.id : herSaid.id.value));
+const shownMine = computed(() => (link.state.on && link.lastYou.value.text) || myLine.value);
+const shownMineId = computed(() => (link.state.on && link.lastYou.value.text ? link.lastYou.value.id : mySaid.id.value));
 const herThinking = computed(() => typing.value || link.state.her === 'thinking');
 onBeforeUnmount(() => {
   link.dispose();
@@ -545,7 +549,10 @@ const clockText = computed(() => {
     :outfit-scene="activity.outfit === 'pajama' ? 'sleep' : undefined"
     :expression="expression"
     :line="solo ? undefined : shownLine"
+    :line-id="shownId"
+    :redo="link.redo"
     :mine="solo || phase === 'setup' ? undefined : shownMine"
+    :mine-id="shownMineId"
     :typing="!solo && herThinking && !shownLine"
     cap-line
     :hide-figure="solo"

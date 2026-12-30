@@ -42,6 +42,8 @@ const COLS = 8;
 const DICE = ['i-lucide-dice-1', 'i-lucide-dice-2', 'i-lucide-dice-3', 'i-lucide-dice-4', 'i-lucide-dice-5', 'i-lucide-dice-6'];
 
 const line = defineModel<string>('line', { required: true });
+/** 那句话是聊天里的哪条消息（点了编辑、重做、删除的就是它） */
+const lineId = defineModel<string | null>('lineId', { default: null });
 const phase = defineModel<FlightPhase>('phase', { required: true });
 const emit = defineEmits<{
   fail: [r: { reason: string; notConnected?: boolean }];
@@ -245,7 +247,10 @@ async function herReply(task: string, userText: string | undefined, extra: (stri
       fail(r);
       return false;
     }
-    if (alive) line.value = r.message.text;
+    if (alive) {
+      line.value = r.message.text;
+      lineId.value = r.message.id;
+    }
     return true;
   } finally {
     busy.value = false;
@@ -535,7 +540,7 @@ function again() {
     <div class="text-[12.5px] text-ink-3 mt-1.5">{{ busy ? `${her.pronoun}在说这一局…` : '对局卡片已经发进聊天' }}</div>
     <div class="flex gap-2.5 mt-3">
       <van-button round block :disabled="busy" @click="again">再来一局</van-button>
-      <van-button type="primary" round block @click="router.push(`/chat/${chatId}`)">回聊天</van-button>
+      <van-button type="primary" round block @click="router.push(`/chat/${chatId}?mode=im`)">回聊天</van-button>
     </div>
   </template>
 

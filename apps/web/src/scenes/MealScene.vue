@@ -34,6 +34,7 @@ import { SpeechQueue } from '@/services/speech';
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import { useSceneLine } from '@/composables/useSceneLine';
 import { useChatStore } from '@/stores/chat';
 import { useEnvironmentStore } from '@/stores/environment';
 import { shapeOf, useGalleryStore, type GalleryItem, type ImageShape } from '@/stores/gallery';
@@ -379,13 +380,14 @@ async function previewSession(start: number) {
 }
 
 // —— 她说的话：都来自「一起吃饭」的 API，存进聊天 ——
-const herLine = ref('');
+const said = useSceneLine(chatId, { her: true });
+const herLine = said.text;
 const notConnected = ref('');
 const stream = computed(() => (chatId.value ? chat.streams[chatId.value] : undefined));
 const streamingText = computed(() => (stream.value ? (chat.list(chatId.value).find((m) => m.id === stream.value!.messageId)?.text ?? '') : ''));
 /** 连麦时是她说出口的那句（跟着声音走），平时是正在写的、最近一次回复 */
-const lastSpoken = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
-const shownLine = computed(() => (link.state.on && lastSpoken.value) || streamingText.value || herLine.value);
+const shownLine = computed(() => (link.state.on && link.lastHer.value.text) || streamingText.value || herLine.value);
+const shownId = computed(() => (link.state.on && link.lastHer.value.text ? link.lastHer.value.id : said.id.value));
 const cue = computed(() => {
   if (phase.value === 'setup') return '开饭前';
   if (phase.value === 'done') return '吃完';
@@ -448,7 +450,7 @@ async function reply(task: string, lines: string[], userText?: string, last = fa
     return;
   }
   notConnected.value = '';
-  herLine.value = r.message.text;
+  said.show(r.message);
   readOut(r.message.text);
 }
 
@@ -668,9 +670,9 @@ const link = useMicLink({
     kind === 'open'
       ? `${info.context}\n你们刚连上麦，${userName.value}一边${phase.value === 'prep' ? '准备' : '吃'}一边用语音跟你说话。先开口说第一句，1–2 个短句。`
       : `${info.context}\n连麦中（已经连了 ${info.linked}）。回${userName.value}刚才说的话。`,
-  onReply: (text) => {
+  onReply: (_text, messageId) => {
     notConnected.value = '';
-    herLine.value = text;
+    said.show(messageId);
   },
 });
 function toggleLink() {
@@ -881,7 +883,7 @@ const figureHidden = computed(() => {
             </div>
           </div>
           <div v-else-if="shownLine || stream" class="done-say">
-            <StudyBubble side="her" :text="shownLine" :typing="!!stream && !streamingText" />
+            <StudyBubble side="her" :text="shownLine" :typing="!!stream && !streamingText" :chat-id="chatId" :message-id="shownId" :redo="link.redo" :label="`${her.name}说的这句：点一下编辑、重做、删除`" />
           </div>
 
           <section class="split-panel" :aria-label="phase === 'setup' ? '这顿怎么吃' : '吃完了'">
@@ -996,7 +998,7 @@ const figureHidden = computed(() => {
               </van-button>
               <div v-else class="flex gap-2.5">
                 <van-button round block @click="again">再记一顿</van-button>
-                <van-button type="primary" round block @click="router.push(`/chat/${chatId}`)">回聊天</van-button>
+                <van-button type="primary" round block @click="router.push(`/chat/${chatId}?mode=im`)">回聊天</van-button>
               </div>
             </div>
           </section>
@@ -1042,7 +1044,7 @@ const figureHidden = computed(() => {
               </div>
             </div>
             <MicLinkBar v-if="link.state.on" :link="link" :pronoun="her.pronoun" data-testid="meal-link" />
-            <StudyBubble v-if="shownLine || stream" side="her" :text="shownLine" :typing="!!stream && !streamingText" />
+            <StudyBubble v-if="shownLine || stream" side="her" :text="shownLine" :typing="!!stream && !streamingText" :chat-id="chatId" :message-id="shownId" :redo="link.redo" :label="`${her.name}说的这句：点一下编辑、重做、删除`" />
             <div v-if="notConnected" class="mini-notice">
               <span class="i-lucide-plug-zap shrink-0" /><span class="flex-1 min-w-0">{{ notConnected }}</span>
               <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=meal')">去设置</button>
@@ -1567,6 +1569,14 @@ const figureHidden = computed(() => {
   align-items: flex-start;
   gap: 8px;
   width: min(66%, 280px);
+}
+/* 在计时器上面：小屏、回复长的时候按钮也点得到；这一列空着的地方不挡后面 */
+.her-col {
+  z-index: 3;
+  pointer-events: none;
+}
+.her-col > * {
+  pointer-events: auto;
 }
 .v-together .her-col :deep(.bubble) {
   max-height: max(4.8em, min(9.6em, calc(100vh - var(--safe-top) - var(--safe-bottom) - 420px)));

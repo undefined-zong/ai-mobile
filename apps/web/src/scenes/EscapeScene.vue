@@ -19,6 +19,7 @@ import { personaOf } from '@/services/prompt';
 import { SpeechQueue } from '@/services/speech';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import { useSceneLine } from '@/composables/useSceneLine';
 import { useChatStore } from '@/stores/chat';
 import { clock as linkClock } from '@/utils/time';
 
@@ -114,7 +115,8 @@ function goSolo() {
 }
 
 // —— 她说话 ——
-const line = ref('');
+const herSaid = useSceneLine(chatId, { her: true });
+const line = herSaid.text;
 const typing = ref(false);
 const failed = ref('');
 const notConnected = ref('');
@@ -133,8 +135,9 @@ function soundLines(): string[] {
   if (noisePlaying.value) lines.push(`开着白噪音：${NOISE_LABEL[noise.value].label}`);
   return lines;
 }
-function sayIt(text: string, expr?: string | null) {
-  line.value = text;
+function sayIt(text: string, messageId: string, expr?: string | null) {
+  if (text) herSaid.show(messageId);
+  else line.value = '……';
   said.push(text);
   if (expr && her.value) chars.setExpression(her.value.id, expr);
 }
@@ -166,7 +169,7 @@ async function remark() {
   }
   notConnected.value = '';
   // 等她想好时已经换走了：话照样留在聊天里，画面上不显示
-  if (view.value.id === v.id) sayIt(r.message.text || '……', r.message.expression);
+  if (view.value.id === v.id) sayIt(r.message.text, r.message.id, r.message.expression);
 }
 watch(
   () => [chatId.value, view.value.id] as const,
@@ -210,7 +213,7 @@ async function sendTalk() {
     return;
   }
   notConnected.value = '';
-  sayIt(r.message.text || '……', r.message.expression);
+  sayIt(r.message.text, r.message.id, r.message.expression);
 }
 
 // —— 连麦：说话她就听得到，用她的声音回你（输入框左边） ——
@@ -245,10 +248,10 @@ const link = useMicLink({
     kind === 'open'
       ? `${info.context}\n你们刚连上麦，${userName.value}在这里用语音跟你说话。先开口说第一句，1–2 个短句。`
       : `${info.context}\n连麦中（已经连了 ${info.linked}）。回${userName.value}刚才说的话。`,
-  onReply: (text) => {
+  onReply: (text, messageId) => {
     notConnected.value = '';
     failed.value = '';
-    sayIt(text);
+    sayIt(text, messageId);
   },
 });
 function toggleLink() {
@@ -264,8 +267,8 @@ watch(chatId, () => {
   if (link.state.on) void link.hangUp();
 });
 /** 连着麦时画面上显示她正在说的那句 */
-const lastSpoken = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
-const shownLine = computed(() => (link.state.on && lastSpoken.value) || line.value);
+const shownLine = computed(() => (link.state.on && link.lastHer.value.text) || line.value);
+const shownId = computed(() => (link.state.on && link.lastHer.value.text ? link.lastHer.value.id : herSaid.id.value));
 const herThinking = computed(() => typing.value || link.state.her === 'thinking');
 
 // —— 音乐：网易云的歌单（components/scene/PlaylistMusic.vue），和白噪音可以一起开 ——
@@ -346,6 +349,8 @@ const timeText = computed(() => `${String(clock.value.getHours()).padStart(2, '0
     scene-id="escape"
     :title="title"
     :line="solo ? undefined : shownLine"
+    :line-id="shownId"
+    :redo="link.redo"
     :typing="!solo && herThinking && !shownLine"
     :hide-figure="solo"
     hide-mode

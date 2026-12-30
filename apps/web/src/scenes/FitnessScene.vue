@@ -27,6 +27,7 @@ import { bluetoothSupported, createGpsTracker, createHeartRate, createStepCounte
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import { useSceneLine } from '@/composables/useSceneLine';
 import { useChatStore } from '@/stores/chat';
 import { useHealthStore, watchSig, type WorkoutLog, type WorkoutWatchInfo } from '@/stores/health';
 import { useHubStore } from '@/stores/hub';
@@ -248,14 +249,14 @@ const kcalLive = computed(() => {
 const paceLive = computed(() => (gps.state.km >= 0.05 ? paceText(activeSec.value / gps.state.km) : `--'--"`));
 
 // —— 她说的话：都来自「健身」的 API，存进聊天 ——
-const herLine = ref('');
+const said = useSceneLine(chatId, { her: true });
+const herLine = said.text;
 const notConnected = ref('');
 const stream = computed(() => (chatId.value ? chat.streams[chatId.value] : undefined));
 const streamingText = computed(() => (stream.value ? (chat.list(chatId.value).find((m) => m.id === stream.value!.messageId)?.text ?? '') : ''));
 /** 连着麦时是她在麦里最近说的那句 */
-const shownLine = computed(() => (link.state.on && lastCaption.value) || streamingText.value || herLine.value);
-const lastCaption = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
-const chatLink = computed(() => `/chat/${chatId.value}?mode=stage`);
+const shownLine = computed(() => (link.state.on && link.lastHer.value.text) || streamingText.value || herLine.value);
+const shownId = computed(() => (link.state.on && link.lastHer.value.text ? link.lastHer.value.id : said.id.value));
 const cue = computed(() => {
   if (phase.value === 'setup') return '开练';
   if (phase.value === 'done') return '练完';
@@ -304,7 +305,7 @@ async function reply(task: string, lines: string[], userText?: string) {
     return;
   }
   notConnected.value = '';
-  herLine.value = r.message.text;
+  said.show(r.message);
   void speak(r.message.text);
 }
 
@@ -689,6 +690,7 @@ const link = useMicLink({
     kind === 'open'
       ? `${info.context}\n你们刚连上麦，${userName.value}${phase.value === 'active' ? '一边练一边' : ''}用语音跟你说话。先开口说第一句，1–2 个短句。`
       : `${info.context}\n连麦中（已经连了 ${info.linked}）。回${userName.value}刚才说的话。`,
+  onReply: (_text, messageId) => said.show(messageId),
 });
 // 练着的时候挂断了麦：屏幕接着保持亮着（连麦挂断时会把它关掉）
 watch(
@@ -1001,7 +1003,7 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
             <div v-if="herSlot" class="plan-slots"><span class="slot now"><span class="num">{{ herSlot.from }}–{{ herSlot.to }}</span>{{ herSlot.status }}</span></div>
           </div>
           <div v-else-if="shownLine || stream" class="done-say">
-            <StudyBubble side="her" :text="shownLine" :typing="!!stream && !streamingText" :to="chatLink" :label="`去和${her.name}聊天`" />
+            <StudyBubble side="her" :text="shownLine" :typing="!!stream && !streamingText" :chat-id="chatId" :message-id="shownId" :redo="link.redo" :label="`${her.name}说的这句：点一下编辑、重做、删除`" />
           </div>
 
           <section class="split-panel" :aria-label="phase === 'setup' ? '你的安排' : '练完了'">
@@ -1181,7 +1183,7 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
               </template>
               <template v-else>
                 <van-button round @click="again">再练一次</van-button>
-                <van-button type="primary" round @click="router.push(`/chat/${chatId}`)">回聊天</van-button>
+                <van-button type="primary" round @click="router.push(`/chat/${chatId}?mode=im`)">回聊天</van-button>
               </template>
             </div>
           </section>
@@ -1200,7 +1202,7 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
                 <span class="flex-1 min-w-0 text-[12px] text-ink-2 truncate">{{ her.name }} · {{ herState }}</span>
               </div>
             </div>
-            <StudyBubble v-if="shownLine || stream" side="her" :text="shownLine" :typing="!!stream && !streamingText" :to="chatLink" :label="`去和${her.name}聊天`" />
+            <StudyBubble v-if="shownLine || stream" side="her" :text="shownLine" :typing="!!stream && !streamingText" :chat-id="chatId" :message-id="shownId" :redo="link.redo" :label="`${her.name}说的这句：点一下编辑、重做、删除`" />
             <div v-if="notConnected" class="mini-notice">
               <span class="i-lucide-plug-zap shrink-0" /><span class="flex-1 min-w-0">{{ notConnected }}</span>
               <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=exercise')">去设置</button>
@@ -1683,6 +1685,14 @@ const figureKey = computed(() => (view.value === 'split' ? 'exercise:split' : 'e
   align-items: flex-start;
   gap: 8px;
   width: min(64%, 270px);
+}
+/* 在计时器上面：小屏、回复长的时候按钮也点得到；这一列空着的地方不挡后面 */
+.her-col {
+  z-index: 3;
+  pointer-events: none;
+}
+.her-col > * {
+  pointer-events: auto;
 }
 .her-col :deep(.bubble) {
   max-height: 7.2em;

@@ -9,7 +9,7 @@ import { useChatStore } from '@/stores/chat';
 const chars = useCharacterStore();
 const chat = useChatStore();
 const router = useRouter();
-const openChat = (c: Character) => router.push(`/chat/${chat.startChat(c).id}`);
+const openChat = (c: Character) => router.push(`/chat/${chat.startChat(c).id}?mode=im`);
 /** 列表里把 {{user}} 换成"你"再显示 */
 const describe = (text: string, c: Character) => substituteMacros(text, { char: c.name, user: '你', pronoun: c.pronoun });
 </script>

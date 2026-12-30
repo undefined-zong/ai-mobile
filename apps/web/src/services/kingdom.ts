@@ -51,7 +51,7 @@ export async function writeKingdomChronicle(run: KingdomRun, signal: AbortSignal
 export async function talkKingdomNpc(run: KingdomRun, npc: KingdomNpc, user: string, signal: AbortSignal): Promise<string> {
   const request = kingdomRequest(run, 'kingdom-talk', {
     人物: { ...npc, portrait: undefined, age: kingdomNpcAge(run, npc) },
-    对话: run.conversations.filter(c => c.npcId === npc.id).slice(-6), 用户: user,
+    对话: run.conversations.filter(c => c.npcId === npc.id).slice(-6).map(({ npcId, turn, user: said, reply }) => ({ npcId, turn, user: said, reply })), 用户: user,
   });
   const { value } = await useAiStore().system.json('game', request, raw => {
     const reply = (raw as { narrative?: unknown } | null)?.narrative;

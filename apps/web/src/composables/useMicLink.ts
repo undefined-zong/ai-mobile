@@ -5,7 +5,7 @@ import { services } from '@/services';
 import { CallListener, looksLikeEcho } from '@/services/listener';
 import { SentenceStream, type SpeechQueue } from '@/services/speech';
 import { useAiStore } from '@/stores/ai';
-import { useChatStore } from '@/stores/chat';
+import { useChatStore, type GenerateOptions } from '@/stores/chat';
 import { useVoiceStore } from '@/stores/voice';
 import { sleep } from '@/utils/id';
 import { clock } from '@/utils/time';
@@ -31,6 +31,10 @@ export interface LinkCaption {
   text: string;
   /** 还在识别 */
   pending?: boolean;
+  /** 聊天里的哪条消息（点字幕编辑、重做、删除的就是它） */
+  messageId?: string;
+  /** 她正在说这句：显示说到哪了，说完按聊天里那条显示 */
+  speaking?: boolean;
 }
 
 export interface MicLinkOptions {
@@ -113,6 +117,11 @@ export function useMicLink(opts: MicLinkOptions) {
   let queue: SpeechQueue | null = null;
   let generating: Promise<string | undefined> | null = null;
   let replyId: string | null = null;
+  /** 正在说的这句是重做的：说到一半停了就回到原来那句 */
+  let redoingId: string | null = null;
+  let herCap: LinkCaption | null = null;
+  /** 她的每句是什么情况下说的，重做时照原样再说 */
+  const turns = new Map<string, { kind: 'open' | 'reply' | 'whisper'; custom?: { name: string; input: string } }>();
   let sttCtrl = new AbortController();
   /** 她最近说过的话（判断识别结果是不是回声） */
   const herRecent: string[] = [];
@@ -235,15 +244,15 @@ export function useMicLink(opts: MicLinkOptions) {
     }
     state.sttIssue = '';
     Object.assign(cap, { text, pending: false });
-    await youSaid(text, false);
+    await youSaid(text, cap);
   }
 
   /** 你说了一句（识别出来的，或者打的字） */
-  async function youSaid(text: string, typed: boolean) {
+  async function youSaid(text: string, heardCap?: LinkCaption) {
     const t = text.trim();
     const id = opts.chatId.value;
     if (!t || !id || !state.on) return;
-    if (typed) addCaption('you', t);
+    const cap = heardCap ?? addCaption('you', t);
     whispered = 0;
     lastYouAt = quietSince = Date.now();
     opts.onActivity?.();
@@ -252,7 +261,7 @@ export function useMicLink(opts: MicLinkOptions) {
     if (opts.herBusy()) opts.onInterrupt();
     if (state.her !== 'idle') await interruptHer();
     if (!state.on) return;
-    chat.push(id, 'user', [{ type: 'text', text: t }], { meta: { scene: chat.chatById(id)?.currentScene ?? undefined, cue: '连麦' } });
+    cap.messageId = chat.push(id, 'user', [{ type: 'text', text: t }], { meta: { scene: chat.chatById(id)?.currentScene ?? undefined, cue: '连麦' } }).id;
     await herTurn('reply');
   }
 
@@ -270,8 +279,11 @@ export function useMicLink(opts: MicLinkOptions) {
     return `${ctx}连麦中（已经连了 ${clock(state.seconds)}）。回${user}刚才说的话。`;
   }
 
-  /** custom：场景里的一件事让她开口（健身做完一个动作），用这件事自己的任务名和输入 */
-  async function herTurn(kind: 'open' | 'reply' | 'whisper', custom?: { name: string; input: string }) {
+  /**
+   * custom：场景里的一件事让她开口（健身做完一个动作），用这件事自己的任务名和输入。
+   * target：重做这条（再写一个备选，用她的声音念）；没写成、说到一半停了，回到原来那句
+   */
+  async function herTurn(kind: 'open' | 'reply' | 'whisper', custom?: { name: string; input: string }, target?: string) {
     const id = opts.chatId.value;
     if (!id || !state.on) return;
     if (!llmStatus.value.live) {
@@ -287,20 +299,24 @@ export function useMicLink(opts: MicLinkOptions) {
     state.her = 'thinking';
     opts.onActivity?.();
     opts.onTurnStart?.();
-    let cap: LinkCaption | null = null;
+    let cap: LinkCaption | null = target ? (state.captions.find((c) => c.messageId === target) ?? null) : null;
+    let first = true;
     const q = opts.newSpeech({
       onSentence: (text) => {
         if (queue !== q) return;
         state.her = 'speaking';
         noteHerLine(text);
         if (!cap) cap = addCaption('her', text);
-        else cap.text += text;
+        else cap.text = first ? text : cap.text + text;
+        first = false;
+        Object.assign(cap, { speaking: true, messageId: mine ?? undefined });
+        herCap = cap;
       },
     });
     queue = q;
     const stream = new SentenceStream();
     let mine: string | null = null;
-    const run = chat.generate(id, undefined, {
+    const how: GenerateOptions = {
       agent,
       task: custom ?? { name: kind === 'whisper' ? (opts.tasks?.whisper ?? 'sleep-whisper') : (opts.tasks?.reply ?? 'sleep-call'), input: taskInput(kind) },
       cue: '连麦',
@@ -316,15 +332,19 @@ export function useMicLink(opts: MicLinkOptions) {
         }
         q.pushAll(stream.feed(full));
       },
-    });
+    };
+    const run = target ? chat.regenerate(id, target, how) : chat.generate(id, undefined, how);
     generating = run;
-    mine = replyId = streamingId(id);
+    mine = replyId = target ?? streamingId(id);
+    redoingId = target ?? null;
     const msgId = await run;
+    if (msgId) turns.set(msgId, { kind, custom });
     if (generating === run) generating = null;
     if (!q.stopped) {
       const msg = msgId ? chat.list(id).find((m) => m.id === msgId) : undefined;
       if (!msg || msg.meta.error) {
         state.llmIssue = msg?.meta.error ? `${opts.character.value.name}没回上：${msg.meta.error}` : '没有生成回复';
+        if (target) chat.revertSwipe(id, target);
         q.stop();
         finishHer(q);
         return;
@@ -336,14 +356,23 @@ export function useMicLink(opts: MicLinkOptions) {
       await q.drained();
     }
     // 说到一半被别的声音顶掉了：聊天里只留说出口的（被你打断的已经在 interruptHer 里留好了）
-    if (q.stopped && queue === q && msgId) chat.keepSpoken(id, msgId, q.spoken.join(''));
+    if (q.stopped && queue === q && msgId) cutShort(id, msgId, q.spoken.join(''), !!target);
     finishHer(q);
+  }
+
+  /** 没说完就停了：只留说出口的；重做的那句已经写完就整句留着，没写完回到原来那句 */
+  function cutShort(cid: string, id: string, spoken: string, redone: boolean) {
+    if (!redone) chat.keepSpoken(cid, id, spoken);
+    else if (chat.find(cid, id)?.meta.interrupted) chat.revertSwipe(cid, id);
   }
 
   function finishHer(q: SpeechQueue) {
     if (queue !== q) return;
     queue = null;
     replyId = null;
+    redoingId = null;
+    if (herCap) herCap.speaking = false;
+    herCap = null;
     state.her = 'idle';
     quietSince = Date.now();
   }
@@ -352,6 +381,7 @@ export function useMicLink(opts: MicLinkOptions) {
   async function interruptHer() {
     const q = queue;
     const id = replyId;
+    const again = redoingId === id;
     const run = generating;
     if (!q) return;
     const spoken = q.spoken.join('');
@@ -360,8 +390,44 @@ export function useMicLink(opts: MicLinkOptions) {
     const cid = opts.chatId.value;
     if (cid && id && streamingId(cid) === id) chat.stop(cid);
     await run?.catch(() => undefined);
-    if (cid && id) chat.keepSpoken(cid, id, spoken);
+    if (cid && id) cutShort(cid, id, spoken, again);
   }
+
+  /** 重做她在麦里说的一句：连着时用她的声音重新说；没连着返回 false，照默认的重做（只换字） */
+  async function redo(messageId: string): Promise<boolean> {
+    if (!state.on) return false;
+    if (state.her !== 'idle') {
+      // 正在念的就是这句：停下来，原来那句整句留着
+      if (replyId === messageId && !generating && queue) {
+        const q = queue;
+        q.stop();
+        finishHer(q);
+      } else await interruptHer();
+    }
+    if (!state.on) return false;
+    // 你那句她还没回上：现在回
+    if (chat.find(opts.chatId.value, messageId)?.role === 'user') {
+      await herTurn('reply');
+      return true;
+    }
+    const turn = turns.get(messageId);
+    if (!turn) return false;
+    await herTurn(turn.kind, turn.custom, messageId);
+    return true;
+  }
+
+  /** 字幕上最近的一句：说完以后按聊天里那条消息显示（编辑、重做了跟着变，删了就没有） */
+  function latest(who: LinkCaption['who']): { text: string; id: string | null } {
+    const c = [...state.captions].reverse().find((x) => x.who === who);
+    return c ? captionLine(c) : { text: '', id: null };
+  }
+  function captionLine(c: LinkCaption): { text: string; id: string | null } {
+    if (!c.messageId || c.speaking) return { text: c.text, id: c.messageId ?? null };
+    const m = chat.find(opts.chatId.value, c.messageId);
+    return m ? { text: m.text, id: m.id } : { text: '', id: null };
+  }
+  const lastHer = computed(() => latest('her'));
+  const lastYou = computed(() => latest('you'));
 
   /** 每秒：连了多久；你安静久了她低语一句 */
   function tick() {
@@ -454,7 +520,11 @@ export function useMicLink(opts: MicLinkOptions) {
     setInput,
     setMuted,
     tapToListen,
-    say: (text: string) => youSaid(text, true),
+    say: (text: string) => youSaid(text),
+    redo,
+    lastHer,
+    lastYou,
+    captionLine,
     announce,
     /** 你要她做别的（讲故事）：她在连麦里正回着的先停下，只留说出口的 */
     interrupt: interruptHer,

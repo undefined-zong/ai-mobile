@@ -61,6 +61,8 @@ const character = computed(() => chars.byId(chat.value?.characterId));
 const mode = computed<'im' | 'stage'>(() => {
   const q = route.query.mode;
   if (q === 'stage' || q === 'im') return q;
+  // 跳到某一条消息：那条在气泡里
+  if (route.query.at) return 'im';
   // 对话专注主题：打开就是气泡，不管上次停在哪种看法（⋯ → 剧场模式照样能进）
   if (app.chatOnly) return 'im';
   return chat.value?.mode ?? 'im';
@@ -609,11 +611,11 @@ const voiceOn = ref(true);
  * 剧场对话框里的那句：她最近一条说了话的回复。新回复还在想（正文还是空的）、回复失败、只发了图片 / 歌曲卡片时接着显示上一条说了话的，
  * 开始往外写字了就显示正在写的这条。聊天里没有她说过的话就空着，不拿角色卡的开场白顶替（那句不在聊天记录里）
  */
-const stageText = computed(() => {
+const stageMsg = computed(() => {
   const s = stream.value;
-  const said = [...messages.value].reverse().find((m) => m.role === 'assistant' && (m.text.trim() || (m.id === s?.messageId && !s.thinking)));
-  return said?.text ?? '';
+  return [...messages.value].reverse().find((m) => m.role === 'assistant' && (m.text.trim() || (m.id === s?.messageId && !s.thinking)));
 });
+const stageText = computed(() => stageMsg.value?.text ?? '');
 /** 她在哪、那里的天气：顶栏、剧场的背景和时间条用 */
 const { herWeatherText, loc: stageLoc, placeKnown, weather: stageWeather, mapLink, backdrop: stageBackdrop, rain: stageRain } = useHerPlace(character);
 const weatherStore = useWeatherStore();
@@ -778,6 +780,8 @@ const timeChip = computed(() => [hhmm(Date.now()), stageWeather.value ? weatherS
         :name="character.name"
         :character="character"
         :text="stageText"
+        :chat-id="chatId"
+        :message-id="stageMsg?.id"
         :streaming="!!stream"
         :thinking="!!stream?.thinking"
         :choices="lastAi?.meta.choices ?? []"

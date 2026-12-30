@@ -16,7 +16,8 @@ import { personaOf } from '@/services/prompt';
 import { deskTask, studyOwed } from '@/services/studyBlock';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore } from '@/stores/chat';
+import LineMenu from '@/components/scene/LineMenu.vue';
+import { useChatStore, type Rewriter } from '@/stores/chat';
 import { uid } from '@/utils/id';
 import { readTextFile } from '@/utils/text';
 import { fetchYouTubeMeta, parseVideoLink, PLATFORM_LABEL, trackYouTube, youTubeErrorText, type YouTubeInfo } from '@/utils/videoLink';
@@ -419,9 +420,12 @@ let summary = '';
 /** 她说过的话：herSaid 是这一个视频的（写进给她的输入），allSaid 是这一场的（散场、票根背面用） */
 const herSaid: string[] = [];
 const allSaid: string[] = [];
-function said(text: string) {
+/** allSaid 里每一句是聊天里的哪条：编辑、重做、删除了，票根背面跟着变 */
+const saidIds: string[] = [];
+function said(text: string, messageId: string) {
   herSaid.push(text);
   allSaid.push(text);
+  saidIds.push(messageId);
 }
 const lastCueEnd = computed(() => cues.value.at(-1)?.end ?? 0);
 
@@ -459,6 +463,32 @@ function linkLines(): string[] {
   ].filter(Boolean);
 }
 
+type CueAt = { c: (typeof cues.value)[number]; i: number };
+function askBatch(idx: CueAt[]) {
+  return chat.sceneJson(
+    chatId.value,
+    {
+      name: 'watch-batch',
+      input: [
+        `片名：${title.value}`,
+        ...linkLines(),
+        `前情提要：${summary || '（刚开始）'}`,
+        idx.length === 1 ? '话量：这一句台词说 1 句' : `话量：${TALK[talk.value].label}（${TALK[talk.value].hint}）`,
+        '这一段的字幕（编号 片内时间 台词）：',
+        ...idx.map(({ c, i }) => `#${i} ${mediaClock(c.start)} ${c.text}`),
+      ].join('\n'),
+    },
+    parseBatch(new Set(idx.map((x) => x.i))),
+  );
+}
+/** 重做一条弹幕：只给那一句台词，再写一条 */
+async function rewriteReaction(c: CueAt['c'], i: number): Promise<Awaited<ReturnType<Rewriter>>> {
+  const r = await askBatch([{ c, i }]);
+  if (!r.ok) return r;
+  const x = r.value.reactions[0];
+  return x ? { ok: true, text: x.text, expression: x.expr } : { ok: false, reason: `${her.value.pronoun}这次没写出来，再点一次重做` };
+}
+
 async function requestWindow(k: number) {
   if (requested.has(k) || k * WINDOW > lastCueEnd.value || !chatId.value) return;
   requested.add(k);
@@ -467,21 +497,7 @@ async function requestWindow(k: number) {
   const idx = cues.value.map((c, i) => ({ c, i })).filter(({ c }) => c.start >= from && c.start < to);
   if (!idx.length) return;
   const g = generation;
-  const r = await chat.sceneJson(
-    chatId.value,
-    {
-      name: 'watch-batch',
-      input: [
-        `片名：${title.value}`,
-        ...linkLines(),
-        `前情提要：${summary || '（刚开始）'}`,
-        `话量：${TALK[talk.value].label}（${TALK[talk.value].hint}）`,
-        '这一段的字幕（编号 片内时间 台词）：',
-        ...idx.map(({ c, i }) => `#${i} ${mediaClock(c.start)} ${c.text}`),
-      ].join('\n'),
-    },
-    parseBatch(new Set(idx.map((x) => x.i))),
-  );
+  const r = await askBatch(idx);
   if (g !== generation) return;
   if (!r.ok) {
     if (r.notConnected) notConnected.value = r.reason;
@@ -505,10 +521,11 @@ function fire() {
     if (t.value - r.at > LATE) continue;
     const c = cues.value[r.cue];
     const label = c ? `${mediaClock(c.start)}「${c.text.slice(0, 24)}」` : mediaClock(r.at);
-    chat.push(chatId.value, 'assistant', [{ type: 'text', text: r.text }], { meta: { scene: 'watch', cue: label, agent: 'watch' }, expression: r.expr ?? null });
-    said(r.text);
+    const { id } = chat.push(chatId.value, 'assistant', [{ type: 'text', text: r.text }], { meta: { scene: 'watch', cue: label, agent: 'watch' }, expression: r.expr ?? null });
+    if (c) chat.setRewriter(id, () => rewriteReaction(c, r.cue));
+    said(r.text, id);
     if (r.expr) chars.setExpression(her.value.id, r.expr);
-    if (!cinema.value) pushDanmaku('her', r.text);
+    if (!cinema.value) pushDanmaku('her', r.text, id);
   }
 }
 
@@ -565,8 +582,8 @@ async function chatter() {
     return;
   }
   chatterError.value = '';
-  said(r.message.text);
-  if (!cinema.value) pushDanmaku('her', r.message.text);
+  said(r.message.text, r.message.id);
+  if (!cinema.value) pushDanmaku('her', r.message.text, r.message.id);
 }
 
 // —— 弹幕层 ——
@@ -574,18 +591,34 @@ interface Dm {
   id: number;
   who: 'her' | 'you';
   text: string;
+  messageId?: string;
 }
 const danmaku = ref<Dm[]>([]);
 let dmSeq = 0;
-function pushDanmaku(who: Dm['who'], text: string) {
+const dmTimers = new Map<number, ReturnType<typeof setTimeout>>();
+/** 点开着按钮、在改、在重做的那条先留着 */
+function dmHold(id: number, on: boolean) {
+  clearTimeout(dmTimers.get(id));
+  if (!on) dmTimers.set(id, setTimeout(() => dropDm(id), 5000));
+}
+function dropDm(id: number) {
+  dmTimers.delete(id);
+  danmaku.value = danmaku.value.filter((d) => d.id !== id);
+}
+/** 按聊天里那条显示（编辑、重做了跟着变；删了就没有） */
+const shownDanmaku = computed(() => danmaku.value.flatMap((d) => {
+  const text = d.messageId ? chat.find(chatId.value, d.messageId)?.text : d.text;
+  return text ? [{ ...d, text }] : [];
+}));
+function pushDanmaku(who: Dm['who'], text: string, messageId?: string) {
   // 放映厅里：从画面上飘过去
   if (inTheater.value) {
-    flyEl.value?.push(who, text);
+    flyEl.value?.push(who, text, messageId);
     return;
   }
   const id = (dmSeq += 1);
-  danmaku.value = [...danmaku.value.slice(-3), { id, who, text }];
-  setTimeout(() => (danmaku.value = danmaku.value.filter((d) => d.id !== id)), 6000);
+  danmaku.value = [...danmaku.value.slice(-3), { id, who, text, messageId }];
+  dmTimers.set(id, setTimeout(() => dropDm(id), 6000));
 }
 
 // —— 放映厅：横屏、铺满屏幕看 ——
@@ -657,7 +690,6 @@ async function send() {
   const text = input.value.trim();
   if (!text || !chatId.value || replying.value) return;
   input.value = '';
-  if (!cinema.value) pushDanmaku('you', text);
   const now = t.value;
   const recent = cues.value.filter((c) => c.start <= now && c.start >= now - 60).map((c) => `${mediaClock(c.start)} ${c.text}`);
   const r = await chat.sceneReply(chatId.value, {
@@ -674,6 +706,7 @@ async function send() {
       .filter(Boolean)
       .join('\n'),
     userText: text,
+    onSaid: (m) => !cinema.value && pushDanmaku('you', text, m.id),
     cue: mediaClock(now),
   });
   if (!r.ok) {
@@ -681,8 +714,8 @@ async function send() {
     else showToast(r.reason);
     return;
   }
-  said(r.message.text);
-  if (!cinema.value) pushDanmaku('her', r.message.text);
+  said(r.message.text, r.message.id);
+  if (!cinema.value) pushDanmaku('her', r.message.text, r.message.id);
 }
 
 // —— 开始 / 散场 ——
@@ -710,10 +743,29 @@ async function start() {
 }
 const yourScore = ref(0);
 const yourWords = ref('');
-const herReview = ref('');
+/** 她散场时说的那段是聊天里的哪条：编辑、重做了，评语、打分和票根跟着变 */
+const reviewId = ref<string | null>(null);
+const reviewMsg = computed(() => (reviewId.value ? chat.find(chatId.value, reviewId.value) : undefined));
+const herReview = computed(() => (reviewMsg.value?.text ?? '').replace(/\n?.*评分[:：].*$/m, '').trim());
+let ticketId: string | null = null;
+watch(
+  () => (chat.streams[chatId.value] ? null : reviewMsg.value?.text),
+  (text) => {
+    if (text === null || !reviewId.value) return;
+    const m = /评分[:：]\s*(\d(?:\.\d)?)\s*\/\s*5/.exec(text ?? '');
+    herScore.value = m ? Math.round(Number(m[1])) : 0;
+    const part = ticketId ? chat.find(chatId.value, ticketId)?.parts.find((p) => p.type === 'watch') : undefined;
+    if (part?.type === 'watch') Object.assign(part, { review: herReview.value || undefined, herScore: herScore.value || undefined });
+  },
+  { flush: 'sync' },
+);
 const herScore = ref(0);
 const posted = ref(false);
-const backOfTicket = ref<string[]>([]);
+const backIds = ref<string[]>([]);
+const backOfTicket = computed(() => backIds.value.flatMap((id) => {
+  const text = chat.find(chatId.value, id)?.text;
+  return text ? [{ id, text }] : [];
+}));
 /** 这一场一起看了的（逛 B 站时可以看好几个）：看完一个、返回 B 站时记下 */
 const watched = ref<{ key: string; title: string; link?: string }[]>([]);
 function noteWatched() {
@@ -745,7 +797,7 @@ function stopWatching() {
     halt();
   }
   phase.value = 'ended';
-  backOfTicket.value = [...allSaid];
+  backIds.value = [...saidIds];
 }
 /** 返回 B 站：这一个不看了，回到片单（翻到哪还在哪）接着挑；一起看了多久、她说过的话留到散场 */
 async function backToBili() {
@@ -801,9 +853,7 @@ async function leaveTheater() {
     ...(owing.value ? { flags: ['watch-owing'] } : {}),
   });
   if (r.ok) {
-    const m = /评分[:：]\s*(\d(?:\.\d)?)\s*\/\s*5/.exec(r.message.text);
-    herScore.value = m ? Math.round(Number(m[1])) : 0;
-    herReview.value = r.message.text.replace(/\n?.*评分[:：].*$/m, '').trim();
+    reviewId.value = r.message.id;
   } else if (r.notConnected) notConnected.value = r.reason;
   else showToast(r.reason);
   const spread = allSaid.length <= 3 ? allSaid : [allSaid[0], allSaid[Math.floor(allSaid.length / 2)], allSaid.at(-1)];
@@ -818,7 +868,7 @@ async function leaveTheater() {
     highlights: spread.filter((x): x is string => !!x),
     ...(!several && watched.value[0]?.link ? { link: watched.value[0].link } : {}),
   };
-  chat.postCard(chatId.value, 'user', card);
+  ticketId = chat.postCard(chatId.value, 'user', card).id;
   chat.leaveScene(her.value.id, several ? `一起逛 B 站看了${names}` : `一起看了《${sessionTitle.value}》`);
   posted.value = true;
 }
@@ -833,7 +883,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SceneShell class="watch-shell" scene-id="watch" :hide-figure="phase === 'watching'" :title="phase === 'watching' ? `《${shownTitle}》` : undefined" pose="sit" :line="phase === 'ended' ? herReview : ''" :typing="replying && phase === 'ended'">
+  <SceneShell class="watch-shell" scene-id="watch" :hide-figure="phase === 'watching'" :title="phase === 'watching' ? `《${shownTitle}》` : undefined" pose="sit" :line="phase === 'ended' ? herReview : ''" :line-id="reviewId" :typing="replying && phase === 'ended'">
     <template #overlay>
       <div v-if="phase === 'watching'" ref="screenEl" class="screen" :class="{ theater: inTheater }" data-testid="watch-screen">
         <div class="box" :class="{ rot: theaterRotated }" :style="boxStyle">
@@ -868,16 +918,18 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="!cinema && !inTheater" class="dm-layer">
             <TransitionGroup name="dm">
-              <div v-for="d in danmaku" :key="d.id" class="dm" :class="d.who">
-                <Avatar v-if="d.who === 'her'" :character="her" :size="20" />
-                <span>{{ d.text }}</span>
-              </div>
+              <LineMenu v-for="d in shownDanmaku" :key="d.id" v-slot="{ toggle }" :chat-id="chatId" :message-id="d.messageId" :side="d.who === 'you' ? 'me' : 'her'" @hold="(on) => dmHold(d.id, on)">
+                <button type="button" class="dm" :class="d.who" data-testid="danmaku" @click="toggle">
+                  <Avatar v-if="d.who === 'her'" :character="her" :size="20" />
+                  <span>{{ d.text }}</span>
+                </button>
+              </LineMenu>
             </TransitionGroup>
           </div>
 
           <!-- 放映厅：她的话从画面上飘过去；顶上一条按钮，几秒后收成左上角的小按钮 -->
           <template v-if="inTheater">
-            <FlyingDanmaku v-if="!cinema" ref="flyEl" :character="her" :top="56" />
+            <FlyingDanmaku v-if="!cinema" ref="flyEl" :character="her" :chat-id="chatId" :top="56" />
             <div class="th-bar" :class="{ off: !barVisible }" data-testid="theater-bar" @pointerdown="pokeBar">
               <button type="button" class="th-btn" aria-label="退出全屏" data-testid="theater-exit" @click="exitTheater"><span class="i-lucide-minimize-2 text-[16px]" /></button>
               <button v-if="isBili" type="button" class="th-btn" aria-label="返回 B 站" data-testid="theater-bili" @click="backToBili"><span class="i-lucide-chevron-left text-[16px]" />B 站</button>
@@ -1090,11 +1142,13 @@ onBeforeUnmount(() => {
         <van-button v-if="owing" type="primary" round block class="!mt-3" data-testid="watch-desk" @click="toDesk">
           <span class="i-lucide-lamp-desk align-[-2px]" /> 和{{ her.name }}去书桌
         </van-button>
-        <van-button round block class="!mt-3" @click="router.push(`/chat/${chatId}`)">回聊天</van-button>
+        <van-button round block class="!mt-3" @click="router.push(`/chat/${chatId}?mode=im`)">回聊天</van-button>
       </template>
       <template v-if="cinema && backOfTicket.length">
         <div class="label">票根背面：{{ her.pronoun }}憋了一整场的话</div>
-        <div v-for="(s, i) in backOfTicket" :key="i" class="back">「{{ s }}」</div>
+        <LineMenu v-for="s in backOfTicket" :key="s.id" v-slot="{ toggle }" :chat-id="chatId" :message-id="s.id">
+          <button type="button" class="back text-left" @click="toggle">「{{ s.text }}」</button>
+        </LineMenu>
       </template>
     </template>
   </SceneShell>
@@ -1282,11 +1336,19 @@ onBeforeUnmount(() => {
   gap: 4px;
   pointer-events: none;
 }
+.dm-layer :deep(.line-menu) {
+  max-width: 92%;
+}
+.dm-layer :deep(.line-menu.me) {
+  align-self: flex-end;
+}
 .dm {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  max-width: 92%;
+  max-width: 100%;
+  text-align: left;
+  pointer-events: auto;
   padding: 3px 10px 3px 3px;
   border-radius: 99px;
   background: rgba(0, 0, 0, 0.55);

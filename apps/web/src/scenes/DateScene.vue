@@ -20,6 +20,7 @@ import { leaveTo } from '@/router';
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import LineMenu from '@/components/scene/LineMenu.vue';
 import { useChatStore } from '@/stores/chat';
 import { useGalleryStore, type GalleryItem } from '@/stores/gallery';
 import { useRhythmStore } from '@/stores/rhythm';
@@ -261,9 +262,83 @@ function contextLines(): string[] {
   ];
 }
 
+/** 她这一段是聊天里的哪条：点对话框（翻到最后一句时）编辑、重做、删除的就是它 */
+const turnId = ref<string | null>(null);
+const turnMsg = computed(() => (turnId.value ? chat.find(chatId.value, turnId.value) : undefined));
+// 编辑了、换了备选、删了：对话框、选项、回忆卡片里的那句跟着变
+watch(
+  () => (busy.value ? null : turnMsg.value?.text),
+  (text) => {
+    if (text === null || !turnId.value) return;
+    if (text === undefined) {
+      turnId.value = null;
+      visible.value = '';
+      choices.value = [];
+      if (phase.value === 'date') failed.value = '这一段删掉了，点重试重新说';
+    } else if (text !== visible.value.trim()) {
+      visible.value = text;
+      tags.value = [];
+      beatIdx.value = Math.max(0, beats.value.length - 1);
+      takeChoices();
+    }
+    keepFarewell();
+  },
+);
+/** 这一段的选项（在消息的 meta 里、或者标签里）；只在这里用，聊天里不再显示成快捷回复 */
+function takeChoices(options?: string[]) {
+  const m = turnMsg.value;
+  const list = options ?? m?.meta.choices;
+  if (list) choices.value = parseDateChoices(list);
+  if (m) m.meta.choices = undefined;
+}
+function keepFarewell() {
+  const part = ending.value && cardRef ? chat.find(cardRef.chatId, cardRef.messageId)?.parts.find((p) => p.type === 'date') : undefined;
+  if (part?.type === 'date') part.farewell = farewellLine();
+}
+/** 重做这一段：从头翻页，选项也换新的；没写成就还是原来那段 */
+async function redoTurn(id: string): Promise<boolean> {
+  if (id !== turnId.value) return false;
+  if (busy.value) return true;
+  const before = { visible: visible.value, tags: tags.value, choices: choices.value };
+  visible.value = '';
+  tags.value = [];
+  choices.value = [];
+  beatIdx.value = 0;
+  done.value = false;
+  ownOpen.value = false;
+  busy.value = true;
+  const r = await chat.redo(chatId.value, id, {
+    onParsed: (p) => {
+      visible.value = p.visible;
+      tags.value = p.tags;
+    },
+  });
+  if (r.ok) {
+    if (!visible.value.trim()) visible.value = turnMsg.value?.text ?? '';
+    const choice = [...tags.value].reverse().find((t) => t.tag.kind === 'choice')?.tag;
+    takeChoices(choice?.kind === 'choice' ? choice.options : undefined);
+  } else {
+    visible.value = before.visible;
+    tags.value = before.tags;
+    choices.value = before.choices;
+    beatIdx.value = Math.max(0, beats.value.length - 1);
+    showToast(r.reason);
+  }
+  done.value = true;
+  busy.value = false;
+  keepFarewell();
+  return true;
+}
+/** 点对话框：还有下一句就翻，翻到最后一句了点出编辑、重做、删除 */
+function tapBox(toggle: () => void) {
+  if (atLast.value) toggle();
+  else advance();
+}
+
 async function ask(task: string, lines: string[], userText?: string): Promise<{ cg?: string } | null> {
   if (!chatId.value) return null;
   lastAsk = { task, lines, userText };
+  turnId.value = null;
   baseExpr = chars.expression[her.value.id] ?? 'smile';
   visible.value = '';
   tags.value = [];
@@ -295,10 +370,10 @@ async function ask(task: string, lines: string[], userText?: string): Promise<{ 
   }
   notConnected.value = '';
   if (!visible.value.trim()) visible.value = r.message.text;
+  turnId.value = r.message.id;
   const choice = [...tags.value].reverse().find((t) => t.tag.kind === 'choice')?.tag;
-  choices.value = parseDateChoices(choice?.kind === 'choice' ? choice.options : (r.message.meta.choices ?? []));
   // 带"顺着："前缀的选项只在这里用；聊天里不再显示成快捷回复
-  r.message.meta.choices = undefined;
+  takeChoices(choice?.kind === 'choice' ? choice.options : (r.message.meta.choices ?? []));
   done.value = true;
   turns.value += 1;
   const cg = tags.value.find((t) => t.tag.kind === 'cg')?.tag;
@@ -431,7 +506,7 @@ function again() {
 }
 /** 看完回忆去聊天 / 回地图：上一页就是那里时直接返回，否则替换掉约会这一页 */
 function toChat() {
-  leaveTo(`/chat/${chatId.value}`);
+  leaveTo(`/chat/${chatId.value}?mode=im`);
 }
 function toMap() {
   // 地图页和像素小镇都算地图：从哪个进来的就回哪个
@@ -780,7 +855,7 @@ onBeforeUnmount(() => {
             <p v-if="!transcript.length" class="text-[12.5px] text-ink-3 m-0">还没有说话</p>
             <div v-for="m in transcript" :key="m.id" class="log-row" :class="m.role === 'user' ? 'me' : 'her'">
               <span class="who">{{ m.role === 'user' ? userName : her.name }}<template v-if="m.meta.cue"> · {{ m.meta.cue }}</template></span>
-              <span class="what">{{ m.text }}</span>
+              <LineMenu v-slot="{ toggle }" :chat-id="chatId" :message-id="m.id" :redo="redoTurn"><button type="button" class="what text-left" @click="toggle">{{ m.text }}</button></LineMenu>
             </div>
           </div>
         </Transition>
@@ -833,20 +908,22 @@ onBeforeUnmount(() => {
             </div>
           </div>
 
-          <div class="box" :class="beat?.kind ?? 'line'" role="button" tabindex="0" :aria-label="atLast ? '对话' : '下一句'" data-testid="date-box" @click="advance" @keydown.enter.prevent="advance" @keydown.space.prevent="advance">
-            <span v-if="!beat || beat.kind === 'line'" class="name"><span class="i-lucide-heart text-[11px]" />{{ her.name }}</span>
-            <p v-if="failed && !busy" class="text error">没说出来：{{ failed }}</p>
-            <p v-else-if="!beat" class="text">
-              <span class="inline-flex gap-1 text-accent-ink"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
-            </p>
-            <p v-else class="text" :class="{ 'stream-caret': streamingHere }">
-              <template v-for="(s, i) in segments(beat.text)" :key="i">
-                <span :class="{ action: s.action && beat.kind === 'line' }">{{ s.text }}</span>
-              </template>
-            </p>
-            <span v-if="!atLast" class="next" aria-hidden="true"><span class="i-lucide-chevron-down" /></span>
-            <button v-if="beats.length - beatIdx > 2" type="button" class="skip" aria-label="跳到最后一句" @click.stop="skipToLast"><span class="i-lucide-chevrons-right" /></button>
-          </div>
+          <LineMenu v-slot="{ toggle }" class="box-line" :chat-id="chatId" :message-id="turnId" :redo="redoTurn">
+            <div class="box" :class="beat?.kind ?? 'line'" role="button" tabindex="0" :aria-label="atLast ? '对话' : '下一句'" data-testid="date-box" @click="tapBox(toggle)" @keydown.enter.prevent="tapBox(toggle)" @keydown.space.prevent="tapBox(toggle)">
+              <span v-if="!beat || beat.kind === 'line'" class="name"><span class="i-lucide-heart text-[11px]" />{{ her.name }}</span>
+              <p v-if="failed && !busy" class="text error">没说出来：{{ failed }}</p>
+              <p v-else-if="!beat" class="text">
+                <span class="inline-flex gap-1 text-accent-ink"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
+              </p>
+              <p v-else class="text" :class="{ 'stream-caret': streamingHere }">
+                <template v-for="(s, i) in segments(beat.text)" :key="i">
+                  <span :class="{ action: s.action && beat.kind === 'line' }">{{ s.text }}</span>
+                </template>
+              </p>
+              <span v-if="!atLast" class="next" aria-hidden="true"><span class="i-lucide-chevron-down" /></span>
+              <button v-if="beats.length - beatIdx > 2" type="button" class="skip" aria-label="跳到最后一句" @click.stop="skipToLast"><span class="i-lucide-chevrons-right" /></button>
+            </div>
+          </LineMenu>
         </div>
 
         <!-- 约会回忆 -->
@@ -854,7 +931,7 @@ onBeforeUnmount(() => {
           <div class="text-[17px] font-700">{{ spot.name }}的约会</div>
           <div class="text-[12.5px] text-ink-3 mt-0.5">{{ whenText() }}<template v-if="turns"> · 走了 {{ turns }} 段</template> · {{ minutes }} 分钟 · 已存进聊天</div>
           <div v-if="pickText" class="text-[12.5px] text-ink-2 mt-1.5">你的回法：{{ pickText }}</div>
-          <p v-if="farewellLine()" class="farewell">「{{ farewellLine() }}」</p>
+          <LineMenu v-if="farewellLine()" v-slot="{ toggle }" :chat-id="chatId" :message-id="turnId" :redo="redoTurn"><button type="button" class="farewell text-left" @click="toggle">「{{ farewellLine() }}」</button></LineMenu>
           <div v-if="sessionArt.length" class="shots">
             <button v-for="(img, i) in sessionArt" :key="img.id" type="button" class="shot" :class="{ on: memoryArt?.id === img.id }" :aria-label="`看大图：${img.title}`" @click="preview(i)">
               <AssetImg :asset-key="img.assetKey" :url="img.url" :alt="img.title" />
@@ -1245,6 +1322,10 @@ onBeforeUnmount(() => {
   background: var(--accent);
   border-color: transparent;
   font-weight: 600;
+}
+.box-line {
+  align-items: stretch;
+  width: 100%;
 }
 .box {
   position: relative;

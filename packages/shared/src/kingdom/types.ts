@@ -61,7 +61,8 @@ export interface KingdomRun {
   cabinet: Record<KingdomOffice, string>; policies: string[]; buffs: KingdomBuff[];
   plan: KingdomPlan; event: KingdomEvent; eventChoice: number;
   reports: KingdomReport[]; victories: number; result: KingdomResult | null;
-  conversations: { npcId: string; turn: number; user: string; reply: string }[];
+  /** replies：重做过的几句回话都留着（第一句是最早的），左右切换翻得回来 */
+  conversations: { npcId: string; turn: number; user: string; reply: string; replies?: string[]; replyIndex?: number }[];
 }
 export interface KingdomSetup {
   name: string; ruler: string; rulerTitle: string; era: string; dynastyId: string; setting: string; scenarioId: string;

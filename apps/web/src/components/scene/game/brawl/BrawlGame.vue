@@ -4,6 +4,7 @@ import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMoun
 import { useRoute, useRouter } from 'vue-router';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import LineMenu from '@/components/scene/LineMenu.vue';
 import { useChatStore } from '@/stores/chat';
 import { usePersonaStore } from '@/stores/personas';
 import { useLibraryStore } from '@/stores/library';
@@ -18,6 +19,8 @@ import { BrawlEngine, DASH_COOLDOWN } from './engine';
 import { BrawlRenderer } from './renderer';
 
 const line = defineModel<string>('line', { required: true });
+/** 那句话是聊天里的哪条消息（点了编辑、重做、删除的就是它） */
+const lineId = defineModel<string | null>('lineId', { default: null });
 const phase = defineModel<string>('phase', { required: true });
 const emit = defineEmits<{ fail: [r: { reason: string; notConnected?: boolean }]; progress: [summary: string | null]; done: [summary: string] }>();
 const app = useAppStore(), chars = useCharacterStore(), chat = useChatStore(), personas = usePersonaStore();
@@ -209,18 +212,31 @@ function togglePause() {
 function visibility() { if (document.hidden) { pause(); cancelAnimationFrame(frame); frame = 0; } else runFrames(); }
 function blur() { pause(); }
 
+/** 对战中点了那句话：先暂停，按钮收起来了再出暂停面板 */
+const lineHeld = ref(false);
+function onLineHold(on: boolean) {
+  lineHeld.value = on;
+  if (on) pause();
+}
+const shownLine = computed(() => (lineId.value ? chat.find(roundChatId, lineId.value)?.text ?? '' : line.value));
 async function say(task: 'brawl-open' | 'brawl-end', input: string, id: string) {
   if (!connected.value || !preset.value || !roundChatId) return;
   lineRequest?.abort(); const controller = new AbortController(); lineRequest = controller;
   const targetChat = roundChatId;
-  const response = await chat.sceneJson(targetChat, { name: task, input }, value => {
+  const write = (signal?: AbortSignal) => chat.sceneJson(targetChat, { name: task, input }, value => {
     const v = value as { line?: unknown } | null;
     return typeof v?.line === 'string' ? v.line.trim().slice(0, 160) : null;
-  }, controller.signal, { use: 'game-brawl' });
+  }, signal, { use: 'game-brawl' });
+  const response = await write(controller.signal);
   if (!alive || controller.signal.aborted || id !== roundId) return;
   if (response.ok) {
     line.value = response.value;
-    chat.push(targetChat, 'assistant', [{ type: 'text', text: response.value }], { meta: { scene: 'game', cue: task === 'brawl-open' ? '大乱斗开场' : '大乱斗结算' } });
+    const message = chat.push(targetChat, 'assistant', [{ type: 'text', text: response.value }], { meta: { scene: 'game', cue: task === 'brawl-open' ? '大乱斗开场' : '大乱斗结算' } });
+    lineId.value = message.id;
+    chat.setRewriter(message.id, async () => {
+      const again = await write();
+      return again.ok ? { ok: true, text: again.value } : again;
+    });
   }
 }
 function begin() {
@@ -354,7 +370,7 @@ onBeforeUnmount(() => {
               <div class="clock" :class="{ urgent: time <= 15 }">{{ inArena ? time : 'VS' }}<small>{{ inArena ? '秒' : '切磋' }}</small></div>
             </div>
             <template v-if="inArena">
-              <p v-if="line && phase === 'playing'" class="battle-line">{{ line }}</p>
+              <LineMenu v-if="shownLine && (phase === 'playing' || phase === 'paused')" v-slot="{ toggle }" class="battle-line" :chat-id="roundChatId" :message-id="lineId" @hold="onLineHold"><button type="button" class="line-btn" data-testid="brawl-line" @click="toggle">{{ shownLine }}</button></LineMenu>
               <div v-if="countdown && phase === 'playing'" class="countdown" aria-live="polite">{{ countdown }}<span>准备出招</span></div>
               <div v-if="announcement && phase === 'playing'" class="ultimate-line">{{ announcement }}</div>
               <div v-for="(f, i) in hud" :key="`combo-${i}`" class="combo" :class="{ right: i === 1 }"><template v-if="f.combo > 1"><b>{{ f.combo }}</b> 连击</template></div>
@@ -362,11 +378,11 @@ onBeforeUnmount(() => {
             </template>
             <div v-else class="stage-caption"><span class="i-lucide-moon-star" />屋顶擂台<span>90 秒 · 实时对战</span></div>
 
-            <div v-if="phase === 'paused'" class="arena-overlay">
+            <div v-if="phase === 'paused' && !lineHeld" class="arena-overlay">
               <div class="pause-panel"><h3>歇一会儿</h3><p>战斗已暂停，双方都停在原地。</p><button class="primary" @click="togglePause">继续战斗 <span class="i-lucide-play" /></button><button class="text-action" @click="backToGames">返回游戏列表</button><button class="text-action" @click="concede">认输并结算</button></div>
             </div>
             <div v-if="phase === 'end' && result" class="arena-overlay result-overlay" aria-live="polite">
-              <div class="result-panel"><span class="result-icon" :class="result.winner === 'you' ? 'i-lucide-trophy' : 'i-lucide-swords'" /><h3>{{ resultTitle }}</h3><p>{{ result.reason === 'time' ? '时间到，按剩余生命比例结算' : result.reason === 'forfeit' ? '这次先让你一局' : '漂亮的一场交手' }}</p><div class="result-stats"><span><b>{{ result.damage }}</b>造成伤害</span><span><b>{{ result.combo }}</b>最高连击</span><span><b>{{ result.seconds }}s</b>对战时长</span></div><p v-if="line" class="end-line">{{ line }}</p><div class="result-actions"><button class="primary" @click="begin">再来一局 <span class="i-lucide-rotate-ccw" /></button><button class="secondary" @click="lobby">调整招式</button></div></div>
+              <div class="result-panel"><span class="result-icon" :class="result.winner === 'you' ? 'i-lucide-trophy' : 'i-lucide-swords'" /><h3>{{ resultTitle }}</h3><p>{{ result.reason === 'time' ? '时间到，按剩余生命比例结算' : result.reason === 'forfeit' ? '这次先让你一局' : '漂亮的一场交手' }}</p><div class="result-stats"><span><b>{{ result.damage }}</b>造成伤害</span><span><b>{{ result.combo }}</b>最高连击</span><span><b>{{ result.seconds }}s</b>对战时长</span></div><LineMenu v-if="shownLine" v-slot="{ toggle }" class="end-line" :chat-id="roundChatId" :message-id="lineId"><button type="button" class="line-btn" data-testid="brawl-line" @click="toggle">{{ shownLine }}</button></LineMenu><div class="result-actions"><button class="primary" @click="begin">再来一局 <span class="i-lucide-rotate-ccw" /></button><button class="secondary" @click="lobby">调整招式</button></div></div>
             </div>
           </div>
 
@@ -456,7 +472,9 @@ button:disabled { opacity: .42; cursor: default; }
 .mana i { background: #557fcd; }.mana span { font-size: 9px; line-height: 12px; }
 .clock { position: absolute; left: 50%; top: 0; transform: translateX(-50%); font-weight: 800; font-size: 27px; text-align: center; line-height: 1; font-variant-numeric: tabular-nums; }
 .clock small { display: block; margin-top: 5px; font-size: 10px; font-weight: 400; color: #c9d1e2; }.clock.urgent { color: #ffc482; }
-.battle-line { position: absolute; z-index: 2; top: 85px; left: 16%; right: 16%; margin: 0; text-align: center; font-size: 12px; line-height: 1.6; color: #f7e5c8; text-shadow: 0 2px 4px #000; pointer-events: none; }
+.battle-line { position: absolute; z-index: 6; top: 85px; left: 16%; right: 16%; margin: 0; text-align: center; font-size: 12px; line-height: 1.6; color: #f7e5c8; text-shadow: 0 2px 4px #000; align-items: center; }
+.battle-line, .end-line { --veil: rgba(20, 24, 36, 0.72); --bubble-ai: #1b2230; --panel: rgba(255, 255, 255, 0.14); --ink: #f4ead6; --ink-2: #f4ead6; }
+.line-btn { max-width: 100%; color: inherit; font: inherit; line-height: inherit; text-align: center; text-shadow: inherit; }
 .shield-label { font-size: 10px; color: #aadeff; }.stage-caption { position: absolute; bottom: 10px; left: 14px; right: 14px; display: flex; gap: 6px; align-items: center; font-size: 11px; color: #e2dddb; }.stage-caption > span:last-child { margin-left: auto; color: #b9c3d8; }
 .matchup { display: grid; grid-template-columns: 1fr 28px 1fr; align-items: center; gap: 10px; margin: 18px 0; }
 .player-select, .opponent-name { min-width: 0; font-size: 11px; color: var(--ink-2); display: flex; flex-direction: column; gap: 4px; }

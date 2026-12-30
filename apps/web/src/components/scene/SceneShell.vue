@@ -5,6 +5,7 @@ import { showToast } from 'vant';
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import Avatar from '@/components/common/Avatar.vue';
 import RichText from '@/components/common/RichText.vue';
+import LineMenu from './LineMenu.vue';
 import StageView from '@/components/stage/StageView.vue';
 import { adjustFigureLayout, backdropAt, backgroundPlaceAt, baseFigureLayout, figureSpotLabel, SCENE_LOCATION, titleAt } from './location';
 import { goBack } from '@/router';
@@ -18,7 +19,7 @@ import { useRhythmStore } from '@/stores/rhythm';
 /**
  * 所有场景共用的外壳：背景 + 立绘 + 顶栏 + 她的一句话 + 底部场景面板（插槽）。
  * 场景只需要写面板，并告诉外壳用什么服装、姿势、表情；背景和标题默认跟着地图上的地点走。
- * 回复留在场景里阅读；顶栏的聊天记录入口沿用聊天里选择的显示模式。
+ * 回复留在场景里阅读；顶栏的聊天记录入口打开聊天气泡，不进剧场。
  * art：这一刻画好的图（生图）。有图时盖在背景和立绘上面、淡入；还没画好时照常显示立绘（设计文档 §10.3）。点图看大图。
  * drawing：正在画（顶栏右边转圈，文字给读屏和长按提示）。
  * bare：外壳只给背景、立绘和顶栏，她的话、面板、画好的图都由场景自己在 overlay 里摆（陪伴学习的分屏和专注画面）。
@@ -26,6 +27,7 @@ import { useRhythmStore } from '@/stores/rhythm';
  * hideMode：右上角不放"连线 / 坐在她旁边"（健身里点了看不出变化，那里用连麦）。
  * capLine：她的那句话最多长到面板最高时的上沿，再长就在气泡里滚动，不盖住面板上的按钮（真心话大冒险、休息、一起听歌）；
  *   你刚说的那句冒得比这还高时（面板很高、屏幕矮）停在它上面，两个气泡不叠在一起。
+ * lineId / mineId：那句话是聊天里的哪条消息。给了就能点：编辑、重做、删除（LineMenu，同心跳），留在场景里，不跳走；redo 是场景自己的重做。
  * mine：你刚说的那句，浮在面板上沿的右边（同陪伴学习、心跳的"你刚说的"）；面板长高、变矮时跟着走。
  * #backdrop 插槽：换掉素材库的背景（出逃的视频、会动的插画），立绘照样站在上面。
  * 立绘摆在哪：layoutKey 是这个画面的 key（不给就是 sceneId），没给 layout 时按画面表（location.ts 的 SCENE_FIGURE_LAYOUTS）摆，
@@ -44,8 +46,11 @@ const props = withDefaults(
     outfit?: string;
     pose?: string;
     line?: string;
+    lineId?: string | null;
     /** 你刚说的那句：浮在面板上沿右边的气泡 */
     mine?: string;
+    mineId?: string | null;
+    redo?: ((messageId: string) => boolean | Promise<boolean>) | null;
     typing?: boolean;
     hideFigure?: boolean;
     /** 面板占满顶栏以下（一起看书翻开书时）：她的那句话放进面板顶上，不压在书页上 */
@@ -71,7 +76,7 @@ const props = withDefaults(
     /** 节律里今天穿哪一套按哪个场景挑（休息的午睡、泡澡按哄睡穿睡衣）；不给就是 sceneId */
     outfitScene?: string;
   }>(),
-  { rain: false, dim: 0, typing: false, hideFigure: false, fill: false, pokeable: false, showHotspots: false, art: null, drawing: null, bare: false, back: null, hideMode: false, capLine: false },
+  { rain: false, dim: 0, typing: false, hideFigure: false, fill: false, pokeable: false, showHotspots: false, art: null, drawing: null, bare: false, back: null, hideMode: false, capLine: false, lineId: null, mineId: null, redo: null },
 );
 const emit = defineEmits<{ (e: 'poke', h: PokeHotspot, kind: 'tap' | 'long'): void }>();
 
@@ -81,7 +86,8 @@ const chat = useChatStore();
 const scene = computed(() => getScene(props.sceneId));
 const location = inject(SCENE_LOCATION, ref(null));
 const character = computed(() => chars.byId(app.activeCharacterId) ?? chars.list[0]!);
-const chatLink = computed(() => `/chat/${chat.chatOfCharacter(character.value.id)?.id}`);
+const chatId = computed(() => chat.chatOfCharacter(character.value.id)?.id ?? null);
+const chatLink = computed(() => `/chat/${chatId.value}?mode=im`);
 
 /** 怎么在一起：连线（你在你那儿）/ 去她那（坐她旁边）/ 带她来（她在你那边） */
 const real = useRealWorldStore();
@@ -209,24 +215,30 @@ watch(
         :aria-busy="typing"
       >
         <Avatar :character="character" :size="30" live />
-        <div ref="sayEl" class="say">
-          <RichText v-if="line && hasMath(line)" :text="line" />
-          <template v-else>{{ line }}</template>
-          <span v-if="typing" class="inline-flex gap-1 text-accent-ink" role="status" :aria-label="`${character.name}正在回复`"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
-        </div>
+        <LineMenu v-slot="{ toggle, open, ready }" class="say-col" :chat-id="chatId" :message-id="lineId" :redo="redo">
+          <div ref="sayEl" class="say" :role="ready ? 'button' : undefined" :tabindex="ready ? 0 : undefined" :aria-expanded="ready ? open : undefined" data-testid="scene-line" @click="toggle" @keydown.enter="toggle">
+            <RichText v-if="line && hasMath(line)" :text="line" />
+            <template v-else>{{ line }}</template>
+            <span v-if="typing" class="inline-flex gap-1 text-accent-ink" role="status" :aria-label="`${character.name}正在回复`"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
+          </div>
+        </LineMenu>
       </div>
       <div v-if="!bare && !fill && mine" ref="mineEl" class="mine" :style="{ bottom: `${panelH + 10}px` }">
-        <div class="say me" aria-label="你刚说的">{{ mine }}</div>
+        <LineMenu v-slot="{ toggle, open, ready }" side="me" :chat-id="chatId" :message-id="mineId" :redo="redo">
+          <div class="say me" aria-label="你刚说的" :role="ready ? 'button' : undefined" :tabindex="ready ? 0 : undefined" :aria-expanded="ready ? open : undefined" data-testid="scene-mine" @click="toggle" @keydown.enter="toggle">{{ mine }}</div>
+        </LineMenu>
       </div>
       <slot name="overlay" />
       <section v-if="!bare" ref="panelEl" class="panel" :class="{ fill }">
         <div v-if="fill && (line || typing)" class="companion in-panel" :aria-busy="typing">
           <Avatar :character="character" :size="26" live />
-          <div class="say">
-            <RichText v-if="line && hasMath(line)" :text="line" />
-            <template v-else>{{ line }}</template>
-            <span v-if="typing" class="inline-flex gap-1 text-accent-ink" role="status" :aria-label="`${character.name}正在回复`"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
-          </div>
+          <LineMenu v-slot="{ toggle, open, ready }" class="say-col" :chat-id="chatId" :message-id="lineId" :redo="redo">
+            <div class="say" :role="ready ? 'button' : undefined" :tabindex="ready ? 0 : undefined" :aria-expanded="ready ? open : undefined" data-testid="scene-line" @click="toggle" @keydown.enter="toggle">
+              <RichText v-if="line && hasMath(line)" :text="line" />
+              <template v-else>{{ line }}</template>
+              <span v-if="typing" class="inline-flex gap-1 text-accent-ink" role="status" :aria-label="`${character.name}正在回复`"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
+            </div>
+          </LineMenu>
         </div>
         <slot />
       </section>
@@ -345,8 +357,12 @@ watch(
   gap: 8px;
   animation: rise 0.3s var(--ease) both;
 }
-.say {
+/* 头像右边：气泡，点开以后下面一排编辑、重做、删除 */
+.say-col {
   max-width: calc(100% - 40px);
+}
+.say {
+  max-width: 100%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -383,9 +399,13 @@ watch(
   bottom: calc(var(--panel-max) + 10px);
   pointer-events: none;
 }
+.companion.capped .say-col {
+  max-height: 100%;
+}
 .companion.capped .say {
   /* 屏幕特别矮时也留三行 */
-  max-height: max(100%, 4.8em);
+  min-height: min(4.8em, max-content);
+  flex: 0 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
   pointer-events: auto;

@@ -2,6 +2,8 @@
 import type { Character } from '@app/shared';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import Avatar from '@/components/common/Avatar.vue';
+import LineMenu from './LineMenu.vue';
+import { useChatStore } from '@/stores/chat';
 
 /**
  * 飘过的弹幕（一起观影的放映厅、一起听歌里用）：从右边进、匀速飘到左边出去。
@@ -10,9 +12,10 @@ import Avatar from '@/components/common/Avatar.vue';
  *   新的一条放进最早空出来的那一行（上一条整个进了画面、还隔开一点），都没空出来就放最快空出来的那行；
  * - 她的带头像、底色是她的颜色；你的带一个框（像 B 站里自己发的弹幕）；
  * - 系统设置了"减少动态效果"时不飘，在原地淡入淡出。
- * 用 push(who, text) 发一条；count 是现在画面上有几条。
+ * - 点一条：停在左边，下面出编辑、重做、删除（LineMenu，同心跳）；收起来以后过几秒自己走。
+ * 用 push(who, text, 聊天里那条消息的 id) 发一条；count 是现在画面上有几条。
  */
-const props = withDefaults(defineProps<{ character: Character; top?: number; fill?: number }>(), { top: 10, fill: 0.62 });
+const props = withDefaults(defineProps<{ character: Character; top?: number; fill?: number; chatId?: string }>(), { top: 10, fill: 0.62, chatId: undefined });
 
 const LANE = 34;
 const GAP = 28;
@@ -24,6 +27,7 @@ interface Fly {
   text: string;
   lane: number;
   dur: number;
+  messageId?: string;
 }
 
 const root = ref<HTMLElement | null>(null);
@@ -69,7 +73,7 @@ function textWidth(text: string): number {
   return [...text].reduce((w, ch) => w + (/[\u0000-ÿ]/.test(ch) ? FONT * 0.56 : FONT), 0);
 }
 
-function push(who: Fly['who'], text: string) {
+function push(who: Fly['who'], text: string, messageId?: string) {
   const t = text.trim();
   if (!t) return;
   const W = width.value || window.innerWidth;
@@ -84,7 +88,7 @@ function push(who: Fly['who'], text: string) {
   laneFree[lane] = now + ((w + GAP) / speed) * 1000;
   const dur = (W + w) / speed;
   const id = (seq += 1);
-  flies.value = [...flies.value, { id, who, text: t, lane, dur }];
+  flies.value = [...flies.value, { id, who, text: t, lane, dur, messageId }];
   const timer = setTimeout(() => {
     timers.delete(timer);
     flies.value = flies.value.filter((f) => f.id !== id);
@@ -92,14 +96,45 @@ function push(who: Fly['who'], text: string) {
   timers.add(timer);
 }
 
-defineExpose({ push, count: computed(() => flies.value.length) });
+// —— 点住一条 ——
+const chat = useChatStore();
+const held = ref<{ who: Fly['who']; messageId: string; top: number } | null>(null);
+const heldText = computed(() => (held.value && props.chatId ? (chat.find(props.chatId, held.value.messageId)?.text ?? '') : ''));
+let heldTimer: ReturnType<typeof setTimeout> | undefined;
+function hold(f: Fly) {
+  if (!f.messageId || !props.chatId) return;
+  clearTimeout(heldTimer);
+  flies.value = flies.value.filter((x) => x.id !== f.id);
+  // 下面还要放得下一排按钮
+  const top = Math.max(0, Math.min(props.top + f.lane * LANE, height.value - 76));
+  held.value = { who: f.who, messageId: f.messageId, top };
+}
+function release() {
+  clearTimeout(heldTimer);
+  held.value = null;
+}
+function onHold(on: boolean) {
+  clearTimeout(heldTimer);
+  if (!on) heldTimer = setTimeout(release, 5000);
+}
+onBeforeUnmount(() => clearTimeout(heldTimer));
+
+defineExpose({ push, count: computed(() => flies.value.length + (heldText.value ? 1 : 0)) });
 </script>
 
 <template>
-  <div ref="root" class="fly-layer" :style="{ '--dm-w': `${width}px` }" aria-live="polite" data-testid="flying-danmaku">
-    <div v-for="f in flies" :key="f.id" class="fly" :class="f.who" :style="{ top: `${top + f.lane * LANE}px`, animationDuration: `${f.dur}s` }">
+  <div ref="root" class="fly-layer" :class="{ holding: !!heldText }" :style="{ '--dm-w': `${width}px` }" aria-live="polite" data-testid="flying-danmaku">
+    <div v-for="f in flies" :key="f.id" class="fly" :class="[f.who, { tappable: f.messageId && chatId }]" @click.stop="hold(f)" :style="{ top: `${top + f.lane * LANE}px`, animationDuration: `${f.dur}s` }">
       <Avatar v-if="f.who === 'her'" :character="character" :size="24" />
       <span>{{ f.text }}</span>
+    </div>
+    <div v-if="held && heldText" class="held" :style="{ top: `${held.top}px` }" @click.stop>
+      <LineMenu v-slot="{ toggle }" :key="held.messageId" :chat-id="chatId" :message-id="held.messageId" :side="held.who === 'you' ? 'me' : 'her'" initial-open @hold="onHold" @idle="release">
+        <button type="button" class="fly still" :class="held.who" data-testid="held-danmaku" @click="toggle">
+          <Avatar v-if="held.who === 'her'" :character="character" :size="24" />
+          <span>{{ heldText }}</span>
+        </button>
+      </LineMenu>
     </div>
   </div>
 </template>
@@ -146,6 +181,31 @@ defineExpose({ push, count: computed(() => flies.value.length) });
   padding: 0 8px;
   border: 1.5px solid rgba(255, 255, 255, 0.85);
   border-radius: 6px;
+}
+.fly.tappable {
+  pointer-events: auto;
+  cursor: pointer;
+}
+/* 点住的那条：不飘了，字多就换行，编辑框、按钮放得下 */
+.fly-layer.holding {
+  overflow: visible;
+}
+.held {
+  position: absolute;
+  z-index: 2;
+  left: 12px;
+  right: 12px;
+  pointer-events: auto;
+}
+.fly.still {
+  position: static;
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  animation: none;
+  text-align: left;
+  white-space: normal;
+  line-height: 1.35;
 }
 @keyframes dm-fly {
   from {
