@@ -309,7 +309,7 @@ function drawStory() {
   const part = msg.parts[0];
   if (part) chat.redraw(id, part);
   story.value = null;
-  void router.push(`/chat/${id}`);
+  void router.push(`/chat/${id}?mode=im`);
 }
 </script>
 

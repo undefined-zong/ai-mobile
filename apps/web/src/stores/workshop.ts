@@ -17,7 +17,14 @@ export interface NovelChapter {
   at: number;
 }
 
+/** 重做以前的那几句，左右切换翻得回来 */
+export interface TalkSwipe {
+  text: string;
+  notes?: string[];
+}
 export interface NovelTalk {
+  swipes?: TalkSwipe[];
+  swipeIndex?: number;
   role: 'user' | 'assistant';
   text: string;
   /** 助手这一次建议记进设定的几条（【记进设定】） */
@@ -89,7 +96,7 @@ function parseNovel(v: unknown): Novel | null {
     .map((c) => ({ id: c.id, kind: c.kind === 'extra' ? ('extra' as const) : ('chapter' as const), title: str(c.title), text: c.text, at: num(c.at, Date.now()) }));
   const talk = (Array.isArray(o.talk) ? o.talk : [])
     .filter((t): t is NovelTalk => !!t && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string')
-    .map((t) => ({ role: t.role, text: t.text, ...(Array.isArray(t.notes) && t.notes.length ? { notes: t.notes.filter((n) => typeof n === 'string') } : {}), at: num(t.at, Date.now()) }));
+    .map((t) => ({ role: t.role, text: t.text, ...(Array.isArray(t.notes) && t.notes.length ? { notes: t.notes.filter((n) => typeof n === 'string') } : {}), ...(Array.isArray(t.swipes) && t.swipes.length > 1 ? { swipes: t.swipes.filter((s) => typeof s?.text === 'string'), swipeIndex: num(t.swipeIndex, 0) } : {}), at: num(t.at, Date.now()) }));
   return {
     id: o.id,
     title: str(o.title) || '未命名',

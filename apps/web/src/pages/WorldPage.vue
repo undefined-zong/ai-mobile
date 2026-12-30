@@ -151,7 +151,7 @@ function openLoc(l: MapLocation) {
 const whoHere = computed(() => chars.list.filter((c) => c.locationId === selectedLoc.value?.id));
 function openChat(c: Character) {
   const ch = chat.chatOfCharacter(c.id);
-  if (ch) void router.push(`/chat/${ch.id}`);
+  if (ch) void router.push(`/chat/${ch.id}?mode=im`);
 }
 // 回到这一页时镜头复位
 watch(

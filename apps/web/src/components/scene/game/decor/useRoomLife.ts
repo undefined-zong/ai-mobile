@@ -1,6 +1,6 @@
 import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch, type ShallowRef } from 'vue';
 import { useAiStore } from '@/stores/ai';
-import { useChatStore } from '@/stores/chat';
+import { useChatStore, type Rewriter } from '@/stores/chat';
 import { useLibraryStore } from '@/stores/library';
 import type { DecorEngine } from './engine';
 import { LIFE_PROTOCOL, parseLifeDecision, type LifeDecision } from './activities';
@@ -13,7 +13,8 @@ interface LifeOptions {
   active(): boolean;
   blocked(): boolean;
   context(): string;
-  reply(decision: LifeDecision): void;
+  /** rewrite：重做她这句（只重新说，动作不再做一遍） */
+  reply(decision: LifeDecision, rewrite: Rewriter): void;
   result(text: string): void;
 }
 
@@ -73,10 +74,13 @@ export function useRoomLife(options: LifeOptions) {
     let stale = false;
     requesting.value = true;
     try {
-      const response = await chat.sceneJson(options.chatId(), {
+      const chatId = options.chatId();
+      const task = {
         name: 'decor-act',
         input: `${options.context()}\n\n实时观察（you 是用户的小人，her 是你的小人）：\n${JSON.stringify(e.observe())}\n上次实际结果：${lastResult.value}\n这次：${userText ? `用户对你说：${userText}` : '观察此刻，自主决定一件事，也可以安静保持现状'}\n\n${LIFE_PROTOCOL}`,
-      }, parseLifeDecision, abort.signal, { agent: 'decor', use: 'decor-life' });
+      };
+      const decide = (signal?: AbortSignal) => chat.sceneJson(chatId, task, parseLifeDecision, signal, { agent: 'decor', use: 'decor-life' });
+      const response = await decide(abort.signal);
       clearTimeout(timeout);
       if (run !== sequence || abort.signal.aborted || roomId !== options.roomId()) return;
       if (!response.ok) { error.value = response.reason; return; }
@@ -84,7 +88,11 @@ export function useRoomLife(options: LifeOptions) {
       if (e.observationVersion !== version) { stale = true; retryText = userText; return; }
       requesting.value = false;
       acting.value = true;
-      options.reply(response.value);
+      options.reply(response.value, async () => {
+        const again = await decide();
+        if (!again.ok) return again;
+        return again.value.line ? { ok: true, text: again.value.line, expression: again.value.expr } : { ok: false, reason: '这次没说话，再点一次重做' };
+      });
       const result = await e.performAction('her', response.value.action, abort.signal);
       if (run !== sequence || result.cancelled) return;
       lastResult.value = result.ok ? `已执行 ${response.value.action.type}，目标 ${response.value.action.target ?? '无'}；以实时观察里的姿态和设备状态为准` : `动作未执行：${result.reason}`;

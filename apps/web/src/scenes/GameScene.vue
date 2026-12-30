@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { characterPronoun } from '@app/shared';
 import { showToast } from 'vant';
-import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, type Component } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch, type Component } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import SceneShell from '@/components/scene/SceneShell.vue';
 import FlightChess from '@/components/scene/game/FlightChess.vue';
@@ -68,7 +68,26 @@ const game = computed<GameInfo | null>(() => GAMES.value.find((g) => g.id === ro
 /** 每个游戏自己的那句话和阶段（回列表再回来还在） */
 const lines = reactive<Record<Game, string>>({ soup: '', truthdare: '', flight: '', decor: '', workshop: '', brawl: '', kingdom: '' });
 const phases = reactive<Record<Game, string>>({ soup: 'menu', truthdare: 'menu', flight: 'menu', decor: 'menu', workshop: 'menu', brawl: 'menu', kingdom: 'menu' });
-const herLine = computed(() => (game.value ? lines[game.value.id] : ''));
+/** 那句话是聊天里的哪条：编辑、重做、删除了，画面上跟着变 */
+const lineIds = reactive<Partial<Record<Game, string | null>>>({});
+function setLine(g: Game, text: string) {
+  lines[g] = text;
+  lineIds[g] = null;
+}
+const lineId = computed(() => (game.value ? (lineIds[game.value.id] ?? null) : null));
+const herLine = computed(() => {
+  if (!game.value) return '';
+  const text = lineId.value ? (chat.find(chatId.value, lineId.value)?.text ?? '') : lines[game.value.id];
+  // 真心话大冒险她出的题在下面的卡片上，气泡里只放她说的那句；只有题目时照样显示（要点得到）
+  return text.replace(/\n【(?:真心话|大冒险)】[\s\S]*$/, '');
+});
+// 重做你那句时她可能是新回一条：她的气泡跟着换过去
+watch(
+  () => chat.redone,
+  (r) => {
+    if (r && game.value && r.chatId === chatId.value) lineIds[game.value.id] = r.id;
+  },
+);
 const busy = (g: GameInfo) => g.id === 'kingdom' ? kingdom.runs.some(r => !r.result) : g.busy.includes(phases[g.id]);
 
 const notConnected = ref('');
@@ -119,6 +138,7 @@ onBeforeUnmount(() => {
     scene-id="game"
     pose="sit"
     :line="herLine"
+    :line-id="lineId"
     :typing="!!game && replying && !herLine"
     :title="game?.label"
     :fill="!!game?.fill"
@@ -137,7 +157,10 @@ onBeforeUnmount(() => {
         :is="COMPONENTS[game.id]"
         v-if="game && game.id !== 'kingdom'"
         :key="game.id"
-        v-model:line="lines[game.id]"
+        :line="lines[game.id]"
+        :line-id="lineIds[game.id] ?? null"
+        @update:line="(t: string) => setLine(game!.id, t)"
+        @update:line-id="(id: string | null) => (lineIds[game!.id] = id)"
         v-model:phase="phases[game.id]"
         @fail="fail"
         @progress="(s: string | null) => (progress[game!.id] = s)"

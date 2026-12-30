@@ -15,6 +15,7 @@ import { SentenceStream, SpeechQueue } from '@/services/speech';
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import { useSceneLine } from '@/composables/useSceneLine';
 import { useChatStore } from '@/stores/chat';
 import { useLibraryStore } from '@/stores/library';
 
@@ -166,7 +167,8 @@ const byHow = ref<Partial<Record<PokeHow, number>>>({});
 const pending: Touch[] = [];
 const gathering = ref(0);
 const busy = ref(false);
-const line = ref('');
+const herMsg = useSceneLine(chatId, { her: true });
+const line = herMsg.text;
 const notConnected = ref('');
 const failed = ref('');
 /** 上一次让她回应的请求（没回上来时重试用；碰的那几下已经记进聊天了） */
@@ -282,7 +284,7 @@ async function ask(req: { task: string; input: string; flags: string[] }) {
     if (r.ok) {
       notConnected.value = '';
       lastAsk = null;
-      line.value = r.message.text;
+      herMsg.show(r.message);
       if (q && !q.stopped) {
         q.pushAll(sentences.flush(r.message.text));
         q.end();
@@ -297,6 +299,18 @@ async function ask(req: { task: string; input: string; flags: string[] }) {
   }
 }
 
+/** 重做她这句：开着朗读时写好了用她的声音念 */
+async function redoLine(id: string): Promise<boolean> {
+  if (busy.value) return true;
+  const r = await chat.redo(chatId.value, id);
+  if (!r.ok) failed.value = r.reason;
+  else if (alive && reading.value && line.value) {
+    const q = newSpeech();
+    q.pushAll(splitSentences(line.value));
+    q.end();
+  }
+  return true;
+}
 async function retry() {
   if (!lastAsk || busy.value) return;
   await ask(lastAsk);
@@ -326,6 +340,8 @@ onBeforeUnmount(() => {
     class="poke-shell"
     scene-id="poke"
     :line="shown"
+    :line-id="herMsg.id.value"
+    :redo="redoLine"
     :typing="busy && !line"
     pokeable
     :show-hotspots="showZones"

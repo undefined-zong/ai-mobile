@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineMenu from '@/components/scene/LineMenu.vue';
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Avatar from '@/components/common/Avatar.vue';
@@ -96,12 +97,14 @@ function shareRecent() {
         </div>
         <div v-for="m in msgs" :key="m.id" class="talk-row" :class="m.role === 'user' ? 'mine' : 'her'">
           <Avatar v-if="m.role !== 'user'" :character="her" :size="34" class="talk-av" />
-          <div class="bubble">
-            <span v-if="!m.text" class="dots"><i /><i /><i /></span>
-            <template v-else>
-              <span v-for="(s, i) in splitActions(m.text)" :key="i" :class="{ act: s.action }">{{ s.text }}</span>
-            </template>
-          </div>
+          <LineMenu v-slot="{ toggle }" class="talk-line" :chat-id="chatId" :message-id="m.id" :side="m.role === 'user' ? 'me' : 'her'">
+            <div class="bubble" role="button" tabindex="0" data-testid="mind-line" @click="toggle" @keydown.enter="toggle">
+              <span v-if="!m.text" class="dots"><i /><i /><i /></span>
+              <template v-else>
+                <span v-for="(s, i) in splitActions(m.text)" :key="i" :class="{ act: s.action }">{{ s.text }}</span>
+              </template>
+            </div>
+          </LineMenu>
         </div>
         <div v-if="stream?.thinking && !msgs.some((m) => m.id === stream?.messageId)" class="talk-row her">
           <Avatar :character="her" :size="34" class="talk-av" />
@@ -158,8 +161,11 @@ function shareRecent() {
 .talk-av {
   flex-shrink: 0;
 }
-.bubble {
+.talk-line {
   max-width: 78%;
+}
+.bubble {
+  max-width: 100%;
   padding: 11px 15px;
   border-radius: 22px;
   font-size: 16px;

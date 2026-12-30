@@ -21,6 +21,8 @@ import { SentenceStream, SpeechQueue } from '@/services/speech';
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import LineMenu from '@/components/scene/LineMenu.vue';
+import { useSceneLine } from '@/composables/useSceneLine';
 import { useChatStore } from '@/stores/chat';
 import { useEnvironmentStore } from '@/stores/environment';
 import { useGalleryStore, type GalleryItem } from '@/stores/gallery';
@@ -119,7 +121,8 @@ const voiceError = ref('');
 
 // —— 她说话：同一时间只有一段（连麦里回你、低语、故事、场景里的台词、晚安） ——
 const level = ref(0);
-const line = ref('');
+const herSaid = useSceneLine(chatId, { her: true });
+const line = herSaid.text;
 const writing = ref(false);
 let speech: SpeechQueue | null = null;
 /** 新开一段她的声音，停掉正在说的那段；她说话时白噪音和音乐压低，说完回来 */
@@ -176,7 +179,7 @@ async function askHer(
   task: string,
   input: string,
   opts: { userText?: string; cue?: string; use?: PresetUseId; flags?: string[]; onText(full: string): void },
-): Promise<{ text: string; interrupted: boolean } | null> {
+): Promise<{ text: string; id: string; interrupted: boolean } | null> {
   if (!chatId.value) return null;
   voiceError.value = '';
   lastFail = '';
@@ -184,7 +187,7 @@ async function askHer(
   writing.value = true;
   const r = await chat.sceneReply(chatId.value, { task, input, userText: opts.userText, cue: opts.cue, use: opts.use, flags: opts.flags, allowedTags: ['expr'], onText: opts.onText });
   writing.value = false;
-  if (r.ok) return { text: r.message.text, interrupted: !!r.message.meta.interrupted };
+  if (r.ok) return { text: r.message.text, id: r.message.id, interrupted: !!r.message.meta.interrupted };
   lastFail = r.reason;
   // 没接通的原因在提示条里
   if (!r.notConnected) line.value = `（${r.reason}）`;
@@ -206,7 +209,7 @@ async function herSays(task: string, input: string, opts: { cue?: string; speedF
     q.stop();
     return;
   }
-  line.value = r.text;
+  if (r.text) herSaid.show(r.id);
   if (!q.stopped) q.pushAll(stream.flush(r.text));
   q.end();
   await q.drained();
@@ -671,7 +674,8 @@ const linkIssues = computed(() => {
   else if (s.sttIssue) out.push({ text: s.sttIssue, to: '/me/api?feature=stt', icon: 'i-lucide-ear-off' });
   return out;
 });
-const lastHerCaption = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
+/** 字幕：说完的按聊天里那条显示，删了的不显示 */
+const shownCaptions = computed(() => link.state.captions.map((c) => ({ ...c, text: link.captionLine(c).text })).filter((c) => c.text).slice(-3));
 /** 故事里：开着麦、真的在听 */
 const listening = computed(() => link.state.on && link.state.input === 'auto');
 /** 在点击里调用：麦克风权限要用户点过 */
@@ -750,7 +754,7 @@ function snap() {
     showToast('正在画上一张，等一下');
     return;
   }
-  const said = lastHerCaption.value;
+  const said = link.lastHer.value.text;
   void drawMoment('now', 'user', { vars: { sleep_said: said.slice(0, 60) }, types: [lightType()] });
 }
 function toggleAutoDraw() {
@@ -973,6 +977,7 @@ function toggleGenrePanel() {
     :background-location="scenePlace ?? undefined"
     :expression="mode === 'scene' && !night ? undefined : asleep || lightsOff ? 'sleep' : 'sleepy'"
     :line="shownLine"
+    :line-id="asleep ? null : herSaid.id.value"
     :typing="writing && mode === 'home'"
     :layout="mode === 'home' ? { left: 50, bottom: 40, height: 50 } : SLEEP_FULL_LAYOUT"
     :layout-key="figure.key"
@@ -1061,9 +1066,11 @@ function toggleGenrePanel() {
         <!-- 连麦 -->
         <div v-if="mode === 'mic'" class="bottom">
           <div v-if="link.state.on" class="captions" aria-live="polite">
-            <p v-for="c in link.state.captions.slice(-3)" :key="c.id" :class="[c.who, { pending: c.pending }]">
-              <b>{{ c.who === 'her' ? her.name : '我' }}：</b>{{ c.text }}
-            </p>
+            <LineMenu v-for="c in shownCaptions" :key="c.id" v-slot="{ toggle }" :chat-id="chatId" :message-id="c.messageId" :redo="link.redo">
+              <p :class="[c.who, { pending: c.pending }]" role="button" tabindex="0" data-testid="caption" @click="toggle" @keydown.enter="toggle">
+                <b>{{ c.who === 'her' ? her.name : '我' }}：</b>{{ c.text }}
+              </p>
+            </LineMenu>
             <p v-if="!link.state.captions.length" class="you">{{ her.pronoun }}在听……</p>
           </div>
           <p v-if="link.state.hint" class="float-line">{{ link.state.hint }}</p>
@@ -1152,7 +1159,7 @@ function toggleGenrePanel() {
       <!-- 定时到了、说了晚安：暗下来，她说完最后一句就睡着 -->
       <Transition name="fade">
         <div v-if="night" class="night" data-testid="sleep-night">
-          <p class="night-line serif">{{ line || (asleep ? '（呼吸声）……' : '……') }}</p>
+          <LineMenu v-slot="{ toggle }" class="night-menu" :chat-id="chatId" :message-id="herSaid.id.value"><button type="button" class="night-line serif" data-testid="night-line" @click="toggle">{{ line || (asleep ? '（呼吸声）……' : '……') }}</button></LineMenu>
           <p v-if="asleep" class="night-sub">晚安。声音会慢慢变小。</p>
           <button type="button" class="bar-btn" @click="wake"><span class="i-lucide-sun-dim" />我还醒着</button>
         </div>
@@ -1667,6 +1674,9 @@ function toggleGenrePanel() {
   padding: 0 28px calc(var(--safe-bottom) + 56px);
   background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.5));
   text-align: center;
+}
+.night-menu {
+  align-items: center;
 }
 .night-line {
   margin: 0;

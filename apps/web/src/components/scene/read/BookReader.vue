@@ -8,13 +8,15 @@ import RichText from '@/components/common/RichText.vue';
 import PdfPage from '@/components/scene/PdfPage.vue';
 import SceneShell from '@/components/scene/SceneShell.vue';
 import { services } from '@/services';
-import { pdfPageImage, readPageText, scanFallbackOf, scanPageOf, type Book, type BookChapter, type BookView } from '@/services/books';
+import { pdfPageImage, readPageText, scanFallbackOf, scanPageOf, type Book, type BookChapter, type BookNote, type BookView } from '@/services/books';
 import { personaOf } from '@/services/prompt';
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
 import { useBookStore } from '@/stores/books';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore } from '@/stores/chat';
+import LineTools from '@/components/scene/LineTools.vue';
+import { useSceneLine } from '@/composables/useSceneLine';
+import { useChatStore, type Rewriter } from '@/stores/chat';
 import { useLibraryStore } from '@/stores/library';
 import { uid } from '@/utils/id';
 import { paraKind, selectionSource } from '@/utils/math';
@@ -60,7 +62,8 @@ const book = ref<Book | null>(null);
 const loading = ref(true);
 const talk = ref<Talk>('normal');
 const notConnected = ref('');
-const herLine = ref('');
+const herSaid = useSceneLine(chatId, { her: true });
+const herLine = herSaid.text;
 const replying = computed(() => !!chat.streams[chatId.value]);
 const visionLive = computed(() => ai.isLive('vision'));
 
@@ -424,11 +427,107 @@ function showPending() {
     const n = pending.get(key(ci, p));
     if (!n) continue;
     pending.delete(key(ci, p));
-    b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'her', quote: n.quote, text: n.note, at: Date.now() }];
-    chat.push(chatId.value, 'assistant', [{ type: 'text', text: n.note }], { meta: { scene: 'read', cue: cueOf(ci, p, n.quote), agent: 'read' }, expression: n.expr ?? null });
+    const msg = chat.push(chatId.value, 'assistant', [{ type: 'text', text: n.note }], { meta: { scene: 'read', cue: cueOf(ci, p, n.quote), agent: 'read' }, expression: n.expr ?? null });
+    b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'her', quote: n.quote, text: n.note, at: Date.now(), messageId: msg.id }];
+    chat.setRewriter(msg.id, () => rewriteNote(b, ci, p));
     if (n.expr) chars.setExpression(her.value.id, n.expr);
-    herLine.value = n.note;
+    herSaid.show(msg);
   }
+}
+
+/** one：重做一句批注，只给那一段 */
+function askNotes(b: Book, ci: number, paras: { i: number; text: string }[], one = false) {
+  const valid = new Set(paras.map((x) => x.i));
+  return chat.sceneJson(
+    chatId.value,
+    {
+      name: 'read-batch',
+      input: [
+        ...bookLines(b),
+        `这一章：${b.chapters[ci]!.title}`,
+        `前情提要：${b.summary || '（刚开始读）'}`,
+        paras.length === 1 && one ? '话量：这一段写 1 句' : `话量：${TALK[talk.value].label}（${TALK[talk.value].hint}）`,
+        '接下来几页的段落（编号 正文）：',
+        ...paras.map((x) => [`#${x.i} ${clipRich(x.text, 800)}`, ...yourNotes(b, ci, x.i)].join('\n')),
+      ].join('\n'),
+    },
+    (v) => {
+      const o = v as { notes?: unknown; summary?: unknown } | null;
+      if (!o || !Array.isArray(o.notes)) return null;
+      const notes = o.notes
+        .map((x) => x as { para?: unknown; quote?: unknown; note?: unknown; expr?: unknown })
+        .filter((x) => valid.has(Number(x.para)) && typeof x.note === 'string' && x.note.trim())
+        .map((x) => ({
+          para: Number(x.para),
+          // 公式不切开；JSON 里没转义的 \frac \theta 改回来
+          quote: typeof x.quote === 'string' ? clipRich(repairJsonLatex(x.quote.trim()), 120, '') : '',
+          note: clipRich(repairJsonLatex(String(x.note).trim()), 160, ''),
+          ...expressionField(x.expr, her.value.portraits),
+        }));
+      return { notes, summary: typeof o.summary === 'string' ? clipRich(repairJsonLatex(o.summary.trim()), 600, '') : '' };
+    },
+  );
+}
+async function rewriteNote(b: Book, ci: number, p: number): Promise<Awaited<ReturnType<Rewriter>>> {
+  const text = b.chapters[ci]?.paras[p];
+  if (!text) return { ok: false, reason: '这一段找不到了' };
+  const body = scanPageOf(text) === null ? text : (scanFallbackOf(text) ?? '');
+  if (!body) return { ok: false, reason: '这一页还没转成文字，重做不了' };
+  const r = await askNotes(b, ci, [{ i: p, text: body }], true);
+  if (!r.ok) return r;
+  const n = r.value.notes[0];
+  return n ? { ok: true, text: n.note, expression: n.expr } : { ok: false, reason: `${her.value.pronoun}这次没写出来，再点一次重做` };
+}
+
+// —— 点一条批注：编辑、重做、删除，和聊天里那条一起变（同心跳） ——
+/** 聊天里那条改了、重做了、换了备选、删了：批注跟着变 */
+watch(
+  () => (chat.streams[chatId.value] ? null : (book.value?.notes ?? []).flatMap((n) => (n.messageId ? [`${n.messageId}\n${chat.find(chatId.value, n.messageId)?.text ?? ''}`] : [])).join('\n\n')),
+  (now, old) => {
+    const b = book.value;
+    if (now === null || now === old || !b?.notes) return;
+    for (const n of b.notes) {
+      const m = n.messageId ? chat.find(chatId.value, n.messageId) : undefined;
+      if (m?.text && m.text !== n.text) n.text = m.text;
+    }
+  },
+);
+const redoingNote = ref<BookNote | null>(null);
+const noteMsg = (n: BookNote) => (n.messageId ? chat.find(chatId.value, n.messageId) : undefined);
+const noteBusy = (n: BookNote) => redoingNote.value === n || !!(n.messageId && chat.redoing[n.messageId]);
+function editNote(n: BookNote, text: string) {
+  if (!text.trim()) return;
+  if (noteMsg(n)) chat.editMessage(chatId.value, n.messageId!, text);
+  n.text = text.trim();
+}
+async function redoNote(n: BookNote) {
+  const b = book.value;
+  if (!b || redoingNote.value) return;
+  // 你写的那句：她照现在这句重新回，她那条批注跟着换
+  if (noteMsg(n)) {
+    const r = await chat.redo(chatId.value, n.messageId!);
+    if (!r.ok) return fail(r);
+    if (n.who === 'you' && !b.notes?.some((x) => x.messageId === r.id)) {
+      b.notes = [...(b.notes ?? []), { chapter: n.chapter, para: n.para, who: 'her', text: chat.find(chatId.value, r.id)?.text ?? '', at: Date.now(), messageId: r.id }];
+    }
+    return;
+  }
+  // 以前的批注，聊天里那条已经没有了：直接在书上重写
+  redoingNote.value = n;
+  try {
+    const r = await rewriteNote(b, n.chapter, n.para);
+    if (!r.ok) return fail(r);
+    if (n.who === 'her') n.text = r.text;
+    else b.notes = [...(b.notes ?? []), { chapter: n.chapter, para: n.para, who: 'her', text: r.text, at: Date.now() }];
+  } finally {
+    redoingNote.value = null;
+  }
+}
+function removeNote(n: BookNote) {
+  const b = book.value;
+  if (!b) return;
+  if (noteMsg(n)) chat.deleteMessage(chatId.value, n.messageId!);
+  b.notes = (b.notes ?? []).filter((x) => x !== n);
 }
 
 async function requestNotes() {
@@ -449,36 +548,7 @@ async function requestNotes() {
   if (!paras.length) return;
   for (const x of paras) requested.add(key(r.ci, x.i));
   const since = shifts.length;
-  const valid = new Set(paras.map((x) => x.i));
-  const res = await chat.sceneJson(
-    chatId.value,
-    {
-      name: 'read-batch',
-      input: [
-        ...bookLines(b),
-        `这一章：${c.title}`,
-        `前情提要：${b.summary || '（刚开始读）'}`,
-        `话量：${TALK[talk.value].label}（${TALK[talk.value].hint}）`,
-        '接下来几页的段落（编号 正文）：',
-        ...paras.map((x) => [`#${x.i} ${clipRich(x.text, 800)}`, ...yourNotes(b, r.ci, x.i)].join('\n')),
-      ].join('\n'),
-    },
-    (v) => {
-      const o = v as { notes?: unknown; summary?: unknown } | null;
-      if (!o || !Array.isArray(o.notes)) return null;
-      const notes = o.notes
-        .map((x) => x as { para?: unknown; quote?: unknown; note?: unknown; expr?: unknown })
-        .filter((x) => valid.has(Number(x.para)) && typeof x.note === 'string' && x.note.trim())
-        .map((x) => ({
-          para: Number(x.para),
-          // 公式不切开；JSON 里没转义的 \frac \theta 改回来
-          quote: typeof x.quote === 'string' ? clipRich(repairJsonLatex(x.quote.trim()), 120, '') : '',
-          note: clipRich(repairJsonLatex(String(x.note).trim()), 160, ''),
-          ...expressionField(x.expr, her.value.portraits),
-        }));
-      return { notes, summary: typeof o.summary === 'string' ? clipRich(repairJsonLatex(o.summary.trim()), 600, '') : '' };
-    },
-  );
+  const res = await askNotes(b, r.ci, paras);
   if (!res.ok) {
     if (res.notConnected) notConnected.value = res.reason;
     else for (const x of paras) requested.delete(key(r.ci, shifted(b.id, r.ci, x.i, since)));
@@ -512,7 +582,8 @@ async function saveNote() {
   const ci = b.pos.chapter;
   const p = notePara.value;
   const quote = noteQuote.value.trim();
-  b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'you', quote, text, at: Date.now() }];
+  const at = Date.now();
+  b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'you', quote, text, at }];
   sessionNotes.value += 1;
   if (quote) lastQuote.value = quote;
   const para = c.paras[p] ?? '';
@@ -521,11 +592,15 @@ async function saveNote() {
     task: 'read-note',
     input: [...bookLines(b), `${c.title} 第 ${p + 1} 段：${clipRich(body, 800)}`, quote ? `${userName.value}划了：「${quote}」` : ''].filter(Boolean).join('\n'),
     userText: text,
+    onSaid: (m) => {
+      const mine = b.notes?.find((n) => n.who === 'you' && n.at === at);
+      if (mine) mine.messageId = m.id;
+    },
     cue: cueOf(ci, p, quote),
   });
   if (!r.ok) return fail(r);
-  b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'her', text: r.message.text, at: Date.now() }];
-  herLine.value = r.message.text;
+  b.notes = [...(b.notes ?? []), { chapter: ci, para: p, who: 'her', text: r.message.text, at: Date.now(), messageId: r.message.id }];
+  herSaid.show(r.message);
 }
 
 async function chapterEnd(title: string) {
@@ -533,7 +608,7 @@ async function chapterEnd(title: string) {
   if (!b || endedChapters.has(title)) return;
   endedChapters.add(title);
   const r = await chat.sceneReply(chatId.value, { task: 'read-chapter-end', input: [...bookLines(b), `刚读完：${title}`, `前情提要：${b.summary || '（没有）'}`].join('\n'), cue: `读完${title}` });
-  if (r.ok) herLine.value = r.message.text;
+  if (r.ok) herSaid.show(r.message);
   else fail(r);
 }
 
@@ -550,7 +625,7 @@ async function sendChat() {
     userText: text,
     cue: cueOf(b.pos.chapter, b.pos.para),
   });
-  if (r.ok) herLine.value = r.message.text;
+  if (r.ok) herSaid.show(r.message);
   else fail(r);
 }
 
@@ -595,7 +670,7 @@ function finish() {
   const card: MessagePart = { type: 'read', logId: uid('read'), title: b.title, chapter: chapter.value?.title ?? '', progress: progress.value, notes: sessionNotes.value, ...(lastQuote.value ? { quote: lastQuote.value } : {}) };
   chat.postCard(chatId.value, 'user', card);
   chat.leaveScene(her.value.id, `一起读了《${b.title}》`);
-  void router.push(`/chat/${chatId.value}`);
+  void router.push(`/chat/${chatId.value}?mode=im`);
 }
 
 // —— 显示 ——
@@ -635,7 +710,7 @@ function onPageCount(n: number) {
 </script>
 
 <template>
-  <SceneShell scene-id="read" hide-figure fill pose="sit" :line="herLine" :typing="replying && !herLine" :title="`《${book?.title ?? shelf.byId(bookId)?.title ?? ''}》`" :back="closeBook" :layout="{ left: 78, bottom: 56, height: 30 }">
+  <SceneShell scene-id="read" hide-figure fill pose="sit" :line="herLine" :line-id="herSaid.id.value" :typing="replying && !herLine" :title="`《${book?.title ?? shelf.byId(bookId)?.title ?? ''}》`" :back="closeBook" :layout="{ left: 78, bottom: 56, height: 30 }">
     <div v-if="notConnected" class="notice">
       <span class="i-lucide-plug-zap shrink-0" />
       <span class="flex-1 min-w-0">{{ notConnected }}</span>
@@ -678,9 +753,11 @@ function onPageCount(n: number) {
           <button v-else-if="!reading.has(pageScan)" type="button" class="text-accent-ink shrink-0" @click="transcribe(pageScan, true)">{{ readFailed.has(pageScan) ? '重新读' : '转成文字' }}</button>
         </div>
         <div v-if="pageScan !== null && readFailed.get(pageScan)" class="scan-err">{{ readFailed.get(pageScan) }}</div>
-        <div v-for="(n, k) in pageNotes" :key="k" class="margin" :class="n.who">
-          <span v-if="n.quote" class="q">「<RichText :text="n.quote" />」</span>{{ n.who === 'her' ? `${her.name}：` : '我：' }}<RichText :text="n.text" />
-        </div>
+        <LineTools v-for="n in pageNotes" :key="`${n.at}-${n.para}-${n.who}`" v-slot="{ toggle }" :text="n.text" :ready="!replying && !noteBusy(n)" :busy="noteBusy(n)" :pronoun="her.pronoun" :swipe-index="noteMsg(n)?.swipeIndex" :swipe-count="noteMsg(n)?.swipes.length" @edit="(t) => editNote(n, t)" @redo="redoNote(n)" @remove="removeNote(n)" @swipe="(d) => n.messageId && chat.swipe(chatId, n.messageId, d)">
+          <div class="margin" :class="n.who" role="button" tabindex="0" data-testid="book-note" @click.stop="toggle" @keydown.enter="toggle">
+            <span v-if="n.quote" class="q">「<RichText :text="n.quote" />」</span>{{ n.who === 'her' ? `${her.name}：` : '我：' }}<RichText :text="n.text" />
+          </div>
+        </LineTools>
       </div>
 
       <!-- 重排成文字 -->
@@ -698,9 +775,11 @@ function onPageCount(n: number) {
             <PdfPage :book-id="book.id" :page="scan" />
           </div>
           <div v-else class="para" :class="paraClass(p)" @click="openNote(p, $event.currentTarget)"><RichText :text="text" block /></div>
-          <div v-for="(n, k) in notesOn(p)" :key="k" class="margin" :class="n.who">
-            <span v-if="n.quote" class="q">「<RichText :text="n.quote" />」</span>{{ n.who === 'her' ? `${her.name}：` : '我：' }}<RichText :text="n.text" />
-          </div>
+          <LineTools v-for="n in notesOn(p)" :key="`${n.at}-${n.para}-${n.who}`" v-slot="{ toggle }" :text="n.text" :ready="!replying && !noteBusy(n)" :busy="noteBusy(n)" :pronoun="her.pronoun" :swipe-index="noteMsg(n)?.swipeIndex" :swipe-count="noteMsg(n)?.swipes.length" @edit="(t) => editNote(n, t)" @redo="redoNote(n)" @remove="removeNote(n)" @swipe="(d) => n.messageId && chat.swipe(chatId, n.messageId, d)">
+            <div class="margin" :class="n.who" role="button" tabindex="0" data-testid="book-note" @click.stop="toggle" @keydown.enter="toggle">
+              <span v-if="n.quote" class="q">「<RichText :text="n.quote" />」</span>{{ n.who === 'her' ? `${her.name}：` : '我：' }}<RichText :text="n.text" />
+            </div>
+          </LineTools>
         </template>
       </div>
 
@@ -781,6 +860,9 @@ function onPageCount(n: number) {
 .para.speaking {
   background: var(--accent-soft);
   border-radius: 6px;
+}
+.paper :deep(.line-tools) {
+  margin: 0 0 8px;
 }
 .margin {
   margin: -4px 0 10px 1.5em;

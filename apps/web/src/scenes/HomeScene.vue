@@ -17,6 +17,7 @@ import { SpeechQueue } from '@/services/speech';
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import { useSceneLine } from '@/composables/useSceneLine';
 import { useChatStore } from '@/stores/chat';
 import { useHealthStore } from '@/stores/health';
 import { useHomeStore } from '@/stores/home';
@@ -156,12 +157,14 @@ const llmIssue = computed(() => {
   return c.live ? '' : `「共同的家」还没接通：${c.reason}。照样能勾，${her.value.pronoun}先不说话`;
 });
 const notConnected = ref('');
-const herLine = ref('');
+const said = useSceneLine(chatId, { her: true });
+const herLine = said.text;
 const stream = computed(() => (chatId.value ? chat.streams[chatId.value] : undefined));
 const streamingText = computed(() => (stream.value ? (chat.list(chatId.value).find((m) => m.id === stream.value!.messageId)?.text ?? '') : ''));
 /** 你刚说的那句：在输入框上面右边冒一会儿（同陪伴学习、心跳） */
 const MINE_MS = 25_000;
-const myLine = ref('');
+const mySaid = useSceneLine(chatId);
+const myLine = mySaid.text;
 const myLineUntil = ref(0);
 function sayMine(t: string) {
   myLine.value = t;
@@ -196,14 +199,14 @@ async function settle() {
 async function reply(task: string, lines: string[], userText?: string, cue?: string): Promise<boolean> {
   if (!chatId.value) return false;
   if (!userText) await settle();
-  const r = await chat.sceneReply(chatId.value, { task, input: lines.filter(Boolean).join('\n'), userText, cue });
+  const r = await chat.sceneReply(chatId.value, { task, input: lines.filter(Boolean).join('\n'), userText, cue, onSaid: (m) => mySaid.show(m) });
   if (!r.ok) {
     if (r.notConnected) notConnected.value = r.reason;
     else if (!/还在回上一句/.test(r.reason)) showToast(r.reason);
     return false;
   }
   notConnected.value = '';
-  herLine.value = r.message.text;
+  said.show(r.message);
   return true;
 }
 
@@ -348,6 +351,7 @@ const link = useMicLink({
     kind === 'open'
       ? `${info.context}你们刚连上麦，${userName.value}一边做家务一边跟你说话。先开口说第一句，1–2 个短句。`
       : `${info.context}连麦中（已经连了 ${info.linked}）。回${userName.value}刚才说的话。`,
+  onReply: (_text, messageId) => said.show(messageId),
 });
 /** 连麦的按钮：没连时连上，连着时挂断 */
 function toggleLink() {
@@ -356,12 +360,16 @@ function toggleLink() {
 }
 
 // —— 她的那句话（上面的气泡）：连麦时是她最近说的那句，平时是最近一次回复；在回你时只留三个点 ——
-const lastCaption = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
-const lastYou = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'you')?.text ?? '');
 /** 你那边的气泡：连麦时是你最近说的那句，平时是刚打的那句（冒一会儿） */
-const shownMine = computed(() => (link.state.on ? lastYou.value : myLine.value && elapsedNow.value < myLineUntil.value ? myLine.value : ''));
+const shownMine = computed(() => (link.state.on ? link.lastYou.value.text : myLine.value && elapsedNow.value < myLineUntil.value ? myLine.value : ''));
+const shownMineId = computed(() => (link.state.on ? link.lastYou.value.id : mySaid.id.value));
+/** 气泡里显示的是聊天里的哪条：正在写的、麦里刚说的、最近一次回复；程序写的那几句不是消息 */
+const shownId = computed(() => {
+  if (link.state.on && link.lastHer.value.text) return link.lastHer.value.id;
+  return !stream.value && herLine.value ? said.id.value : null;
+});
 const shownLine = computed(() => {
-  if (link.state.on && lastCaption.value) return lastCaption.value;
+  if (link.state.on && link.lastHer.value.text) return link.lastHer.value.text;
   if (streamingText.value) return streamingText.value;
   if (stream.value) return '';
   if (herLine.value) return herLine.value;
@@ -399,7 +407,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SceneShell scene-id="home" backdrop="living" :line="shownLine" :mine="enabled && doing ? shownMine : ''" :typing="!!stream && !streamingText" :layout-key="figureKey">
+  <SceneShell scene-id="home" backdrop="living" :line="shownLine" :line-id="shownId" :mine="enabled && doing ? shownMine : ''" :mine-id="shownMineId" :redo="link.redo" :typing="!!stream && !streamingText" :layout-key="figureKey">
     <template #actions>
       <RouterLink :to="settingsLink" class="pill-btn" aria-label="家务设置"><span class="i-lucide-settings-2" /></RouterLink>
     </template>

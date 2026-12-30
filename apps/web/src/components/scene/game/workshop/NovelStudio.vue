@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import LineTools from '@/components/scene/LineTools.vue';
+import type { NovelTalk } from '@/stores/workshop';
 import { errorText, isAbortError } from '@app/ai';
 import type { Character } from '@app/shared';
 import { showConfirmDialog, showToast } from 'vant';
@@ -88,6 +90,64 @@ async function send(text = said.value) {
     replying.value = null;
     abort = null;
     scrollTalk();
+  }
+}
+
+// 点讨论里的一句：编辑、重做、删除（LineTools，同心跳）
+const redoingTalk = ref<NovelTalk | null>(null);
+function editTalk(t: NovelTalk, text: string) {
+  if (!text.trim()) return;
+  t.text = text.trim();
+  const now = t.swipes?.[t.swipeIndex ?? 0];
+  if (now) now.text = t.text;
+}
+function swipeTalk(t: NovelTalk, dir: 1 | -1) {
+  const all = t.swipes;
+  if (!all || all.length < 2) return;
+  t.swipeIndex = ((t.swipeIndex ?? 0) + dir + all.length) % all.length;
+  const s = all[t.swipeIndex]!;
+  Object.assign(t, { text: s.text, notes: s.notes });
+}
+function removeTalk(t: NovelTalk) {
+  const n = novel.value;
+  if (n) n.talk = n.talk.filter((x) => x !== t);
+}
+/** 重做：照你那句（现在的样子）重新回；你那句还没有回复时补一条 */
+async function redoTalk(t: NovelTalk) {
+  const n = novel.value;
+  if (!n || replying.value !== null || writing.value) return;
+  if (!status.value.live) return showToast(status.value.reason);
+  const at = n.talk.indexOf(t);
+  let askAt = at;
+  while (askAt >= 0 && n.talk[askAt]!.role !== 'user') askAt -= 1;
+  const asked = n.talk[askAt];
+  if (!asked) return showToast('前面没有你说的话，重做不了');
+  const next = n.talk[askAt + 1];
+  const target = t.role === 'assistant' ? t : next?.role === 'assistant' ? next : null;
+  replying.value = '';
+  redoingTalk.value = target;
+  abort = new AbortController();
+  try {
+    const r = await novelChat({ ...n, talk: n.talk.slice(0, askAt) }, asked.text, {
+      character: props.character,
+      userName: props.userName,
+      signal: abort.signal,
+      onText: (x) => {
+        if (alive) replying.value = x;
+      },
+    });
+    const text = r.text || '（没说什么）';
+    const notes = r.notes.length ? r.notes : undefined;
+    // 原来那句留作备选，左右切换翻得回来
+    if (target) Object.assign(target, { text, notes, swipes: [...(target.swipes ?? [{ text: target.text, notes: target.notes }]), { text, notes }], swipeIndex: target.swipes?.length ?? 1 });
+    else n.talk.splice(askAt + 1, 0, { role: 'assistant', text, at: Date.now(), ...(r.notes.length ? { notes: r.notes } : {}) });
+  } catch (e) {
+    // 停下、没写成：还是原来那句
+    if (!isAbortError(e)) showToast(errorText(e));
+  } finally {
+    replying.value = null;
+    redoingTalk.value = null;
+    abort = null;
   }
 }
 
@@ -286,14 +346,16 @@ async function removeNovel() {
           <div>想写个什么样的故事？先和写作助手聊聊：主角是谁、发生在哪、你最想写的那一幕。</div>
         </div>
         <template v-for="(t, i) in novel.talk" :key="t.at + '-' + i">
-          <div class="bubble" :class="t.role">{{ t.text }}</div>
+          <LineTools v-slot="{ toggle }" class="talk-line" :class="t.role" :text="t.text" :side="t.role === 'user' ? 'me' : 'her'" :ready="replying === null && !writing" :busy="redoingTalk === t" @edit="(x) => editTalk(t, x)" :swipe-index="t.swipeIndex" :swipe-count="t.swipes?.length" @swipe="(d) => swipeTalk(t, d)" @redo="redoTalk(t)" @remove="removeTalk(t)">
+            <div class="bubble" :class="t.role" role="button" tabindex="0" data-testid="novel-line" @click="toggle" @keydown.enter="toggle">{{ redoingTalk === t && replying ? replying : t.text }}</div>
+          </LineTools>
           <div v-if="t.notes?.length" class="notes">
             <button v-for="note in t.notes" :key="note" type="button" class="note press" @click="keepNote(i, note)">
               <span class="i-lucide-plus shrink-0" /><span class="min-w-0">记进设定：{{ note }}</span>
             </button>
           </div>
         </template>
-        <div v-if="replying !== null" class="bubble assistant">
+        <div v-if="replying !== null && !redoingTalk" class="bubble assistant">
           <template v-if="replying">{{ replying }}</template>
           <span v-else class="inline-flex gap-1 text-accent-ink"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
         </div>
@@ -476,6 +538,16 @@ async function removeNovel() {
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
+}
+.talk-line {
+  align-self: flex-start;
+  max-width: 88%;
+}
+.talk-line.user {
+  align-self: flex-end;
+}
+.talk-line .bubble {
+  max-width: 100%;
 }
 .bubble.user {
   align-self: flex-end;

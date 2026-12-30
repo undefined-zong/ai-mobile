@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineMenu from '@/components/scene/LineMenu.vue';
 import { characterPronoun } from '@app/shared';
 import { hasOwnWorld, type Character, type LocationActivity, type MapLocation, type MessagePart, type SceneId } from '@app/shared';
 import { showToast } from 'vant';
@@ -144,7 +145,7 @@ function openChat() {
   const id = ensureThread();
   if (!id) return;
   unseen.value = 0;
-  void router.push(`/chat/${id}`);
+  void router.push(`/chat/${id}?mode=im`);
 }
 
 function openMusic(p: MessagePart) {
@@ -347,9 +348,11 @@ async function openTogether() {
             </button>
           </div>
           <div :key="lastAi?.id ?? her.id" class="line" role="region" :aria-label="`${her.name}的最新回复`" tabindex="0">
-            <div v-if="line" class="line-text" :class="{ 'stream-caret': stream && !stream.thinking }">
-              <span v-for="(s, i) in splitActions(line)" :key="i" :class="{ action: s.action }">{{ s.text }}</span>
-            </div>
+            <LineMenu v-if="line" v-slot="{ toggle }" :chat-id="thread?.id" :message-id="lastAi?.id">
+              <div class="line-text" :class="{ 'stream-caret': stream && !stream.thinking }" role="button" tabindex="0" data-testid="focus-said" @click="toggle" @keydown.enter="toggle">
+                <span v-for="(s, i) in splitActions(line)" :key="i" :class="{ action: s.action }">{{ s.text }}</span>
+              </div>
+            </LineMenu>
             <div v-if="cardParts.length" class="line-cards">
               <PartCard
                 v-for="(p, i) in cardParts"
@@ -827,7 +830,7 @@ async function openTogether() {
   align-items: flex-start;
   gap: 8px;
 }
-.line-text + .line-cards {
+.line-menu + .line-cards {
   margin-top: 8px;
 }
 .action {

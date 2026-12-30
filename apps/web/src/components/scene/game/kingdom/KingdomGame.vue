@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineTools from '@/components/scene/LineTools.vue';
 import { errorText, isAbortError } from '@app/ai';
 import {
   KINGDOM_ACTIONS, KINGDOM_DYNASTIES, KINGDOM_FOCUSES, KINGDOM_METRICS, KINGDOM_OFFICES, KINGDOM_POLICIES, KINGDOM_ROLES, KINGDOM_SCENARIOS, KINGDOM_TURNS,
@@ -165,6 +166,45 @@ async function draw(npc: KingdomNpc) {
     store.byId(r.id)!.npcs.find(n => n.id === npc.id)!.portrait = portrait;
     await store.save();
   });
+}
+// 点御前叙话的一句：编辑、重做、删除（LineTools，同心跳）
+type KingdomTalk = NonNullable<typeof run.value>['conversations'][number];
+const redoingTalk = ref<KingdomTalk | null>(null);
+async function editTalk(t: KingdomTalk, key: 'user' | 'reply', text: string) {
+  if (!text.trim()) return;
+  t[key] = text.trim();
+  if (key === 'reply' && t.replies) t.replies[t.replyIndex ?? 0] = t.reply;
+  await store.save();
+}
+async function swipeTalk(t: KingdomTalk, dir: 1 | -1) {
+  const all = t.replies;
+  if (!all || all.length < 2) return;
+  t.replyIndex = ((t.replyIndex ?? 0) + dir + all.length) % all.length;
+  t.reply = all[t.replyIndex]!;
+  await store.save();
+}
+/** 她的、你的都一样：照你现在这句重新回 */
+async function redoTalk(t: KingdomTalk) {
+  const r = run.value; const npc = viewNpc.value;
+  if (!r || !npc || busy.value) return;
+  redoingTalk.value = t;
+  await task(`${npc.name}正在回应`, async signal => {
+    const before = r.conversations.slice(0, r.conversations.indexOf(t));
+    const reply = await talkKingdomNpc({ ...r, conversations: before }, npc, t.user, signal);
+    // 原来那句留作备选，左右切换翻得回来
+    if (t.reply) Object.assign(t, { replies: [...(t.replies ?? [t.reply]), reply], replyIndex: t.replies?.length ?? 1 });
+    t.reply = reply;
+    await store.save();
+  });
+  redoingTalk.value = null;
+}
+/** 一问一答存在一起：删她的回话只删回话，删你的话整段删掉 */
+async function removeTalk(t: KingdomTalk, key: 'user' | 'reply') {
+  const r = run.value;
+  if (!r) return;
+  if (key === 'reply') Object.assign(t, { reply: '', replies: undefined, replyIndex: undefined });
+  else r.conversations.splice(r.conversations.indexOf(t), 1);
+  await store.save();
 }
 async function talk() {
   const r = run.value!; const npc = viewNpc.value; const user = talkText.value.trim();
@@ -341,7 +381,7 @@ async function talk() {
       <p v-if="busy" class="status" role="status">{{ busy }}…<button type="button" @click="controller?.abort()">取消</button></p><p v-if="problem" class="problem" role="alert">{{ problem }}</p>
       <p v-if="!ai.isLive('image')" class="muted">配置 NovelAI 后，可绘制符合朝代的专属立绘。<button type="button" class="text-button" @click="router.push('/me/api?feature=image')">生图设置</button></p>
       <h3>御前叙话</h3><p class="muted">聊朝政、家事与志向；相处的数值收益在季度结算时生效。</p>
-      <div v-for="(t, i) in talks" :key="i" class="talk"><p class="your-words">{{ run.ruler }}：{{ t.user }}</p><p>{{ viewNpc.name }}：{{ t.reply }}</p></div>
+      <div v-for="(t, i) in talks" :key="i" class="talk"><LineTools v-slot="{ toggle }" :text="t.user" :ready="!busy" @edit="s => editTalk(t, 'user', s)" @redo="redoTalk(t)" @remove="removeTalk(t, 'user')"><p class="your-words" role="button" tabindex="0" @click="toggle" @keydown.enter="toggle">{{ run.ruler }}：{{ t.user }}</p></LineTools><LineTools v-if="t.reply || redoingTalk === t" v-slot="{ toggle }" :text="t.reply" :ready="!busy" :busy="redoingTalk === t" @edit="s => editTalk(t, 'reply', s)" :swipe-index="t.replyIndex" :swipe-count="t.replies?.length" @swipe="d => swipeTalk(t, d)" @redo="redoTalk(t)" @remove="removeTalk(t, 'reply')"><p role="button" tabindex="0" data-testid="kingdom-line" @click="toggle" @keydown.enter="toggle">{{ viewNpc.name }}：{{ t.reply }}</p></LineTools></div>
       <form class="talk-form" @submit.prevent="talk"><input v-model="talkText" class="field" :aria-label="`对${viewNpc.name}说的话`" placeholder="卿有何见解？" :disabled="!ai.isLive('game')" /><button type="submit" class="primary" :disabled="!!busy || !talkText.trim() || !ai.isLive('game')">交谈</button></form>
       <button v-if="!ai.isLive('game')" type="button" class="text-button" @click="router.push('/me/api?feature=game')">配置「一起游戏」API 后即可交谈</button>
     </KingdomDialog>

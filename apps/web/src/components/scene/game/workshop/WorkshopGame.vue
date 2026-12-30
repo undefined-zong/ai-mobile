@@ -35,6 +35,8 @@ const USE: PresetUseId = 'game-workshop';
 const SHOW_CHARS = 6000;
 
 const line = defineModel<string>('line', { required: true });
+/** 那句话是聊天里的哪条消息（点了编辑、重做、删除的就是它） */
+const lineId = defineModel<string | null>('lineId', { default: null });
 const phase = defineModel<WorkshopPhase>('phase', { required: true });
 const emit = defineEmits<{
   fail: [r: { reason: string; notConnected?: boolean }];
@@ -200,7 +202,10 @@ async function herReply(task: string, input: string, userText: string | undefine
       fail(r);
       return false;
     }
-    if (alive) line.value = r.message.text;
+    if (alive) {
+      line.value = r.message.text;
+      lineId.value = r.message.id;
+    }
     return true;
   } finally {
     busy.value = false;

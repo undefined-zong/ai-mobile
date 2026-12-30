@@ -28,6 +28,8 @@ export interface BookNote {
   who: 'you' | 'her';
   /** 划线的那一句 */
   quote?: string;
+  /** 聊天里的哪条消息：编辑、重做、删除时两边一起变 */
+  messageId?: string;
   text: string;
   at: number;
   /** 从微信读书带来的想法（再从微信读书更新时换成新的；在这里写的留着） */

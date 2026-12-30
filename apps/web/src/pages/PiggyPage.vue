@@ -139,7 +139,7 @@ function saveRecord() {
   const chat = chats.chatOfCharacter(c.id);
   if (rec.tell && chat && said) {
     void chats.send(chat.id, said);
-    void router.push(`/chat/${chat.id}`);
+    void router.push(`/chat/${chat.id}?mode=im`);
     return;
   }
   showToast(reached ? `攒够啦！${moneyText(after.total, j.unit)}` : '记上了');

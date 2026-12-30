@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { showToast } from 'vant';
 import type { BackgroundPlace, Character, ParsedReply } from '@app/shared';
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -6,6 +7,7 @@ import { BACKGROUND_GROUPS, BACKGROUND_PERIOD_LABEL, BACKGROUND_SETS, background
 import { SLEEP_PRESET_PLACES, sleepSceneLayoutKey } from './places';
 import type { SpeechQueue } from '@/services/speech';
 import { useCharacterStore } from '@/stores/characters';
+import LineMenu from '@/components/scene/LineMenu.vue';
 import { useChatStore } from '@/stores/chat';
 import { sleep } from '@/utils/id';
 import { hhmm } from '@/utils/time';
@@ -238,9 +240,84 @@ function contextLines(): string[] {
   ];
 }
 
+/** 她这一段是聊天里的哪条：点对话框（翻到最后一句时）编辑、重做、删除的就是它 */
+const turnId = ref<string | null>(null);
+const turnMsg = computed(() => (turnId.value ? chat.find(props.chatId, turnId.value) : undefined));
+// 编辑了、换了备选、删了：对话框和选项跟着变，从最后一句显示
+watch(
+  () => (busy.value ? null : turnMsg.value?.text),
+  (text) => {
+    if (text === null || !turnId.value) return;
+    if (text === undefined) {
+      turnId.value = null;
+      visible.value = '';
+      choices.value = [];
+      failed.value = '这一段删掉了，点重试重新说';
+    } else if (text !== visible.value.trim()) {
+      visible.value = text;
+      tags.value = [];
+      beatIdx.value = Math.max(0, beats.value.length - 1);
+      takeChoices();
+    }
+  },
+);
+/** 这一段的选项；只在这里用，聊天里不再显示成快捷回复 */
+function takeChoices(options?: string[]) {
+  const m = turnMsg.value;
+  const list = options ?? m?.meta.choices;
+  if (list) choices.value = list.map((c) => c.trim()).filter(Boolean).slice(0, 4);
+  if (m) m.meta.choices = undefined;
+}
+/** 重做这一段：从头翻页、重新念；没写成就还是原来那段 */
+async function redoTurn(id: string): Promise<boolean> {
+  if (id !== turnId.value) return false;
+  if (busy.value) return true;
+  const before = { visible: visible.value, tags: tags.value, choices: choices.value };
+  const seq = (turnSeq += 1);
+  presented = '';
+  props.stopSpeech();
+  visible.value = '';
+  tags.value = [];
+  choices.value = [];
+  beatIdx.value = 0;
+  done.value = false;
+  ownOpen.value = false;
+  busy.value = true;
+  emit('activity');
+  const r = await chat.redo(props.chatId, id, {
+    onParsed: (p) => {
+      if (seq !== turnSeq) return;
+      visible.value = p.visible;
+      tags.value = p.tags;
+    },
+  });
+  if (seq !== turnSeq) return true;
+  if (r.ok) {
+    if (!visible.value.trim()) visible.value = turnMsg.value?.text ?? '';
+    const choice = [...tags.value].reverse().find((t) => t.tag.kind === 'choice')?.tag;
+    takeChoices(choice?.kind === 'choice' ? choice.options : undefined);
+  } else {
+    visible.value = before.visible;
+    tags.value = before.tags;
+    choices.value = before.choices;
+    beatIdx.value = Math.max(0, beats.value.length - 1);
+    presented = `${turnSeq}:${beatIdx.value}`;
+    showToast(r.reason);
+  }
+  done.value = true;
+  busy.value = false;
+  return true;
+}
+/** 点对话框：还有下一句就翻，翻到最后一句了点出编辑、重做、删除 */
+function tapBox(toggle: () => void) {
+  if (atLast.value) toggle();
+  else advance();
+}
+
 async function ask(task: string, lines: string[], userText?: string): Promise<boolean> {
   if (!props.chatId) return false;
   lastAsk = { task, lines };
+  turnId.value = null;
   const seq = (turnSeq += 1);
   presented = '';
   baseExpr = chars.expression[props.character.id] ?? 'sleepy';
@@ -276,9 +353,8 @@ async function ask(task: string, lines: string[], userText?: string): Promise<bo
   notConnected.value = '';
   if (!visible.value.trim()) visible.value = r.message.text;
   const choice = [...tags.value].reverse().find((t) => t.tag.kind === 'choice')?.tag;
-  choices.value = (choice?.kind === 'choice' ? choice.options : (r.message.meta.choices ?? [])).map((c) => c.trim()).filter(Boolean).slice(0, 4);
-  // 选项只在这里用；聊天里不再显示成快捷回复
-  r.message.meta.choices = undefined;
+  turnId.value = r.message.id;
+  takeChoices(choice?.kind === 'choice' ? choice.options : (r.message.meta.choices ?? []));
   done.value = true;
   turns.value += 1;
   return true;
@@ -426,15 +502,17 @@ onBeforeUnmount(() => void halt());
         <button type="button" class="choice finale press" data-testid="sleep-scene-night" @click="emit('night')"><span class="i-lucide-moon-star" />晚安</button>
       </div>
 
-      <div class="box" :class="beat?.kind ?? 'line'" role="button" tabindex="0" :aria-label="atLast ? '对话' : '下一句'" data-testid="sleep-scene-box" @click="advance" @keydown.enter.prevent="advance" @keydown.space.prevent="advance">
-        <span v-if="!beat || beat.kind === 'line'" class="name"><span class="i-lucide-moon text-[11px]" />{{ character.name }}</span>
-        <p v-if="failed && !busy" class="text error">没说出来：{{ failed }}</p>
-        <p v-else-if="!beat" class="text">
-          <span class="inline-flex gap-1 text-accent-ink"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
-        </p>
-        <p v-else class="text" :class="{ 'stream-caret': streamingHere }">{{ beat.text }}</p>
-        <span v-if="!atLast" class="next" aria-hidden="true"><span class="i-lucide-chevron-down" /></span>
-      </div>
+      <LineMenu v-slot="{ toggle }" class="box-line" :chat-id="chatId" :message-id="turnId" :redo="redoTurn">
+        <div class="box" :class="beat?.kind ?? 'line'" role="button" tabindex="0" :aria-label="atLast ? '对话' : '下一句'" data-testid="sleep-scene-box" @click="tapBox(toggle)" @keydown.enter.prevent="tapBox(toggle)" @keydown.space.prevent="tapBox(toggle)">
+          <span v-if="!beat || beat.kind === 'line'" class="name"><span class="i-lucide-moon text-[11px]" />{{ character.name }}</span>
+          <p v-if="failed && !busy" class="text error">没说出来：{{ failed }}</p>
+          <p v-else-if="!beat" class="text">
+            <span class="inline-flex gap-1 text-accent-ink"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
+          </p>
+          <p v-else class="text" :class="{ 'stream-caret': streamingHere }">{{ beat.text }}</p>
+          <span v-if="!atLast" class="next" aria-hidden="true"><span class="i-lucide-chevron-down" /></span>
+        </div>
+      </LineMenu>
 
       <div class="bar">
         <slot name="dock" />
@@ -781,6 +859,10 @@ onBeforeUnmount(() => void halt());
 }
 .own-send:disabled {
   opacity: 0.5;
+}
+.box-line {
+  align-items: stretch;
+  width: 100%;
 }
 .box {
   position: relative;

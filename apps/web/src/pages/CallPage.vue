@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineMenu from '@/components/scene/LineMenu.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { getLocation, hasPortraits, timeOfDay, worldOf, zonedParts } from '@app/shared';
@@ -121,7 +122,7 @@ function sendTyped() {
   const t = typed.value.trim();
   if (!t) return;
   typed.value = '';
-  void call.youSaid(t, true);
+  void call.youSaid(t);
 }
 
 /** 按住说话：手指移出按钮也算松开 */
@@ -142,7 +143,7 @@ function holdUp() {
  * 以前要等正在生成的回复收尾才走，请求卡着的时候挂断键按了没反应
  */
 function leave() {
-  void router.replace(call.chatId.value ? `/chat/${call.chatId.value}` : '/chats');
+  void router.replace(call.chatId.value ? `/chat/${call.chatId.value}?mode=im` : '/chats');
 }
 function hangUp() {
   void call.hangUp();
@@ -154,7 +155,7 @@ function decline() {
 }
 async function busy() {
   await call.replyBusy('在忙，等下打给你');
-  void router.replace(call.chatId.value ? `/chat/${call.chatId.value}` : '/chats');
+  void router.replace(call.chatId.value ? `/chat/${call.chatId.value}?mode=im` : '/chats');
 }
 
 /** 哪一步没接通：写明原因，点了去设置 */
@@ -241,9 +242,11 @@ onBeforeUnmount(() => { clearInterval(sceneTimer); shortScreen.removeEventListen
           </div>
 
           <div v-if="captionsOn" class="captions" aria-live="polite">
-            <p v-for="c in state.captions.slice(video ? -2 : -4)" :key="c.id" :class="[c.who, { pending: c.pending }]">
-              <b>{{ c.who === 'her' ? character.name : '我' }}：</b>{{ c.text }}
-            </p>
+            <LineMenu v-for="c in call.captions.value.slice(video ? -2 : -4)" :key="c.id" v-slot="{ toggle }" :chat-id="call.chatId.value" :message-id="c.messageId" :redo="call.redo">
+              <p :class="[c.who, { pending: c.pending }]" role="button" tabindex="0" data-testid="caption" @click="toggle" @keydown.enter="toggle">
+                <b>{{ c.who === 'her' ? character.name : '我' }}：</b>{{ c.text }}
+              </p>
+            </LineMenu>
             <p v-if="!state.captions.length" class="text-ink-3 text-[13px]">{{ state.phase === 'dialing' ? '接通后这里显示你们说的话' : '……' }}</p>
           </div>
           <div v-if="state.hint" class="text-[12.5px] text-ink-2 mt-2">{{ state.hint }}</div>
@@ -499,6 +502,10 @@ onBeforeUnmount(() => { clearInterval(sceneTimer); shortScreen.removeEventListen
   line-height: 1.5;
 }
 .captions {
+  /* 通话页是深色的：按钮和编辑框也用深色底，白字看得清 */
+  --veil: rgba(255, 255, 255, 0.16);
+  --bubble-ai: rgba(20, 16, 32, 0.72);
+  --panel: rgba(255, 255, 255, 0.14);
   width: 100%;
   margin-top: 12px;
   padding: 12px 14px;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LineMenu from '@/components/scene/LineMenu.vue';
 import { characterPronoun, type Character } from '@app/shared';
 import { nextTick, ref, watch } from 'vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
@@ -21,6 +22,9 @@ const props = withDefaults(
     showTools?: boolean;
     /** 回复失败时的完整报错 */
     error?: string;
+    /** 这句是聊天里的哪条：点一下编辑、重做、删除（LineMenu，同心跳） */
+    chatId?: string;
+    messageId?: string;
     /** 正文最高多高（CSS 长度），超出在框里滚动 */
     maxHeight?: string;
   }>(),
@@ -90,11 +94,13 @@ function submit() {
           <span class="typing-dot !w-1 !h-1" /><span class="typing-dot !w-1 !h-1" /><span class="typing-dot !w-1 !h-1" />
         </span>
       </div>
-      <p ref="line" class="line" :class="{ 'stream-caret': streaming && !thinking }" :style="{ maxHeight }" @scroll.passive="onLineScroll">
-        <template v-for="(s, i) in splitActions(text)" :key="i">
-          <span :class="{ action: s.action }">{{ s.text }}</span>
-        </template>
-      </p>
+      <LineMenu v-slot="{ toggle }" class="said" :chat-id="chatId" :message-id="messageId">
+        <p ref="line" class="line" :class="{ 'stream-caret': streaming && !thinking }" :style="{ maxHeight }" role="button" tabindex="0" data-testid="stage-line" @scroll.passive="onLineScroll" @click="toggle" @keydown.enter="toggle">
+          <template v-for="(s, i) in splitActions(text)" :key="i">
+            <span :class="{ action: s.action }">{{ s.text }}</span>
+          </template>
+        </p>
+      </LineMenu>
       <ErrorDetails v-if="error" :detail="error" title="回复失败（切到聊天模式可以重新生成）" max-height="160px" />
       <div v-if="replying" class="reply">
         <input
@@ -145,6 +151,9 @@ function submit() {
   color: var(--accent-ink);
   font-weight: 600;
   font-size: 14px;
+}
+.said {
+  align-items: stretch;
 }
 .line {
   margin: 0;

@@ -29,6 +29,7 @@ import { personaOf } from '@/services/prompt';
 import { notesForTask } from '@/services/studyNotes';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
+import { useSceneLine } from '@/composables/useSceneLine';
 import { useChatStore } from '@/stores/chat';
 import { shapeOf, useGalleryStore, type GalleryItem, type ImageShape } from '@/stores/gallery';
 import { usePersonaStore } from '@/stores/personas';
@@ -712,9 +713,11 @@ async function drawMine(priority: 'user' | 'auto') {
 }
 
 // —— 她说的话：都来自「陪伴学习」的 API，存进聊天；你说的话显示在你那边的气泡里 ——
-const herLine = ref('');
+const said = useSceneLine(chatId, { her: true });
+const herLine = said.text;
 const lineUntil = ref(0);
-const myLine = ref('');
+const mySaid = useSceneLine(chatId);
+const myLine = mySaid.text;
 const myLineUntil = ref(0);
 const notConnected = ref('');
 const stream = computed(() => (chatId.value ? chat.streams[chatId.value] : undefined));
@@ -738,18 +741,17 @@ function sayMine(text: string) {
   myLineUntil.value = Date.now() + LINE_MS;
   now.value = Date.now();
 }
-const chatLink = computed(() => `/chat/${chatId.value}?mode=stage`);
 
 async function reply(task: string, lines: string[], userText?: string): Promise<Message | null> {
   if (!chatId.value) return null;
-  const r = await chat.sceneReply(chatId.value, { task, input: lines.filter(Boolean).join('\n'), userText, cue: cue.value });
+  const r = await chat.sceneReply(chatId.value, { task, input: lines.filter(Boolean).join('\n'), userText, cue: cue.value, onSaid: (m) => mySaid.show(m) });
   if (!r.ok) {
     if (r.notConnected) notConnected.value = r.reason;
     else showToast(r.reason);
     return null;
   }
   notConnected.value = '';
-  herLine.value = r.message.text;
+  said.show(r.message);
   lineUntil.value = Date.now() + LINE_MS;
   nextPresenceAt = Date.now() + LINE_MS;
   return r.message;
@@ -1128,7 +1130,7 @@ const herPct = computed(() => Math.round(herProgress.value));
             </div>
           </div>
           <div v-else-if="doneLine || stream" class="done-say">
-            <StudyBubble side="her" :text="doneLine" :typing="!!stream && !streamingText" :to="chatLink" :label="`去和${her.name}聊天`" />
+            <StudyBubble side="her" :text="doneLine" :typing="!!stream && !streamingText" :chat-id="chatId" :message-id="said.id.value" :label="`${her.name}说的这句：点一下编辑、重做、删除`" />
           </div>
 
           <section class="split-panel" :aria-label="phase === 'setup' ? '你的安排' : '今天学完了'">
@@ -1227,7 +1229,7 @@ const herPct = computed(() => Math.round(herProgress.value));
               <van-button v-if="phase === 'setup'" type="primary" round block data-testid="begin" @click="begin">开始{{ focusMode === 'together' ? '一起专注' : '各自专注' }}</van-button>
               <div v-else class="flex gap-2.5">
                 <van-button round block @click="again">再学一轮</van-button>
-                <van-button type="primary" round block @click="router.push(`/chat/${chatId}`)">回聊天</van-button>
+                <van-button type="primary" round block @click="router.push(`/chat/${chatId}?mode=im`)">回聊天</van-button>
               </div>
             </div>
           </section>
@@ -1269,7 +1271,7 @@ const herPct = computed(() => Math.round(herProgress.value));
               <span class="bar" aria-hidden="true"><span :style="{ width: `${herPct}%` }" /></span>
               <div v-if="herState" class="text-[11.5px] text-accent-ink mt-1">{{ herState }}</div>
             </div>
-            <StudyBubble v-if="shownLine || stream" side="her" :text="shownLine" :typing="!!stream && !streamingText" :to="chatLink" :label="`去和${her.name}聊天`" />
+            <StudyBubble v-if="shownLine || stream" side="her" :text="shownLine" :typing="!!stream && !streamingText" :chat-id="chatId" :message-id="said.id.value" :label="`${her.name}说的这句：点一下编辑、重做、删除`" />
             <div v-if="notConnected" class="mini-notice">
               <span class="i-lucide-plug-zap shrink-0" /><span class="flex-1 min-w-0">{{ notConnected }}</span>
               <button class="text-accent-ink shrink-0" @click="router.push('/me/api?feature=study')">去设置</button>
@@ -1332,7 +1334,7 @@ const herPct = computed(() => Math.round(herProgress.value));
 
           <!-- 右下：你的任务与进度（有的话），"我卡住了"是它上面的气泡 -->
           <div class="me-col">
-            <StudyBubble v-if="shownMine" side="me" :text="shownMine" label="你刚说的" />
+            <StudyBubble v-if="shownMine" side="me" :text="shownMine" :chat-id="chatId" :message-id="mySaid.id.value" label="你刚说的：点一下编辑、重做、删除" />
             <StudyBubble v-else-if="phase === 'focus'" side="me" :label="`我卡住了：问问${characterPronoun(her)}`" data-testid="stuck-bubble" @click="stuckOpen = true">
               <span class="inline-flex items-center gap-1.5"><span class="i-lucide-message-circle-question text-accent-ink" />我卡住了</span>
             </StudyBubble>
@@ -1807,6 +1809,14 @@ const herPct = computed(() => Math.round(herProgress.value));
   top: calc(var(--safe-top) + 58px);
   left: calc(12px + var(--col-pad, 0px));
   align-items: flex-start;
+}
+/* 在计时器上面：小屏、回复长的时候按钮也点得到；这一列空着的地方不挡后面 */
+.her-col {
+  z-index: 3;
+  pointer-events: none;
+}
+.her-col > * {
+  pointer-events: auto;
 }
 .v-together .her-col :deep(.bubble) {
   max-height: min(9.6em, calc(50vh - var(--ring) / 2 - 160px));

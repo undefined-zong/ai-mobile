@@ -229,7 +229,7 @@ export async function commitImport(p: PendingImport, opts: { presetId?: string |
   return {
     message: `「${character.name}」导入好了${preset ? `，用预设「${preset.name}」` : ''}`,
     links: [
-      { label: '去聊天', to: `/chat/${c.id}` },
+      { label: '去聊天', to: `/chat/${c.id}?mode=im` },
       { label: '查看提示词', to: `/chat/${c.id}/inspect` },
       { label: '编辑角色', to: `/me/characters/${character.id}` },
       // 生图：出自已有作品的角色打上"同人"、填角色 tag，先试画一张看 NovelAI 认不认得（设计文档 §10.4）
