@@ -7,6 +7,7 @@ import PersonaAvatar from '@/components/common/PersonaAvatar.vue';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { useAppearanceStore } from '@/stores/appearance';
 import { usePersonaStore } from '@/stores/personas';
+import { applyPickedImage } from '@/utils/applyPickedImage';
 
 /**
  * 我的人设（ST 的 Persona）：角色眼中的"你"。可以有多个身份，聊天里用默认的那个。
@@ -21,12 +22,8 @@ const store = usePersonaStore();
 const selected = ref(store.defaultPersona.id);
 
 const looks = useAppearanceStore();
-async function pickAvatar(id: string, file: File) {
-  try {
-    showToast((await looks.pickAvatar('persona', id, file)) ? '头像换好了' : '换好了，但本机存储不够，下次打开会恢复原样');
-  } catch {
-    showToast('这张图读不出来，换一张试试');
-  }
+function pickAvatar(id: string, file: File) {
+  return applyPickedImage('头像换好了', () => looks.pickAvatar('persona', id, file));
 }
 
 function houseworkValue(p: Persona): string {

@@ -18,6 +18,7 @@
     "@app/shared": "workspace:*",
     "@zip.js/zip.js": "^2.24.0",
     "katex": "0.19.1",
+    "libheif-js": "1.23.7",
     "pdfjs-dist": "4.10.38",
     "pinia": "^4.1.0",
     "three": "~0.186.1",

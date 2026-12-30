@@ -30,6 +30,7 @@ import { useChatStore } from '@/stores/chat';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useServicesStore } from '@/stores/services';
 import { useWeatherStore } from '@/stores/weather';
+import { applyPickedImage } from '@/utils/applyPickedImage';
 import { errorReport, errorText } from '@app/ai';
 
 const route = useRoute();
@@ -40,12 +41,8 @@ const chars = useCharacterStore();
 const chats = useChatStore();
 const lib = useLibraryStore();
 const looks = useAppearanceStore();
-async function pickAvatar(file: File) {
-  try {
-    showToast((await looks.pickAvatar('character', character.value.id, file)) ? '头像换好了' : '换好了，但本机存储不够，下次打开会恢复原样');
-  } catch {
-    showToast('这张图读不出来，换一张试试');
-  }
+function pickAvatar(file: File) {
+  return applyPickedImage('头像换好了', () => looks.pickAvatar('character', character.value.id, file));
 }
 const character = computed(() => chars.byId(route.params.id as string) ?? chars.list[0]!);
 /** 和她平时聊天用的对话预设（同拼提示词）；一起做事时用各自的功能预设 */

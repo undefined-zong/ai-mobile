@@ -44,7 +44,7 @@ import { useRealWorldStore } from '@/stores/realworld';
 import { useRhythmStore } from '@/stores/rhythm';
 import { cameraSupported } from '@/utils/camera';
 import { uid } from '@/utils/id';
-import { compressPhoto } from '@/utils/image';
+import { compressPhoto, imageProblemText } from '@/utils/image';
 import { clock, hhmm } from '@/utils/time';
 import { parseVideoLink } from '@/utils/videoLink';
 
@@ -501,8 +501,8 @@ async function addPhoto(file: Blob) {
   try {
     const { bytes, mime } = await compressPhoto(file);
     key = await putAsset(bytes, mime);
-  } catch {
-    showToast('这张图读不出来，换一张试试');
+  } catch (e) {
+    showToast(imageProblemText(e));
     return;
   }
   photo.value = key;
