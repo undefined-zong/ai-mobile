@@ -9,6 +9,7 @@ import type { TextObfuscationSettings } from './obfuscation.ts';
 import type { World } from '../locations.ts';
 import type { RhythmDay, RhythmPerson, RhythmSettings, RhythmTemplate } from './rhythm.ts';
 import type { ProgramLineId } from '../programText.ts';
+import type { LoreSceneId } from '../loreScenes.ts';
 import type { StudySnapshot } from '../studyWatch.ts';
 import type { AppEvent } from '../appUse.ts';
 
@@ -40,7 +41,8 @@ export interface ProactiveContext {
   persona: Pick<Persona, 'name' | 'description'>;
   preset: Preset | null;
   lorebooks: Lorebook[];
-  history: Pick<Message, 'id' | 'chatId' | 'role' | 'text' | 'parts' | 'createdAt' | 'deleted' | 'proactive' | 'read'>[];
+  /** module：这句是在哪个模块说的（主对话、主动消息的不写），云端按预设里聊天历史选的范围挑；旧版 App 没有，都当主对话的 */
+  history: (Pick<Message, 'id' | 'chatId' | 'role' | 'text' | 'parts' | 'createdAt' | 'deleted' | 'proactive' | 'read'> & { module?: LoreSceneId })[];
   /** 截取上传历史之前的有效消息总数，供世界书计时。旧客户端未提供时用 history.length。 */
   chatLength?: number;
   /** 待跟进（排期用）、置顶的和最重要的几十条；不传全部记忆 */

@@ -1,5 +1,6 @@
-import { applyTextEdits, substituteMacros, type Preset } from '@app/shared';
-import { assembleForChat, personaOf } from '@/services/prompt';
+import { applyTextEdits, HISTORY_SCOPES, historyModuleOf, inHistoryScope, messageModule, substituteMacros, type HistoryScope, type LoreSceneId, type Preset, type PresetUseId } from '@app/shared';
+import { earlierHistory, prepareHistory } from '@/services/historyScope';
+import { assembleForChat, messageToText, personaOf } from '@/services/prompt';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { useLibraryStore } from '@/stores/library';
@@ -40,13 +41,55 @@ function sampleChat(preset: Preset | undefined) {
   return rows.find((x) => preset && lib.chatPresetFor(x.character)?.id === preset.id) ?? rows[0];
 }
 
-/** 按现在的聊天拼一遍，把每个程序块的原文记进 programTexts（只看，不改聊天、不发请求） */
-export function refreshProgramTexts(preset: Preset | undefined) {
+/** 这个预设现在用在哪：角色的对话预设是 chat，其余是预设页里选的用途 */
+function usesFor(preset: Preset): (PresetUseId | 'chat')[] {
+  const lib = useLibraryStore();
+  const chatting = useCharacterStore().list.some((c) => lib.chatPresetFor(c)?.id === preset.id);
+  return [...(chatting ? (['chat'] as const) : []), ...lib.usesOf(preset.id).map((u) => u.id)];
+}
+
+/** 这个预设的"当前模块"（free 是主对话）：用在几处就有几个；副对话跟着主对话走 */
+export function modulesOf(preset: Preset): LoreSceneId[] {
+  return [...new Set(usesFor(preset).map((u) => historyModuleOf(u === 'secondary' ? 'chat' : u)).filter((id): id is LoreSceneId => !!id))];
+}
+
+/** 能数条数的范围：预设用在几个模块时"当前模块"不止一个，和模块有关的两种不数 */
+function countable(preset: Preset): { scope: HistoryScope; module: LoreSceneId | null }[] {
+  const modules = modulesOf(preset);
+  return HISTORY_SCOPES.filter(({ id }) => modules.length < 2 || id === 'global' || id === 'chat').map(({ id }) => ({ scope: id, module: modules[0] ?? null }));
+}
+
+/** 聊天历史选每一种范围时，最近在聊的那条聊天里有几条（内存里的，加上 prepareCounts 从本机库里找出来的） */
+export function scopeCounts(preset: Preset): { name: string; of: Partial<Record<HistoryScope, number>> } | null {
+  const s = sampleChat(preset);
+  if (!s) return null;
+  const user = personaOf(s.c).name;
+  const list = useChatStore().list(s.c.id);
+  const from = list.filter((m) => messageToText(m, s.character, user)).map(messageModule);
+  return {
+    name: s.character.name,
+    of: Object.fromEntries(countable(preset).map(({ scope, module }) => [scope, from.filter((x) => inHistoryScope(x, scope, module)).length + earlierHistory(s.c, scope, module, list).length])),
+  };
+}
+
+/** 数条数之前：内存里不够的，从本机库往前找（和真的拼提示词时找的一样） */
+export async function prepareCounts(preset: Preset) {
   const s = sampleChat(preset);
   if (!s) return;
   const chat = useChatStore();
+  await Promise.all(countable(preset).map((x) => prepareHistory(s.c, chat.list(s.c.id), !!chat.earlierInDb[s.c.id], x)));
+}
+
+/** 按现在的聊天用这个预设拼一遍，把每个程序块的原文记进 programTexts（只看，不改聊天、不发请求） */
+export async function refreshProgramTexts(preset: Preset | undefined) {
+  const s = sampleChat(preset);
+  if (!s) return;
+  const chat = useChatStore();
+  const [first] = preset ? usesFor(preset) : [];
+  const use = first === 'chat' ? undefined : first;
   try {
-    assembleForChat(s.c, s.character, chat.list(s.c.id), { dryRun: true });
+    await chat.loadHistory(s.c.id, undefined, use, preset);
+    assembleForChat(s.c, s.character, chat.list(s.c.id), { dryRun: true, preset, use });
   } catch {
     // 一个预设都选不到时拼不出来：还有记下来的和逐句的清单
   }

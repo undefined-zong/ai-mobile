@@ -249,6 +249,29 @@ export function recentMessages<T>(chatId: string, opts: { n: number; cap?: numbe
 }
 
 /**
+ * 从 before 往前找一个聊天里满足 keep 的消息，返回时从旧到新：找够 n 条、翻过 scan 条、或者翻到 stop 为真的那条（不含它）为止。
+ * skip：已经在内存里的（同一时间的可能读到）
+ */
+export function findEarlierMessages<T>(chatId: string, opts: { n: number; scan: number; before: number; skip: Set<string>; keep: (value: T) => boolean; stop?: (value: T) => boolean }): Promise<T[]> {
+  return read('chatMessages', (os) => {
+    const out: T[] = [];
+    let seen = 0;
+    const req = os.index('chat').openCursor(IDBKeyRange.bound([chatId, -Infinity], [chatId, opts.before]), 'prev');
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c || out.length >= opts.n || seen >= opts.scan) return;
+      if (opts.skip.has(String(c.primaryKey))) return c.continue();
+      const value = c.value as T;
+      if (opts.stop?.(value)) return;
+      seen += 1;
+      if (opts.keep(value)) out.push(value);
+      c.continue();
+    };
+    return () => out.reverse();
+  });
+}
+
+/**
  * 从最新往前数一个聊天在本机库里的消息，数到 stop 为真的那条为止（不含它）：最新的 skip 条不算，其余满足 keep 的有几条。
  * 只数不留，几十万条的聊天也不用读进内存
  */

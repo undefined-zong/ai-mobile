@@ -42,6 +42,18 @@ App 认的各种写法集中在这一页：模型回复里夹带的隐藏标签�
   - 缺了 `chatHistory`、`charDescription`、功能预设缺 `sceneTask`、主动消息缺 `proactive`：不适配；缺 `sceneRules`：标签和场景规则不会发，表情不会换、不会配图。
 - **任务类**：每类自己的一套（小剧场 `story*`、总结 `summary*`、记忆整理 `consolidate*`、生图 `image*`、节律 `rhythm*`、健康 `health*`、计划 `planner*`、平行时空 `parallel*`、控制指令 `device*`、小说 `novel*`、立绘 `sprite*`、社媒 `social*` `community*`、助手 `assistant*`），名字在预设编辑页里看得到。缺了这次任务的输入（例如生图缺 `imageCaption`、总结缺 `summaryTranscript`）就做不成。
 
+**聊天历史拼哪些聊天消息**：块的 `historyScope`（`packages/shared/src/historyScope.ts`），不写是 `global`。
+
+| 值 | 名字 | 拼哪些 |
+| --- | --- | --- |
+| `global` | 全局 | 主对话副对话和所有模块的聊天消息 |
+| `chat` | 仅对话 | 主对话副对话的聊天消息 |
+| `module` | 仅模块 | 当前模块的聊天消息 |
+| `chat-module` | 对话和模块 | 主对话副对话和当前模块的聊天消息 |
+
+- 能写的块：`chatHistory` `storyRecent` `socialRecent` `parallelRecent` `deviceRecent` `diaryUser` `ledgerUser` `rhythmPromises` `academicsChats`，和生图预设里写了 `{{image_recent}}` 的普通块。`summaryTranscript`（要整理的聊天）没有：总结按先后一条不漏地整理，挑着给会漏记。
+- 导出成 App 的预设文件时带着；导出成 SillyTavern 预设时没有（那边没有这个设置）。
+
 ## 三、触发条件
 
 块的 `triggers` 写了值时，只在程序做这些事时发送；没写的每次都发。

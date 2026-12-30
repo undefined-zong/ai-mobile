@@ -503,7 +503,7 @@ async function drawMoment(moment: 'arrive' | 'highlight' | 'keepsake', priority:
     locationId: spot.value.id,
     ...(bg.value ? { place: spot.value.name } : {}),
     expression: chars.expression[her.value.id],
-    recent: chatId.value ? chat.recentLines(chatId.value, 20) : [],
+    recent: chatId.value ? chat.recentByScope(chatId.value, 20, 'date') : [],
     size: 'portrait',
     withUser: true,
   });

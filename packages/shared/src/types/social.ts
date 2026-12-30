@@ -110,8 +110,10 @@ export interface SocialContext {
   day: SocialDay | null;
   /** 她记得的关于你的事（画像卡 + 关系 + 最重要的记忆） */
   memories: string;
-  /** 最近的聊天（最后十几句） */
+  /** 最近的聊天（最后十几句），按朋友圈预设里那一块选的范围 */
   recent: string;
+  /** 社群预设里那一块选的范围和朋友圈的不一样时：她在社群发帖用的那份最近的聊天；一样时、旧版 App 没有 */
+  communityRecent?: string;
   /** 最近的朋友圈（她发过的、你发的她看得到的）：避免重复，也能接着说 */
   feed: string;
   preset: Preset | null;

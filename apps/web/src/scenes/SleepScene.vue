@@ -722,7 +722,7 @@ async function drawMoment(moment: 'mic' | 'now', priority: 'user' | 'auto', data
     priority,
     locationId: location.value?.id ?? null,
     expression: 'sleepy',
-    recent: chatId.value ? chat.recentLines(chatId.value, 20) : [],
+    recent: chatId.value ? chat.recentByScope(chatId.value, 20, 'sleep') : [],
     size: 'portrait',
   });
   if (!r.ok) {

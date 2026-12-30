@@ -1,4 +1,4 @@
-import type { AgentRole, ImageMode, MapLocation, PresetUseId, WeatherProviderChoice, WeatherReport } from '@app/shared';
+import type { AgentRole, ImageMode, MapLocation, PresetUseId, RecentLines, WeatherProviderChoice, WeatherReport } from '@app/shared';
 import type { FoodPlace, GroceryStore } from '@app/shared';
 
 /**
@@ -105,8 +105,8 @@ export interface IllustrateRequest {
   outfitRef?: true;
   place?: string;
   expression?: string | null;
-  /** 最近几句对话，帮生图提示词智能体理解画面 */
-  recent?: string[];
+  /** 最近几句对话，帮生图提示词智能体理解画面；四种范围各一份，由生图预设里那一块自己选 */
+  recent?: RecentLines;
   seed?: number;
   /** 画幅由程序定（陪伴学习分上下两屏时半屏接近方形，画方图或横图）；不给按生图预设让模型写的 */
   size?: 'portrait' | 'landscape' | 'square';

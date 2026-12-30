@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { characterPronoun } from '@app/shared';
 import { assetCache } from '@/services/assetCache';
-import { AGENT_META, itemLead, leadLabel, todayPick, type AgentRole } from '@app/shared';
+import { AGENT_META, itemLead, leadLabel, markerScope, todayPick, type AgentRole } from '@app/shared';
 import { closeToast, showLoadingToast, showToast } from 'vant';
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -280,7 +280,7 @@ async function runSidestory() {
   const id = chat.chatOfCharacter(c.id)?.id;
   showLoadingToast({ message: `${c.name}那边……`, duration: 0, forbidClick: true });
   try {
-    story.value = await writeSidestory(c.id, { recentChat: id ? chat.recentLines(id, 8) : [], userName: me.value.name });
+    story.value = await writeSidestory(c.id, { recentChat: id ? chat.recentLines(id, 8, { scope: markerScope(lib.presetForUse('theater', c), 'storyRecent'), module: 'theater' }) : [], userName: me.value.name });
     closeToast();
   } catch (e) {
     closeToast();

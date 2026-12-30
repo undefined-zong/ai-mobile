@@ -70,8 +70,8 @@ function templateText(node) {
 
 const SKIP_CALLEE = /(^|\.)(includes|startsWith|endsWith|indexOf|lastIndexOf|test|match|matchAll|split|replace|replaceAll|localeCompare|showToast|showConfirmDialog|warn|error|log|querySelector|getElementById|setItem|getItem|removeItem|push\w*Toast|toast)$/;
 const SKIP_PROP = new Set(['source', 'why', 'reason', 'error', 'cue', 'toast', 'icon', 'denseNote', 'model', 'testid', 'desc_ui', 'tab', 'note_ui', 'onStep', 'warnings', 'warning']);
-/** 不顺着往里找的函数：仓库（store）本身、弹提示、发请求 */
-const SKIP_DECL = /^use[A-Z]\w*$|^DEMO_|^(assembleForChat|assemblePrompt|assembleTaskPrompt|applyRegexScripts|parseControlTags|substituteMacros|noteProgramText|failureReason|sceneJson|sceneSay|sceneText|refreshRecall|prefetchRecall|recallFor|presetForUse|chatPresetFor|presetById|planWeek|planDay|errorReport|errorText|call|observe|homeOf|run\w*)$/;
+/** 不顺着往里找的函数：仓库（store）本身、弹提示、发请求、挑哪些聊天消息（里面的字是界面上的名字，不发给模型） */
+const SKIP_DECL = /^use[A-Z]\w*$|^DEMO_|^(assembleForChat|assemblePrompt|assembleTaskPrompt|applyRegexScripts|parseControlTags|substituteMacros|noteProgramText|failureReason|sceneJson|sceneSay|sceneText|refreshRecall|prefetchRecall|recallFor|presetForUse|taskPreset|chatPresetFor|markerScope|messageModule|inHistoryScope|scopeMessages|isHistoryScope|isHistoryBlock|presetById|planWeek|planDay|errorReport|errorText|call|observe|homeOf|run\w*)$/;
 
 /** 参数名是这些的才往调用处找：整段传进来的字 */
 const STRINGY = new Set(['ask', 'desc', 'input', 'extra', 'lead', 'opening', 'about', 'hint', 'line', 'task']);

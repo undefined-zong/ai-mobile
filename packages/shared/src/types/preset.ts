@@ -18,6 +18,9 @@ export interface ProgramText {
   frame?: string;
 }
 
+/** 聊天历史拼接块拼哪些聊天消息：全局 / 仅对话 / 仅模块 / 对话和模块（historyScope.ts） */
+export type HistoryScope = 'global' | 'chat' | 'module' | 'chat-module';
+
 export interface PromptBlock {
   identifier: string;
   name: string;
@@ -26,6 +29,8 @@ export interface PromptBlock {
   marker: boolean;
   /** 程序填充块：你改过的字 */
   program?: ProgramText;
+  /** 聊天历史拼接块：拼哪些聊天消息；不写是全局 */
+  historyScope?: HistoryScope;
   enabled: boolean;
   /**
    * relative：按列表顺序；absolute：插到聊天历史倒数第 depth 条之前（ST 的 in-chat）。

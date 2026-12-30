@@ -2,6 +2,7 @@ import { buildSocialMessages, errorText, isAbortError, samplerRequest, socialCha
 import {
   AGENT_META, getLocation, hubMomentId, MOMENT_USER, momentDueTimes, momentMemory, momentText, parseMomentDraft, parseMomentReaction, shiftDate, socialDayOf, socialDayText, socialPerDay, zonedDateKey,
   type Character, type Moment, type MomentImage, type Preset, type SocialContext, type SocialDay,
+  markerScope, type HistoryScope,
 } from '@app/shared';
 import { onRemote } from '@/db/idb';
 import { putAsset } from './assets';
@@ -107,6 +108,10 @@ export function socialContextOf(c: Character, preset: Preset | null, opts: { /**
   const chat = useChatStore().chatOfCharacter(c.id);
   const userName = userNameFor(c.id);
   const day = dayOf(c.id);
+  // 朋友圈和社群各有各的预设，「最近的聊天」选的范围不一样时各带一份
+  const recentFor = (module: 'social' | 'community', scope: HistoryScope) => (chat ? useChatStore().recentLines(chat.id, 12, { scope, module }).join('\n') : '');
+  const scope = markerScope(preset, 'socialRecent');
+  const communityScope = markerScope(useLibraryStore().presetForUse('community', c), 'socialRecent');
   return {
     character: { id: c.id, name: c.name, pronoun: c.pronoun, card: c.card },
     userName,
@@ -115,7 +120,8 @@ export function socialContextOf(c: Character, preset: Preset | null, opts: { /**
     awake: awakeOf(day),
     day,
     memories: memoriesText(c, userName),
-    recent: chat ? useChatStore().recentLines(chat.id, 12).join('\n') : '',
+    recent: recentFor('social', scope),
+    ...(communityScope !== scope ? { communityRecent: recentFor('community', communityScope) } : {}),
     feed: feedText(c.id),
     preset,
     preview: useHubStore().config.preview,
@@ -413,7 +419,7 @@ export async function reactToMoment(momentId: string, characterId: string, kind:
             socialLife: day ? socialDayText(day, at.minute) : '',
             socialNow: at.text,
             socialMemories: memoriesText(c, userName),
-            socialRecent: chat ? `最近的聊天：\n${useChatStore().recentLines(chat.id, 8).join('\n')}` : '',
+            socialRecent: chat ? `最近的聊天：\n${useChatStore().recentLines(chat.id, 8, { scope: markerScope(preset, 'socialRecent'), module: 'social' }).join('\n')}` : '',
             socialFeed: feedText(characterId, 4, momentId) ? `之前的朋友圈：\n${feedText(characterId, 4, momentId)}` : '',
             socialPost: `这条朋友圈和下面的评论：\n${momentText(m, names, { timeZone, comments: 12 })}`,
             socialAsk: ask,

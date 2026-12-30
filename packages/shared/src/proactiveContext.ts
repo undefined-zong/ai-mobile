@@ -1,4 +1,5 @@
 import type { Message, MessagePart } from './types/chat.ts';
+import { inHistoryScope, messageModule } from './historyScope.ts';
 import { packLorebooks } from './loreScenes.ts';
 import type { ProactiveContext } from './types/hub.ts';
 
@@ -45,7 +46,8 @@ export function packProactiveContext(input: ProactiveContext): ProactiveContext 
       extra: { assistant_prefill, reasoning_effort, show_thoughts, custom_prompt_post_processing },
     } : null,
     lorebooks: packLorebooks(input.lorebooks),
-    history: input.history.map((m) => ({
+    history: input.history.map((m) => ({ m, module: messageModule(m) })).map(({ m, module }) => ({
+      ...(inHistoryScope(module, 'chat', null) ? {} : { module }),
       id: m.id, chatId: m.chatId, role: m.role, text: proactiveMessageText(m), parts: [],
       createdAt: m.createdAt, deleted: m.deleted, proactive: m.proactive, read: m.read,
     })),

@@ -1,4 +1,4 @@
-import { characterPronoun } from '@app/shared';
+import { characterPronoun, markerScope } from '@app/shared';
 import { buildCommunityMessages, communityFeedInput, communityMemberPostInput, communityMembersFill, errorText, isAbortError, samplerRequest, socialCharacterFill, socialNowFill, type CommunityPromptInput } from '@app/ai';
 import {
   commentsFromDrafts, COMMUNITY_CATCH_UP_MS, communityFromDraft, communityInfoText, communityJobs, communityPostMemory, communityPostText, isNetizen, MOMENT_USER, netizenName,
@@ -459,7 +459,7 @@ export function memberReact(postId: string, characterId: string, kind: 'new' | '
         socialCharacter: socialCharacterFill({ id: ch.id, name: ch.name, pronoun: ch.pronoun, card: ch.card }, userName),
         socialLife: day ? socialDayText(day, at.minute) : '',
         socialMemories: memoriesText(ch, userName),
-        socialRecent: chat ? `最近的聊天：\n${useChatStore().recentLines(chat.id, 8).join('\n')}` : '',
+        socialRecent: chat ? `最近的聊天：\n${useChatStore().recentLines(chat.id, 8, { scope: markerScope(preset, 'socialRecent'), module: 'community' }).join('\n')}` : '',
         socialAsk: kind === 'new'
           ? `这一次：${userName}刚在社群里发了这一帖，${ch.name}刷到了。决定点不点赞、要不要顶帖、要不要回复。`
           : `这一次：${userName}在${mine ? `${ch.name}的这一帖` : '这一帖'}下面对${ch.name}说了「${said}」，${ch.name}回复这一句（like、bump 写 false）。`,

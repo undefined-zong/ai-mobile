@@ -38,6 +38,7 @@ import {
   type RhythmTemplate,
   type World,
   type WorldRefinement,
+  markerScope,
 } from '@app/shared';
 import { defineStore } from 'pinia';
 import { reactive, ref } from 'vue';
@@ -317,7 +318,9 @@ export const useRhythmStore = defineStore('rhythm', () => {
       .slice(-2)
       .map((s) => s.text)
       .join('\n');
-    const recent = chat.recentLines(c.id, 8);
+    // 「最近的约定和待跟进」里最近的聊天，按节律预设里那一块选的范围；节律不在聊天里说话，没有自己的消息
+    const preset = useLibraryStore().presetForUse('rhythm', useCharacterStore().byId(characterId));
+    const recent = chat.recentLines(c.id, 8, { scope: markerScope(preset, 'rhythmPromises') });
     return [summary ? `最近的聊天摘要：\n${summary}` : '', recent.length ? `最近的聊天：\n${recent.join('\n')}` : ''].filter(Boolean).join('\n');
   }
 

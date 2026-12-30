@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { applyTextEdits, editProgramText, FRAME_SLOT, isRoleplayCategory, type Preset, type PromptBlock, type TextEdit } from '@app/shared';
 import { computed, onMounted, ref, watch } from 'vue';
-import { loadProgramCatalog, programMacro, programUnmacro, refreshProgramTexts, SCENE_LABEL, type ProgramCatalog, type ProgramLine } from '@/services/programTexts';
+import { loadProgramCatalog, programMacro, programUnmacro, refreshProgramTexts, SCENE_LABEL, scopeCounts, type ProgramCatalog, type ProgramLine } from '@/services/programTexts';
 import { useProgramTextStore } from '@/stores/programTexts';
 import { hhmm, monthDay } from '@/utils/time';
 
@@ -27,8 +27,13 @@ function loadCatalog() {
 }
 onMounted(() => {
   loadCatalog();
-  if (isRoleplayCategory(props.preset.category)) refreshProgramTexts(props.preset);
+  if (isRoleplayCategory(props.preset.category)) void refreshProgramTexts(props.preset);
 });
+// 聊天历史换了范围：按新的范围重新拼一遍；一条都没有时记着的还是上一次的，不拿来当现在的看
+watch(() => props.block.historyScope, () => {
+  if (isRoleplayCategory(props.preset.category)) void refreshProgramTexts(props.preset);
+});
+const noHistory = computed(() => props.block.identifier === 'chatHistory' && !!props.block.historyScope && scopeCounts(props.preset)?.of[props.block.historyScope] === 0);
 
 const macro = computed(() => programMacro(props.preset));
 const edits = computed<TextEdit[]>(() => props.block.program?.edits ?? []);
@@ -124,7 +129,8 @@ function setLoose(e: TextEdit, to: string) {
     <div v-if="versions.length > 1" class="flex flex-wrap gap-1.5 mb-1.5">
       <button v-for="v in versions" :key="v.key" type="button" class="opt" :class="{ on: v.key === current?.key }" @click="picked = v.key">{{ v.source.replace('场景任务：', '') }}</button>
     </div>
-    <template v-if="current">
+    <p v-if="noHistory" class="note">按现在选的范围，一条聊天消息都没有，这一块不发。</p>
+    <template v-else-if="current">
       <textarea v-model="draft" class="textarea" rows="10" spellcheck="false" aria-label="实际发的" data-testid="program-live" @change="saveText" />
       <p class="note">{{ monthDay(current.at) }} {{ hhmm(current.at) }} 拼的。直接改，以后每次都按改过的发；时间、名字这些会变的地方照样会变。</p>
     </template>

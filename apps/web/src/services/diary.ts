@@ -2,6 +2,7 @@ import { buildDiaryMessages, diaryInput, errorText, isAbortError, samplerRequest
 import {
   AGENT_META, diaryEnabled, diaryId, diaryImageOn, diaryLine, dueDiaryDates, getLocation, packDiaryContext, parseDiaryDraft, rhythmDate, shiftDate, socialDayOf,
   type Character, type DiaryContext, type DiaryEntry, type Preset,
+  markerScope,
 } from '@app/shared';
 import { onRemote } from '@/db/idb';
 import { services } from '@/services';
@@ -68,7 +69,7 @@ export function diaryContextOf(c: Character, preset: Preset | null, date = rhyth
     settings: { enabled: diaryEnabled(c), image: diaryImageOn(c) },
     day: rhythm ? socialDayOf(rhythm, (id) => getLocation(id)?.name ?? id) : null,
     date,
-    withUser: withUserText(c.id, date, userName),
+    withUser: withUserText(c.id, date, userName, { scope: markerScope(preset, 'diaryUser'), module: 'diary' }),
     memories: memoriesText(c, userName),
     previous: previousText(c, date),
     weather: w ? weather.short(w) : '',

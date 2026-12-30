@@ -40,6 +40,7 @@ import {
   type Persona,
   type Preset,
   type ProactiveAgenda,
+  markerScope,
 } from '@app/shared';
 import { awakeOf, dayOf as socialDayOfCharacter, memoriesText } from './social';
 import { MissingPresetError } from './prompt';
@@ -475,7 +476,7 @@ export function parallelContextOf(c: Character, preset: Preset | null, opts: { e
     her,
     mine: { date: parallelToday(), entries: myEntries(persona) },
     memories: memoriesText(c, persona.name),
-    recent: chat ? useChatStore().recentLines(chat.id, 12).join('\n') : '',
+    recent: chat ? useChatStore().recentLines(chat.id, 12, { scope: markerScope(preset, 'parallelRecent'), module: 'parallel' }).join('\n') : '',
     notes: notesText(c.id),
     preset,
     preview: useHubStore().config.preview,
@@ -616,7 +617,7 @@ export function baseFills(c: Character, opts: { except?: string; ids?: boolean }
       parallelHer: herFill(day, her, c.name, { ids: opts.ids }),
       parallelMine: mineFill(mine, persona.name),
       parallelMemories: memoriesText(c, persona.name),
-      parallelRecent: chat ? `最近的聊天：\n${useChatStore().recentLines(chat.id, 8).join('\n')}` : '',
+      parallelRecent: chat ? `最近的聊天：\n${useChatStore().recentLines(chat.id, 8, { scope: markerScope(parallelPreset(c), 'parallelRecent'), module: 'parallel' }).join('\n')}` : '',
       parallelNotes: notes ? `之前的留言：\n${notes}` : '',
     },
   };

@@ -20,6 +20,9 @@ import {
   PRESET_CATEGORIES,
   presetUse,
   sceneUse,
+  scopeMessages,
+  VIDEO_CALL_CUE,
+  VOICE_CALL_CUE,
   type AppBlockFill,
   type PresetUseId,
   type AssembleResult,
@@ -28,6 +31,7 @@ import {
   type ChatTurn,
   type ControlTagKind,
   type GenerationType,
+  type HistoryScope,
   type LoreSceneId,
   type Message,
   type MessagePart,
@@ -47,6 +51,7 @@ import { lastN, useMessageSettingsStore } from '@/stores/messageSettings';
 import { useRealWorldStore } from '@/stores/realworld';
 import { useRhythmStore } from '@/stores/rhythm';
 import { useWeatherStore } from '@/stores/weather';
+import { earlierHistory, turnScope } from './historyScope';
 import { economyFills, homeBlock, lifeFlags } from './homeBlock';
 import { loreSource } from './loreScope';
 import { studyFill, studyWatchOf } from './studyBlock';
@@ -228,7 +233,7 @@ export function toTurns(history: Message[], character: Character, user: string, 
     // 一起做事时说的话带上位置（第几个番茄、片内时间……），她知道是在哪一刻说的
     // 通话状态由当前任务提供，历史通话的标签不再写进说话正文。
     const cue = m.meta?.cue;
-    const content = cue && cue !== '语音通话' && cue !== '视频通话' ? `（${cue}）${text}` : text;
+    const content = cue && cue !== VOICE_CALL_CUE && cue !== VIDEO_CALL_CUE ? `（${cue}）${text}` : text;
     if (m.role === 'user') out.push({ role: 'user', name: user, content });
     else if (m.role === 'assistant') out.push({ role: 'assistant', name: character.name, content });
     else out.push({ role: 'system', name: '', content });
@@ -383,6 +388,8 @@ export interface ChatPrompt extends AssembleResult {
   request: Record<string, unknown>;
   /** 交给拼装器之前的聊天记录：有内容的总条数、按发送条数截掉的条数、正则修改的条数、去掉的已总结消息条数 */
   turnStats: { total: number; dropped: number; regexed: number; last?: number; summarized?: number };
+  /** 聊天历史那一块选的范围、这一轮的"当前模块"、范围外没拼的有几条 */
+  history: { scope: HistoryScope; module: LoreSceneId | null; left: number };
   /** 这一轮带上的记忆（取到的和为什么） */
   recall: RecallForTurn;
   /** 这一轮算哪个场景（带哪些世界书按它选） */
@@ -411,6 +418,8 @@ export interface ChatAssembleOptions {
   task?: { name: string; input: string };
   /** 指定按哪个用途选预设（语音通话用 call）；不给时按主动消息 / 场景 / 对话预设 */
   use?: PresetUseId;
+  /** 预设编辑页看程序块现在是什么字：直接按这一个预设拼，不按用途选 */
+  preset?: Preset;
   /** 重新生成的那条回复：沿用它原来用的记忆（副对话传主回复这一条，用主回复用的那些） */
   targetId?: string;
   /**
@@ -432,7 +441,8 @@ export interface ChatAssembleOptions {
  */
 export function assembleForChat(chat: Chat, character: Character, history: Message[], opts: ChatAssembleOptions = {}): ChatPrompt {
   const lib = useLibraryStore();
-  const { preset, use } = presetForTurn(chat, character, opts.agent, opts.use);
+  const { preset: chosen, use } = presetForTurn(chat, character, opts.agent, opts.use);
+  const preset = opts.preset ?? chosen;
   if (!preset) throw new MissingPresetError(use === 'chat' ? '对话' : useLabel(use));
   const persona = personaOf(chat);
   const model = modelOf(opts.agent);
@@ -473,10 +483,16 @@ export function assembleForChat(chat: Chat, character: Character, history: Messa
   const last = msgSettings.sendCount();
   const sendable = msgSettings.settings.dropSummarized ? history.slice(useMemoryStore().summarizedIndex(chat, history) + 1) : history;
   const turnStats = { total: 0, dropped: 0, regexed: 0 };
+  // 聊天历史这一块选的范围（全局 / 仅对话 / 仅模块 / 对话和模块）：先挑再按条数截；内存里不够的，本机库里更早的由 prepareHistory 找好了。
+  // 世界书也只扫挑出来的。你刚说的那句始终在（主动消息是Ta先开口，没有这一句）
+  const { scope, module } = turnScope(chat, preset, use);
+  const pick = (list: Message[]) => scopeMessages(list, scope, module, !proactive);
+  const earlier = earlierHistory(chat, scope, module, history);
+  const scoped = pick(sendable);
   // 副对话：主回复作为最后一条接在聊天记录后面；不放进 history，"距上次聊天"和世界书计时用的条数照旧
   const reply = opts.reply ? [opts.reply] : [];
-  const turns = toTurns([...sendable, ...reply], character, persona.name, { last: last === undefined ? undefined : last + reply.length, regex: preset.regex, stats: turnStats });
-  const loreHistory = toTurns([...history, ...reply], character, persona.name, { regex: preset.regex });
+  const turns = toTurns([...earlier, ...scoped, ...reply], character, persona.name, { last: last === undefined ? undefined : last + reply.length, regex: preset.regex, stats: turnStats });
+  const loreHistory = toTurns([...earlier, ...pick(history), ...reply], character, persona.name, { regex: preset.regex });
   const result = assemblePrompt({
     preset,
     character,
@@ -501,7 +517,7 @@ export function assembleForChat(chat: Chat, character: Character, history: Messa
   // 和 AgentSystem 相同：API 页面明确选了强度就覆盖预设；自动时保留预设值。
   const effort = openaiReasoningEffort(useAiStore().routeOf(opts.agent ?? 'main').params?.reasoningEffort);
   if (effort) request.reasoning_effort = effort;
-  return { ...result, preset, use, persona, request, turnStats: { ...turnStats, last, summarized: history.length - sendable.length }, recall, loreScene, loreFrom };
+  return { ...result, preset, use, persona, request, turnStats: { ...turnStats, last, summarized: history.length - sendable.length }, history: { scope, module, left: sendable.length - scoped.length }, recall, loreScene, loreFrom };
 }
 
 /** 发给模型的消息（去掉来源说明） */
