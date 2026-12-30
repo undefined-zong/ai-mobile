@@ -405,7 +405,7 @@ async function sendPicked(text: string) {
     photos = await Promise.all(list.map((p) => compressPhoto(p.file)));
   } catch (e) {
     closeToast();
-    showErrorDialog('照片读不出来', new Error(`${e instanceof Error ? e.message : String(e)}（HEIC 格式的照片可以在相册里先导出成 JPG 再选）`));
+    showErrorDialog('照片读不出来', e);
     return;
   } finally {
     for (const p of list) URL.revokeObjectURL(p.url);

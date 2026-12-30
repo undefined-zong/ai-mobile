@@ -36,7 +36,7 @@ import { usePersonaStore } from '@/stores/personas';
 import { useRealWorldStore } from '@/stores/realworld';
 import { useRhythmStore } from '@/stores/rhythm';
 import { uid } from '@/utils/id';
-import { compressImage } from '@/utils/image';
+import { compressImage, imageProblemText } from '@/utils/image';
 import { clock } from '@/utils/time';
 
 /**
@@ -673,8 +673,8 @@ async function pickPhoto(file: File) {
     mine.photoKey = await putAsset(bytes, mime);
     mine.source = 'photo';
     showToast('放好了：各自专注时显示在下半屏');
-  } catch {
-    showToast('这张图读不出来，换一张试试');
+  } catch (e) {
+    showToast(imageProblemText(e));
   }
 }
 async function drawMine(priority: 'user' | 'auto') {

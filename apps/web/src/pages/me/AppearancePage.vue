@@ -21,6 +21,7 @@ import { useAppStore, type ThemeSetting } from '@/stores/app';
 import { FONT_SCALE_RANGE, useAppearanceStore, type AvatarOwner } from '@/stores/appearance';
 import { useCharacterStore } from '@/stores/characters';
 import { PALETTES, type Palette, type PaletteId } from '@/theme/palettes';
+import { applyPickedImage } from '@/utils/applyPickedImage';
 import { screenState, setEinkSetting, setLayoutMode, type EinkSetting, type LayoutMode } from '@/screen';
 
 /**
@@ -83,13 +84,8 @@ function activeOf(which: Which): string {
 function hasAvatar(owner: AvatarOwner, id: string) {
   return !!looks.imageUrl(looks.avatarKey(owner, id));
 }
-async function pickAvatar(owner: AvatarOwner, id: string, file: File) {
-  try {
-    const saved = await looks.pickAvatar(owner, id, file);
-    showToast(saved ? '头像换好了' : '换好了，但本机存储不够，下次打开会恢复原样');
-  } catch {
-    showToast('这张图读不出来，换一张试试');
-  }
+function pickAvatar(owner: AvatarOwner, id: string, file: File) {
+  return applyPickedImage('头像换好了', () => looks.pickAvatar(owner, id, file));
 }
 
 // —— 屏幕 ——

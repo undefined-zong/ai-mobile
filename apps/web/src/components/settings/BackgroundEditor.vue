@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { showToast } from 'vant';
 import { computed } from 'vue';
 import ImagePick from '@/components/common/ImagePick.vue';
 import Wallpaper from '@/components/common/Wallpaper.vue';
 import { useAppearanceStore } from '@/stores/appearance';
+import { applyPickedImage } from '@/utils/applyPickedImage';
 
 /**
  * 聊天背景编辑：scope 为 'global'（所有聊天的通用背景）或某个 chatId（只改这个聊天）。
@@ -22,13 +22,8 @@ const status = computed(() => {
   return hasImage.value ? '跟随通用背景（外观里设置）' : '跟随通用设置：没有背景图';
 });
 
-async function onPick(file: File) {
-  try {
-    const saved = await looks.pickBackground(props.scope, file);
-    showToast(saved ? '背景换好了' : '换好了，但本机存储不够，下次打开会恢复原样');
-  } catch {
-    showToast('这张图读不出来，换一张试试');
-  }
+function onPick(file: File) {
+  return applyPickedImage('背景换好了', () => looks.pickBackground(props.scope, file));
 }
 function tune(key: 'dim' | 'blur', v: number | number[]) {
   looks.tuneBackground(props.scope, { [key]: Array.isArray(v) ? (v[0] ?? 0) : v });

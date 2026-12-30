@@ -76,7 +76,7 @@ export interface ImportResult {
 export async function importPortraits(c: Character, files: File[], progress?: (done: number, total: number) => void): Promise<ImportResult> {
   const set = ensurePortraitSet(c);
   const result: ImportResult = { added: [], skipped: [], failed: [] };
-  const images = files.filter((f) => f.type.startsWith('image/') || /\.(png|webp|jpe?g|avif|gif)$/i.test(f.name));
+  const images = files.filter((f) => f.type.startsWith('image/') || /\.(png|webp|jpe?g|avif|gif|heic|heif)$/i.test(f.name));
   for (const f of files) if (!images.includes(f)) result.failed.push({ name: f.name, error: '不是图片' });
   const guesses = guessFromFileNames(
     images.map((f) => f.name),

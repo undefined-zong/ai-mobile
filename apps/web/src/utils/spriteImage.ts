@@ -1,5 +1,5 @@
 import type { PortraitFit, PortraitSet } from '@app/shared';
-import { loadImage, readAsDataUrl, toBase64 } from './image';
+import { openImage, toBase64 } from './image';
 
 /**
  * AI 画立绘用到的图片处理（都在本机 canvas 里做）：看一张图是不是透明底、按透明的轮廓猜脸在哪、
@@ -8,9 +8,7 @@ import { loadImage, readAsDataUrl, toBase64 } from './image';
  */
 
 export async function decodeImage(blob: Blob): Promise<HTMLImageElement> {
-  const img = await loadImage(await readAsDataUrl(blob));
-  if (!img.naturalWidth || !img.naturalHeight) throw new Error('图片读不出来');
-  return img;
+  return (await openImage(blob)).img;
 }
 
 function canvasOf(width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
