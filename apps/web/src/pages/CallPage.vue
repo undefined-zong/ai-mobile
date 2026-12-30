@@ -20,8 +20,6 @@ import { useEnvironmentStore } from '@/stores/environment';
 import { outfitScene } from '@/live2d/outfits';
 import { screenState } from '@/screen';
 import { clock, hhmm } from '@/utils/time';
-import SaidLine from '@/components/scene/SaidLine.vue';
-import { chatRoute } from '@/utils/chatRoute';
 
 /**
  * 语音通话（设计文档 §11.2）。真的在打：说话检测 → 语音识别 → 主对话（"语音通话"的预设）流式回复 → 按句合成语音边合成边播；
@@ -123,7 +121,7 @@ function sendTyped() {
   const t = typed.value.trim();
   if (!t) return;
   typed.value = '';
-  void call.youSaid(t);
+  void call.youSaid(t, true);
 }
 
 /** 按住说话：手指移出按钮也算松开 */
@@ -144,7 +142,7 @@ function holdUp() {
  * 以前要等正在生成的回复收尾才走，请求卡着的时候挂断键按了没反应
  */
 function leave() {
-  void router.replace(call.chatId.value ? chatRoute(call.chatId.value) : '/chats');
+  void router.replace(call.chatId.value ? `/chat/${call.chatId.value}` : '/chats');
 }
 function hangUp() {
   void call.hangUp();
@@ -156,7 +154,7 @@ function decline() {
 }
 async function busy() {
   await call.replyBusy('在忙，等下打给你');
-  void router.replace(call.chatId.value ? chatRoute(call.chatId.value) : '/chats');
+  void router.replace(call.chatId.value ? `/chat/${call.chatId.value}` : '/chats');
 }
 
 /** 哪一步没接通：写明原因，点了去设置 */
@@ -243,11 +241,9 @@ onBeforeUnmount(() => { clearInterval(sceneTimer); shortScreen.removeEventListen
           </div>
 
           <div v-if="captionsOn" class="captions" aria-live="polite">
-            <SaidLine v-for="c in state.captions.slice(video ? -2 : -4)" :key="c.id" v-slot="{ text, waiting, can, tap }" :said="call.captionSaid(c)" :side="c.who === 'her' ? 'her' : 'me'" class="cap">
-              <p :class="[c.who, { pending: c.pending }]" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">
-                <b>{{ c.who === 'her' ? character.name : '我' }}：</b>{{ waiting ? '……' : text }}
-              </p>
-            </SaidLine>
+            <p v-for="c in state.captions.slice(video ? -2 : -4)" :key="c.id" :class="[c.who, { pending: c.pending }]">
+              <b>{{ c.who === 'her' ? character.name : '我' }}：</b>{{ c.text }}
+            </p>
             <p v-if="!state.captions.length" class="text-ink-3 text-[13px]">{{ state.phase === 'dialing' ? '接通后这里显示你们说的话' : '……' }}</p>
           </div>
           <div v-if="state.hint" class="text-[12.5px] text-ink-2 mt-2">{{ state.hint }}</div>
@@ -517,11 +513,6 @@ onBeforeUnmount(() => { clearInterval(sceneTimer); shortScreen.removeEventListen
   font-size: 14.5px;
   line-height: 1.55;
   animation: rise 0.25s var(--ease) both;
-}
-.cap,
-.cap :deep(.said-tools) {
-  align-items: flex-start;
-  justify-content: flex-start;
 }
 .captions p.you {
   color: var(--ink-2);

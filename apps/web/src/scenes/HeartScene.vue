@@ -12,6 +12,7 @@ import Waveform from '@/components/call/Waveform.vue';
 import AssetImg from '@/components/common/AssetImg.vue';
 import Avatar from '@/components/common/Avatar.vue';
 import Segmented from '@/components/common/Segmented.vue';
+import MessageEditor from '@/components/chat/MessageEditor.vue';
 import HeartPulse from '@/components/scene/heart/HeartPulse.vue';
 import ToyPanel from '@/components/scene/heart/ToyPanel.vue';
 import { SCENE_LOCATION } from '@/components/scene/location';
@@ -28,15 +29,13 @@ import { ReplyTimeline, type TimedCommand } from '@/services/toyPlayer';
 import { useAiStore } from '@/stores/ai';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore, type RedoResult } from '@/stores/chat';
+import { useChatStore } from '@/stores/chat';
 import { useGalleryStore, type GalleryItem } from '@/stores/gallery';
 import { useLibraryStore } from '@/stores/library';
 import { useRealWorldStore } from '@/stores/realworld';
 import { useToyStore } from '@/stores/toys';
 import { sleep } from '@/utils/id';
 import { hhmm } from '@/utils/time';
-import SaidLine from '@/components/scene/SaidLine.vue';
-import { closeSaid, saidOf, useSaidLine, type Said } from '@/composables/useSaid';
 
 /**
  * 心跳（设计文档 §9.14）：只属于你们两个人的时间。画面照"陪伴学习 · 一起专注"的样子：背景图铺满整屏、是视觉中心，
@@ -183,12 +182,17 @@ function stopToys() {
 }
 
 // —— 她说的话（打字）：「心跳」按"心跳 · 文字"回 ——
-const herLine = useSaidLine(() => chatId.value);
+const herLine = ref('');
+/** 气泡里那句是哪条消息（点气泡改、重新生成、切换备选回复都对它） */
+const herMsgId = ref<string | null>(null);
+/** 打字时她的每一条是按哪个任务写的（重新生成时照原样再写）；连麦时的回复不在这里，不能在这儿重新生成 */
+const herTasks = new Map<string, 'heart-open' | 'heart-chat'>();
 const herIssue = ref('');
 const notConnected = ref('');
-const myLine = useSaidLine(() => chatId.value, { who: 'you', ttl: 40_000 });
+const myLine = ref('');
+const myLineUntil = ref(0);
 const stream = computed(() => (chatId.value ? chat.streams[chatId.value] : undefined));
-const streaming = computed(() => (stream.value ? chat.list(chatId.value).find((m) => m.id === stream.value!.messageId) : undefined));
+const streamingText = computed(() => (stream.value ? (chat.list(chatId.value).find((m) => m.id === stream.value!.messageId)?.text ?? '') : ''));
 
 /** 现在的情况：几点、怎么在一起、玩具（写进场景任务） */
 function situation(): string {
@@ -209,19 +213,19 @@ function toyLine(): string {
 }
 
 /**
- * 她回一句。target：点气泡重做那条（照它原来的任务再写一个备选回复，追加在这条消息上，玩具指令照新的一句执行；
+ * 她回一句。target：重新生成气泡里那条（照它原来的任务再写一个备选回复，追加在这条消息上；
  * 没成时这条回到原来那句，写了一半的不留）
  */
-async function herTurn(task: 'heart-open' | 'heart-chat', target?: string): Promise<RedoResult> {
-  const failed: RedoResult = { ok: false, reason: '' };
+async function herTurn(task: 'heart-open' | 'heart-chat', target?: string) {
   const id = chatId.value;
-  if (!id) return failed;
+  if (!id) return;
   const s = ai.status(HEART_AGENT);
   if (!s.live) {
     notConnected.value = `${her.value.name}先不说话：${s.reason}`;
-    return failed;
+    return;
   }
   notConnected.value = '';
+  closeHerTools();
   if (chat.streams[id]) {
     chat.stop(id);
     for (let i = 0; i < 40 && chat.streams[id]; i += 1) await sleep(50);
@@ -231,23 +235,23 @@ async function herTurn(task: 'heart-open' | 'heart-chat', target?: string): Prom
   const opts = { agent: HEART_AGENT, task: { name: task, input }, allowedTags: replyTags(), flags: replyFlags(), onParsed };
   const msgId = target ? await chat.regenerate(id, target, opts) : await chat.generate(id, undefined, opts);
   const msg = msgId ? chat.list(id).find((m) => m.id === msgId) : undefined;
-  if (!msg) return failed;
-  // 重做气泡里这句走这里；早先说过的、连着麦、离开了的照平常重做
-  chat.howToRedo(msg.id, () => (alive && !link.state.on && herLine.said.value.id === msg.id ? herTurn(task, msg.id) : null));
-  if (!target && msg.text.trim()) herLine.show(msg);
+  if (!msg) return;
+  herTasks.set(msg.id, task);
+  if (!target) herMsgId.value = msg.id;
   if (msg.meta.interrupted || msg.meta.error) {
     if (msg.meta.error) herIssue.value = `${her.value.name}没${target ? '重新写成' : '回上'}：${msg.meta.error}`;
-    if (target) chat.revertSwipe(id, msg.id);
-    return failed;
+    if (target) {
+      chat.revertSwipe(id, msg.id);
+      herLine.value = msg.text;
+    }
+    return;
   }
   herIssue.value = '';
-  // 重做的不算多说了一句（不催着换图）
+  herLine.value = msg.text;
+  // 重新生成的不算多说了一句（不催着换图）
   if (!target) noteReply();
   void direct(msg.text, tl, msg.id);
-  return { ok: true };
 }
-let alive = true;
-onBeforeUnmount(() => (alive = false));
 
 const text = ref('');
 async function sendText() {
@@ -255,7 +259,9 @@ async function sendText() {
   const id = chatId.value;
   if (!t || !id || stream.value) return;
   text.value = '';
-  myLine.show(chat.push(id, 'user', [{ type: 'text', text: t }], { meta: { scene: 'heart' } }));
+  myLine.value = t;
+  myLineUntil.value = Date.now() + 40_000;
+  chat.push(id, 'user', [{ type: 'text', text: t }], { meta: { scene: 'heart' } });
   await herTurn('heart-chat');
 }
 
@@ -300,9 +306,11 @@ const link = useMicLink({
   allowedTags: replyTags,
   onTurnStart: () => void newTimeline('speech'),
   onParsed,
-  onReply: (t, messageId, again) => {
-    herLine.show(messageId);
-    if (!again) noteReply();
+  onReply: (t, messageId) => {
+    herLine.value = t;
+    herMsgId.value = messageId;
+    closeHerTools();
+    noteReply();
     void direct(t, timeline, messageId);
   },
   input: (kind, info) =>
@@ -340,19 +348,63 @@ function switchInput() {
 }
 
 // —— 气泡：她最近说的那句、你刚说的 ——
+const lastCaption = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
+const lastYou = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'you')?.text ?? '');
 const voiceOn = computed(() => inputMode.value === 'voice' && link.state.on);
-const shownLine = computed<Said>(() => {
-  if (voiceOn.value && link.lastHer.value.text) return link.lastHer.value;
-  return streaming.value?.text ? saidOf(streaming.value) : herLine.said.value;
+const shownLine = computed(() => {
+  if (voiceOn.value && lastCaption.value) return lastCaption.value;
+  return streamingText.value || herLine.value;
 });
-const herTyping = computed(() => (!!stream.value && !streaming.value?.text) || link.state.her === 'thinking');
-const shownMine = computed<Said>(() => (voiceOn.value ? link.lastYou.value : myLine.said.value));
+const herTyping = computed(() => (!!stream.value && !streamingText.value) || link.state.her === 'thinking');
+const shownMine = computed(() => (voiceOn.value ? lastYou.value : myLine.value && now.value < myLineUntil.value ? myLine.value : ''));
 
-// —— 点气泡：编辑、重做、删除、切换备选回复（SaidLine），还有看这一次说过的话 ——
+// —— 点她的气泡：改这句、重新生成、切换备选回复、看这一次说过的话 ——
+/** 气泡里那句对应的消息（打字时她回的、连麦时她说完的那条） */
+const herMsg = computed(() => (herMsgId.value ? chat.list(chatId.value).find((m) => m.id === herMsgId.value) : undefined));
+/** 能改、能重新生成：气泡里显示的就是这条消息（不在连麦、没在写） */
+const herEditable = computed(() => !voiceOn.value && !stream.value && !!herMsg.value?.text && herLine.value === herMsg.value.text);
+const herTask = computed(() => (herMsg.value ? herTasks.get(herMsg.value.id) : undefined));
+const herTools = ref(false);
+const editingHer = ref(false);
+function closeHerTools() {
+  herTools.value = false;
+  editingHer.value = false;
+}
+function onHerBubble() {
+  if (herEditable.value) herTools.value = !herTools.value;
+  else logOpen.value = true;
+}
+function startHerEdit() {
+  herTools.value = false;
+  editingHer.value = true;
+}
+function saveHerEdit(t: string) {
+  const m = herMsg.value;
+  editingHer.value = false;
+  if (!m) return;
+  chat.editMessage(chatId.value, m.id, t);
+  herLine.value = m.text;
+}
+function regenerateHer() {
+  const m = herMsg.value;
+  const task = herTask.value;
+  if (!m || !task || stream.value) return;
+  void herTurn(task, m.id);
+}
+function swipeHer(dir: 1 | -1) {
+  const m = herMsg.value;
+  if (!m) return;
+  chat.swipe(chatId.value, m.id, dir);
+  herLine.value = m.text;
+}
 function openLog() {
-  closeSaid();
+  closeHerTools();
   logOpen.value = true;
 }
+// 换成连麦、开始写下一句时收起
+watch(herEditable, (ok) => {
+  if (!ok) closeHerTools();
+});
 
 /** 这一次说过的话（点她的气泡展开） */
 const logOpen = ref(false);
@@ -626,7 +678,7 @@ onBeforeUnmount(() => {
           </svg>
         </div>
 
-        <!-- 左上：她是谁、在哪，没接通之类的提示，她说的话挂在下面（点一下编辑、重做、删除、看这一次说过的） -->
+        <!-- 左上：她是谁、在哪，没接通之类的提示，她说的话挂在下面（点一下能改、重新生成、看这一次说过的） -->
         <div v-if="!logOpen" class="her-col">
           <div class="her-card">
             <Avatar :character="her" :size="26" live />
@@ -640,11 +692,29 @@ onBeforeUnmount(() => {
             <span class="flex-1 min-w-0">{{ n.text }}</span>
             <button v-if="n.action" type="button" class="text-accent-ink shrink-0" @click="n.action.run()">{{ n.action.label }}</button>
           </div>
-          <StudyBubble v-if="shownLine.text || herTyping" side="her" :said="shownLine" :typing="herTyping" :label="`${her.name}说的`" data-testid="heart-her-line" @busy="logOpen = true">
-            <template #more>
-              <button type="button" class="tool" @click="openLog"><span class="i-lucide-scroll-text" />说过的话</button>
-            </template>
-          </StudyBubble>
+          <div v-if="editingHer && herMsg" class="her-edit" data-testid="heart-her-edit">
+            <MessageEditor :text="herMsg.text" :mine="false" @save="saveHerEdit" @cancel="editingHer = false" />
+          </div>
+          <StudyBubble
+            v-else-if="shownLine || herTyping"
+            side="her"
+            :text="shownLine"
+            :typing="herTyping"
+            :label="herEditable ? `${her.name}说的这句：点一下改、重新生成` : '看这一次说过的话'"
+            :aria-expanded="herEditable ? herTools : undefined"
+            data-testid="heart-her-line"
+            @click="onHerBubble"
+          />
+          <div v-if="herTools && herEditable && !editingHer" class="her-tools" role="toolbar" :aria-label="`${her.name}说的这句`" data-testid="heart-her-tools">
+            <button type="button" class="tool" data-testid="heart-her-edit-btn" @click="startHerEdit"><span class="i-lucide-pencil" />改</button>
+            <button v-if="herTask" type="button" class="tool" data-testid="heart-her-regen" @click="regenerateHer"><span class="i-lucide-refresh-cw" />重新生成</button>
+            <span v-if="herMsg && herMsg.swipes.length > 1" class="swipes">
+              <button type="button" class="tool icon" aria-label="上一个回复" @click="swipeHer(-1)"><span class="i-lucide-chevron-left" /></button>
+              <span class="num">{{ herMsg.swipeIndex + 1 }}/{{ herMsg.swipes.length }}</span>
+              <button type="button" class="tool icon" aria-label="下一个回复" @click="swipeHer(1)"><span class="i-lucide-chevron-right" /></button>
+            </span>
+            <button type="button" class="tool" @click="openLog"><span class="i-lucide-scroll-text" />说过的话</button>
+          </div>
         </div>
 
         <!-- 这一次说过的话 -->
@@ -657,16 +727,14 @@ onBeforeUnmount(() => {
             <p v-if="!transcript.length" class="text-[12.5px] text-ink-3 m-0">还没有说话</p>
             <div v-for="m in transcript" :key="m.id" class="log-row" :class="m.role === 'user' ? 'me' : 'her'">
               <span class="who">{{ m.role === 'user' ? userName : her.name }}<template v-if="m.meta.cue"> · {{ m.meta.cue }}</template></span>
-              <SaidLine v-slot="{ text: line, waiting, can, tap }" :said="saidOf(m)" :side="m.role === 'user' ? 'me' : 'her'" class="what-col">
-                <span class="what" :class="{ can }" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">{{ waiting ? '……' : line }}</span>
-              </SaidLine>
+              <span class="what">{{ m.text }}</span>
             </div>
           </div>
         </Transition>
 
         <!-- 右下角：你刚说的（心跳那条上面） -->
-        <div v-if="!logOpen && shownMine.text" class="talk">
-          <StudyBubble side="me" :said="shownMine" label="你刚说的" />
+        <div v-if="!logOpen && shownMine" class="talk">
+          <StudyBubble side="me" :text="shownMine" label="你刚说的" />
         </div>
 
         <!-- 音乐：从右上角往下展开，点空白处收起 -->
@@ -936,6 +1004,56 @@ onBeforeUnmount(() => {
     0 1px 2px rgba(0, 0, 0, 0.75),
     0 0 6px rgba(0, 0, 0, 0.45);
 }
+/* 点她的气泡：改、重新生成、切换备选回复 */
+.her-edit {
+  width: 100%;
+}
+.her-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  animation: rise 0.2s var(--ease) both;
+}
+.her-tools .tool,
+.her-tools .swipes {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 99px;
+  background: var(--veil);
+  border: 1px solid var(--glass-line);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--ink);
+  font-size: 12.5px;
+  box-shadow: var(--shadow-sm);
+}
+.her-tools .swipes {
+  padding: 0 2px;
+  gap: 0;
+}
+/* 切换备选回复：‹ n/m › 放在一个胶囊里 */
+.her-tools .swipes .tool.icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.her-tools .num {
+  min-width: 2.2em;
+  text-align: center;
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
 .talk {
   position: absolute;
   left: 22%;
@@ -1041,10 +1159,8 @@ onBeforeUnmount(() => {
   font-size: 11.5px;
   color: var(--ink-3);
 }
-.what-col {
-  max-width: 88%;
-}
 .log-row .what {
+  max-width: 88%;
   font-size: 14px;
   line-height: 1.6;
   white-space: pre-wrap;

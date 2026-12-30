@@ -2,47 +2,35 @@
 import { hasMath } from '@app/shared';
 import { computed } from 'vue';
 import RichText from '@/components/common/RichText.vue';
-import SaidLine from '@/components/scene/SaidLine.vue';
-import { NOTHING, type Said } from '@/composables/useSaid';
 
 /**
- * 专注画面里的半透明对话气泡（陪伴学习、健身、吃饭、心跳）。
- * - her：她说的话，挂在左上角她的任务卡下面，左上角是尖的（像从卡片里说出来）；
+ * 专注画面里的半透明对话气泡。
+ * - her：她说的话，挂在左上角她的任务卡下面，左上角是尖的（像从卡片里说出来）；点了去聊天接着聊（to）；
  * - me：你这边（"我卡住了"、你刚说的话），挂在右下角你的任务卡上面，右下角是尖的。
- * 给了 said：点一下编辑、重做、删除（SaidLine），#more 往那一排后面加按钮，她正在说、正在写时点了发 busy；
- * 没给 said 是普通按钮（"我卡住了"），内容放插槽里，点了发 click。
  * 在想时显示三个点；有公式时用 KaTeX 显示。
  */
-defineOptions({ inheritAttrs: false });
-const props = withDefaults(defineProps<{ side: 'her' | 'me'; said?: Said; typing?: boolean; label?: string }>(), {
-  said: undefined,
+const props = withDefaults(defineProps<{ side: 'her' | 'me'; text?: string; typing?: boolean; to?: string; label?: string }>(), {
+  text: '',
   typing: false,
+  to: undefined,
   label: undefined,
 });
-defineEmits<{ (e: 'click'): void; (e: 'busy'): void }>();
-const line = computed(() => props.said ?? NOTHING);
+defineEmits<{ (e: 'click'): void }>();
+const math = computed(() => !!props.text && hasMath(props.text));
 </script>
 
 <template>
-  <button v-if="!said && !typing" type="button" class="bubble" :class="side" :aria-label="label" v-bind="$attrs" @click="$emit('click')"><slot /></button>
-  <SaidLine v-else :said="line" :side="side" @busy="$emit('busy')">
-    <template #default="{ text, waiting, can, open, tap }">
-      <button
-        type="button"
-        class="bubble"
-        :class="[side, { idle: !can }]"
-        :aria-label="can ? `${label ?? '这句话'}：${text}。点一下编辑、重做、删除` : undefined"
-        :aria-expanded="can ? open : undefined"
-        v-bind="$attrs"
-        @click="tap"
-      >
-        <span v-if="waiting || (typing && !text)" class="dots" aria-label="在想"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
-        <RichText v-else-if="hasMath(text)" :text="text" />
-        <template v-else>{{ text }}</template>
-      </button>
-    </template>
-    <template v-if="$slots.more" #more><slot name="more" /></template>
-  </SaidLine>
+  <RouterLink v-if="to" :to="to" class="bubble" :class="side" :aria-label="label">
+    <span v-if="typing && !text" class="dots" aria-label="在想"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
+    <RichText v-else-if="math" :text="text" />
+    <template v-else>{{ text }}</template>
+  </RouterLink>
+  <button v-else type="button" class="bubble" :class="side" :aria-label="label" @click="$emit('click')">
+    <slot>
+      <RichText v-if="math" :text="text" />
+      <template v-else>{{ text }}</template>
+    </slot>
+  </button>
 </template>
 
 <style scoped>
@@ -65,9 +53,6 @@ const line = computed(() => props.said ?? NOTHING);
   box-shadow: var(--shadow-sm);
   animation: rise 0.3s var(--ease) both;
   overscroll-behavior: contain;
-}
-.bubble.idle {
-  cursor: default;
 }
 .bubble.her {
   border-radius: 4px 16px 16px 16px;

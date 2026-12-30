@@ -22,7 +22,6 @@ import { useHealthStore } from '@/stores/health';
 import { useHomeStore } from '@/stores/home';
 import { sleep } from '@/utils/id';
 import { clock, hhmm } from '@/utils/time';
-import { saidOf, useSaidLine, type Said } from '@/composables/useSaid';
 
 /**
  * 共同的家（设计文档 §9.12）：你和她的家。开了家务系统时，按你人设里的家务排今天要做的：
@@ -157,12 +156,17 @@ const llmIssue = computed(() => {
   return c.live ? '' : `「共同的家」还没接通：${c.reason}。照样能勾，${her.value.pronoun}先不说话`;
 });
 const notConnected = ref('');
-const herLine = useSaidLine(() => chatId.value);
+const herLine = ref('');
 const stream = computed(() => (chatId.value ? chat.streams[chatId.value] : undefined));
-const streaming = computed(() => (stream.value ? chat.list(chatId.value).find((m) => m.id === stream.value!.messageId) : undefined));
+const streamingText = computed(() => (stream.value ? (chat.list(chatId.value).find((m) => m.id === stream.value!.messageId)?.text ?? '') : ''));
 /** 你刚说的那句：在输入框上面右边冒一会儿（同陪伴学习、心跳） */
 const MINE_MS = 25_000;
-const myLine = useSaidLine(() => chatId.value, { who: 'you', ttl: MINE_MS });
+const myLine = ref('');
+const myLineUntil = ref(0);
+function sayMine(t: string) {
+  myLine.value = t;
+  myLineUntil.value = Date.now() + MINE_MS;
+}
 
 function remainingText(): string {
   const left = items.value.filter((it) => it.mark.status !== 'done' && !it.early);
@@ -192,14 +196,14 @@ async function settle() {
 async function reply(task: string, lines: string[], userText?: string, cue?: string): Promise<boolean> {
   if (!chatId.value) return false;
   if (!userText) await settle();
-  const r = await chat.sceneReply(chatId.value, { task, input: lines.filter(Boolean).join('\n'), userText, cue, onSaid: (m) => myLine.show(m) });
+  const r = await chat.sceneReply(chatId.value, { task, input: lines.filter(Boolean).join('\n'), userText, cue });
   if (!r.ok) {
     if (r.notConnected) notConnected.value = r.reason;
     else if (!/还在回上一句/.test(r.reason)) showToast(r.reason);
     return false;
   }
   notConnected.value = '';
-  herLine.show(r.message);
+  herLine.value = r.message.text;
   return true;
 }
 
@@ -303,6 +307,7 @@ async function sendText() {
   }
   if (stream.value) return;
   text.value = '';
+  sayMine(t);
   const it = doing.value;
   await reply('chore-chat', [it ? `${userName.value}正在做：${it.label}（做了 ${Math.max(1, Math.round(elapsedSec.value / 60))} 分钟）` : `${userName.value}没在做家务，在家里跟你聊天`, nowLine(), progressLine()], t, it ? it.label : '在家');
 }
@@ -343,10 +348,6 @@ const link = useMicLink({
     kind === 'open'
       ? `${info.context}你们刚连上麦，${userName.value}一边做家务一边跟你说话。先开口说第一句，1–2 个短句。`
       : `${info.context}连麦中（已经连了 ${info.linked}）。回${userName.value}刚才说的话。`,
-  onReply: (_text, messageId) => {
-    notConnected.value = '';
-    herLine.show(messageId);
-  },
 });
 /** 连麦的按钮：没连时连上，连着时挂断 */
 function toggleLink() {
@@ -355,13 +356,15 @@ function toggleLink() {
 }
 
 // —— 她的那句话（上面的气泡）：连麦时是她最近说的那句，平时是最近一次回复；在回你时只留三个点 ——
+const lastCaption = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
+const lastYou = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'you')?.text ?? '');
 /** 你那边的气泡：连麦时是你最近说的那句，平时是刚打的那句（冒一会儿） */
-const shownMine = computed<Said>(() => (link.state.on ? link.lastYou.value : myLine.said.value));
-const shownLine = computed<Said | string>(() => {
-  if (link.lastHer.value.text) return link.lastHer.value;
-  if (streaming.value?.text) return saidOf(streaming.value);
+const shownMine = computed(() => (link.state.on ? lastYou.value : myLine.value && elapsedNow.value < myLineUntil.value ? myLine.value : ''));
+const shownLine = computed(() => {
+  if (link.state.on && lastCaption.value) return lastCaption.value;
+  if (streamingText.value) return streamingText.value;
   if (stream.value) return '';
-  if (herLine.value) return herLine.said.value;
+  if (herLine.value) return herLine.value;
   if (!enabled.value) return '';
   if (allDone.value) return '今天的家务都做完啦，过来让我抱一下～';
   if (doing.value) return `在${doing.value.chore.name}呀，我陪着你。`;
@@ -396,7 +399,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SceneShell scene-id="home" backdrop="living" :line="shownLine" :mine="enabled && doing ? shownMine : ''" :typing="!!stream && !streaming?.text" :layout-key="figureKey">
+  <SceneShell scene-id="home" backdrop="living" :line="shownLine" :mine="enabled && doing ? shownMine : ''" :typing="!!stream && !streamingText" :layout-key="figureKey">
     <template #actions>
       <RouterLink :to="settingsLink" class="pill-btn" aria-label="家务设置"><span class="i-lucide-settings-2" /></RouterLink>
     </template>

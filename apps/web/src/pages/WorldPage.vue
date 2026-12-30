@@ -18,7 +18,6 @@ import { useRhythmStore } from '@/stores/rhythm';
 import { useWeatherStore } from '@/stores/weather';
 import { screenState } from '@/screen';
 import { hhmm } from '@/utils/time';
-import { chatRoute } from '@/utils/chatRoute';
 
 /**
  * 像素小镇主题的"地图"页签（首页）：上面是她的像素小镇，下面是"此刻"和一键直达的活动。
@@ -152,7 +151,7 @@ function openLoc(l: MapLocation) {
 const whoHere = computed(() => chars.list.filter((c) => c.locationId === selectedLoc.value?.id));
 function openChat(c: Character) {
   const ch = chat.chatOfCharacter(c.id);
-  if (ch) void router.push(chatRoute(ch.id));
+  if (ch) void router.push(`/chat/${ch.id}`);
 }
 // 回到这一页时镜头复位
 watch(

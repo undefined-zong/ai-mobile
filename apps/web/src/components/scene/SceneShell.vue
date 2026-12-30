@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { previewImages } from '@/services/imageViewer';
 import { getLocation, getScene, hasMath, type BackgroundPlace, type PokeHotspot, type TimeOfDay } from '@app/shared';
-import SaidLine from './SaidLine.vue';
-import { NOTHING, type Said } from '@/composables/useSaid';
 import { showToast } from 'vant';
 import { computed, inject, nextTick, onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import Avatar from '@/components/common/Avatar.vue';
@@ -10,7 +8,6 @@ import RichText from '@/components/common/RichText.vue';
 import StageView from '@/components/stage/StageView.vue';
 import { adjustFigureLayout, backdropAt, backgroundPlaceAt, baseFigureLayout, figureSpotLabel, SCENE_LOCATION, titleAt } from './location';
 import { goBack } from '@/router';
-import { chatRoute } from '@/utils/chatRoute';
 import { screenState } from '@/screen';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
@@ -21,8 +18,7 @@ import { useRhythmStore } from '@/stores/rhythm';
 /**
  * 所有场景共用的外壳：背景 + 立绘 + 顶栏 + 她的一句话 + 底部场景面板（插槽）。
  * 场景只需要写面板，并告诉外壳用什么服装、姿势、表情；背景和标题默认跟着地图上的地点走。
- * 回复留在场景里阅读；顶栏的聊天记录进的是聊天气泡（chatRoute），不进剧场。
- * line、mine 给 Said（composables/useSaid.ts）：点气泡编辑、重做、删除（SaidLine）；给字符串的是界面自己写的一句，不在聊天里，点了没有操作。
+ * 回复留在场景里阅读；顶栏的聊天记录入口沿用聊天里选择的显示模式。
  * art：这一刻画好的图（生图）。有图时盖在背景和立绘上面、淡入；还没画好时照常显示立绘（设计文档 §10.3）。点图看大图。
  * drawing：正在画（顶栏右边转圈，文字给读屏和长按提示）。
  * bare：外壳只给背景、立绘和顶栏，她的话、面板、画好的图都由场景自己在 overlay 里摆（陪伴学习的分屏和专注画面）。
@@ -47,9 +43,9 @@ const props = withDefaults(
     expression?: string;
     outfit?: string;
     pose?: string;
-    line?: string | Said;
+    line?: string;
     /** 你刚说的那句：浮在面板上沿右边的气泡 */
-    mine?: string | Said;
+    mine?: string;
     typing?: boolean;
     hideFigure?: boolean;
     /** 面板占满顶栏以下（一起看书翻开书时）：她的那句话放进面板顶上，不压在书页上 */
@@ -85,10 +81,7 @@ const chat = useChatStore();
 const scene = computed(() => getScene(props.sceneId));
 const location = inject(SCENE_LOCATION, ref(null));
 const character = computed(() => chars.byId(app.activeCharacterId) ?? chars.list[0]!);
-const chatLink = computed(() => chatRoute(chat.chatOfCharacter(character.value.id)?.id ?? ''));
-const asSaid = (x: string | Said | undefined): Said => (typeof x === 'string' ? { ...NOTHING, text: x } : (x ?? NOTHING));
-const herSaid = computed(() => asSaid(props.line));
-const mineSaid = computed(() => asSaid(props.mine));
+const chatLink = computed(() => `/chat/${chat.chatOfCharacter(character.value.id)?.id}`);
 
 /** 怎么在一起：连线（你在你那儿）/ 去她那（坐她旁边）/ 带她来（她在你那边） */
 const real = useRealWorldStore();
@@ -151,11 +144,11 @@ track(panelEl, panelH);
 track(mineEl, mineH);
 onBeforeUnmount(() => sizeObserver?.disconnect());
 /** 限了高的她那句停在哪：面板最高时的上沿，你刚说的那句顶得更高时停在它上面 */
-const cappedBottom = computed(() => (mineSaid.value.text && mineH.value ? `max(calc(var(--panel-max) + 10px), ${panelH.value + 10 + mineH.value + 8}px)` : undefined));
+const cappedBottom = computed(() => (props.mine && mineH.value ? `max(calc(var(--panel-max) + 10px), ${panelH.value + 10 + mineH.value + 8}px)` : undefined));
 /** 限了高的气泡：原本就停在最底下时，流式长出来的字跟着往下滚；往上翻着看的时候不打扰 */
 const sayEl = ref<HTMLElement | null>(null);
 watch(
-  () => herSaid.value.text,
+  () => props.line,
   () => {
     const el = sayEl.value;
     if (!props.capLine || !el || el.scrollHeight - el.scrollTop - el.clientHeight > 8) return;
@@ -209,72 +202,31 @@ watch(
         <slot name="actions" />
       </header>
       <div
-        v-if="!bare && !fill && (herSaid.text || typing)"
+        v-if="!bare && !fill && (line || typing)"
         class="companion"
         :class="{ capped: capLine }"
         :style="capLine && cappedBottom ? { bottom: cappedBottom } : undefined"
         :aria-busy="typing"
       >
         <Avatar :character="character" :size="30" live />
-        <SaidLine v-slot="{ text, waiting, can, open, tap }" :said="herSaid" class="said-col">
-          <div
-            ref="sayEl"
-            class="say"
-            :class="{ can }"
-            :role="can ? 'button' : undefined"
-            :tabindex="can ? 0 : undefined"
-            :aria-expanded="can ? open : undefined"
-            :title="can ? '点一下编辑、重做、删除' : undefined"
-            data-testid="scene-line"
-            @click="tap"
-            @keydown.enter="tap"
-          >
-            <template v-if="!waiting">
-              <RichText v-if="hasMath(text)" :text="text" />
-              <template v-else>{{ text }}</template>
-            </template>
-            <span v-if="typing || waiting" class="inline-flex gap-1 text-accent-ink" role="status" :aria-label="`${character.name}正在回复`"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
-          </div>
-        </SaidLine>
+        <div ref="sayEl" class="say">
+          <RichText v-if="line && hasMath(line)" :text="line" />
+          <template v-else>{{ line }}</template>
+          <span v-if="typing" class="inline-flex gap-1 text-accent-ink" role="status" :aria-label="`${character.name}正在回复`"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
+        </div>
       </div>
-      <div v-if="!bare && !fill && mineSaid.text" ref="mineEl" class="mine" :style="{ bottom: `${panelH + 10}px` }">
-        <SaidLine v-slot="{ text, can, open, tap }" :said="mineSaid" side="me">
-          <div
-            class="say me"
-            :class="{ can }"
-            aria-label="你刚说的"
-            :role="can ? 'button' : undefined"
-            :tabindex="can ? 0 : undefined"
-            :aria-expanded="can ? open : undefined"
-            data-testid="scene-mine"
-            @click="tap"
-            @keydown.enter="tap"
-          >{{ text }}</div>
-        </SaidLine>
+      <div v-if="!bare && !fill && mine" ref="mineEl" class="mine" :style="{ bottom: `${panelH + 10}px` }">
+        <div class="say me" aria-label="你刚说的">{{ mine }}</div>
       </div>
       <slot name="overlay" />
       <section v-if="!bare" ref="panelEl" class="panel" :class="{ fill }">
-        <div v-if="fill && (herSaid.text || typing)" class="companion in-panel" :aria-busy="typing">
+        <div v-if="fill && (line || typing)" class="companion in-panel" :aria-busy="typing">
           <Avatar :character="character" :size="26" live />
-          <SaidLine v-slot="{ text, waiting, can, open, tap }" :said="herSaid" class="said-col">
-            <div
-              class="say"
-              :class="{ can }"
-              :role="can ? 'button' : undefined"
-              :tabindex="can ? 0 : undefined"
-              :aria-expanded="can ? open : undefined"
-              :title="can ? '点一下编辑、重做、删除' : undefined"
-              data-testid="scene-line"
-              @click="tap"
-              @keydown.enter="tap"
-            >
-              <template v-if="!waiting">
-                <RichText v-if="hasMath(text)" :text="text" />
-                <template v-else>{{ text }}</template>
-              </template>
-              <span v-if="typing || waiting" class="inline-flex gap-1 text-accent-ink" role="status" :aria-label="`${character.name}正在回复`"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
-            </div>
-          </SaidLine>
+          <div class="say">
+            <RichText v-if="line && hasMath(line)" :text="line" />
+            <template v-else>{{ line }}</template>
+            <span v-if="typing" class="inline-flex gap-1 text-accent-ink" role="status" :aria-label="`${character.name}正在回复`"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
+          </div>
         </div>
         <slot />
       </section>
@@ -393,15 +345,8 @@ watch(
   gap: 8px;
   animation: rise 0.3s var(--ease) both;
 }
-/* 气泡和点开以后那一排（SaidLine） */
-.said-col {
-  max-width: calc(100% - 40px);
-}
-.say.can {
-  cursor: pointer;
-}
 .say {
-  max-width: 100%;
+  max-width: calc(100% - 40px);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -438,16 +383,9 @@ watch(
   bottom: calc(var(--panel-max) + 10px);
   pointer-events: none;
 }
-.companion.capped .said-col {
-  /* 屏幕特别矮时也留三行；点开时加上下面那一排 */
-  max-height: max(100%, 70px);
-}
-.companion.capped .said-col.open {
-  max-height: max(100%, 110px);
-}
 .companion.capped .say {
-  flex: 0 1 auto;
-  min-height: 0;
+  /* 屏幕特别矮时也留三行 */
+  max-height: max(100%, 4.8em);
   overflow-y: auto;
   overscroll-behavior: contain;
   pointer-events: auto;

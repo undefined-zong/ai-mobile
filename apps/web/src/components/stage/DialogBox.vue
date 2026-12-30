@@ -3,8 +3,6 @@ import { characterPronoun, type Character } from '@app/shared';
 import { nextTick, ref, watch } from 'vue';
 import ErrorDetails from '@/components/common/ErrorDetails.vue';
 import { splitActions } from '@/utils/messagePreview';
-import SaidLine from '@/components/scene/SaidLine.vue';
-import { NOTHING, type Said } from '@/composables/useSaid';
 
 /**
  * 视觉小说式对话框：名字、正文（流式时带光标）、选项、工具条、回复输入。
@@ -15,8 +13,6 @@ const props = withDefaults(
     name: string;
     character?: Character;
     text: string;
-    /** 正文是聊天里的哪条：点一下编辑、重做、删除 */
-    said?: Said;
     streaming?: boolean;
     thinking?: boolean;
     choices?: string[];
@@ -28,7 +24,7 @@ const props = withDefaults(
     /** 正文最高多高（CSS 长度），超出在框里滚动 */
     maxHeight?: string;
   }>(),
-  { said: undefined, streaming: false, thinking: false, choices: () => [], voiceOn: false, autoOn: false, showTools: true, error: '', maxHeight: '30dvh' },
+  { streaming: false, thinking: false, choices: () => [], voiceOn: false, autoOn: false, showTools: true, error: '', maxHeight: '30dvh' },
 );
 const emit = defineEmits<{
   (e: 'reply', text: string): void;
@@ -94,13 +90,11 @@ function submit() {
           <span class="typing-dot !w-1 !h-1" /><span class="typing-dot !w-1 !h-1" /><span class="typing-dot !w-1 !h-1" />
         </span>
       </div>
-      <SaidLine v-slot="{ text: shown, can, open, tap }" :said="said ?? { ...NOTHING, text }" wide>
-        <p ref="line" class="line" :class="{ 'stream-caret': streaming && !thinking }" :style="{ maxHeight }" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" :aria-expanded="can ? open : undefined" data-testid="stage-line" @scroll.passive="onLineScroll" @click="tap" @keydown.enter="tap">
-          <template v-for="(s, i) in splitActions(shown)" :key="i">
-            <span :class="{ action: s.action }">{{ s.text }}</span>
-          </template>
-        </p>
-      </SaidLine>
+      <p ref="line" class="line" :class="{ 'stream-caret': streaming && !thinking }" :style="{ maxHeight }" @scroll.passive="onLineScroll">
+        <template v-for="(s, i) in splitActions(text)" :key="i">
+          <span :class="{ action: s.action }">{{ s.text }}</span>
+        </template>
+      </p>
       <ErrorDetails v-if="error" :detail="error" title="回复失败（切到聊天模式可以重新生成）" max-height="160px" />
       <div v-if="replying" class="reply">
         <input

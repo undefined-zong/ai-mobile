@@ -6,14 +6,12 @@ import MindArt from '@/components/mind/MindArt.vue';
 import MindSheet from '@/components/mind/MindSheet.vue';
 import MindTop from '@/components/mind/MindTop.vue';
 import '@/components/mind/mind.css';
-import { counselorOf, detectiveShare, takeShare, talk, talkHow, talkMessages, type TalkShare, type TalkTask } from '@/services/mind';
+import { counselorOf, detectiveShare, takeShare, talk, talkMessages, type TalkShare, type TalkTask } from '@/services/mind';
 import { useAiStore } from '@/stores/ai';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { useMindStore } from '@/stores/mind';
 import { splitActions } from '@/utils/messagePreview';
-import SaidLine from '@/components/scene/SaidLine.vue';
-import { saidOf } from '@/composables/useSaid';
 
 /**
  * 心理 → 找Ta聊聊（AI 心理咨询，设计文档 §9.20）：和你选的那个角色说话，Ta看得到你在心理里记下的一切。
@@ -98,14 +96,12 @@ function shareRecent() {
         </div>
         <div v-for="m in msgs" :key="m.id" class="talk-row" :class="m.role === 'user' ? 'mine' : 'her'">
           <Avatar v-if="m.role !== 'user'" :character="her" :size="34" class="talk-av" />
-          <SaidLine v-slot="{ text, waiting, can, open, tap }" :said="saidOf(m)" :side="m.role === 'user' ? 'me' : 'her'" :how="talkHow" class="talk-said">
-            <div class="bubble" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" :aria-expanded="can ? open : undefined" @click="tap" @keydown.enter="tap">
-              <span v-if="!text || waiting" class="dots"><i /><i /><i /></span>
-              <template v-else>
-                <span v-for="(s, i) in splitActions(text)" :key="i" :class="{ act: s.action }">{{ s.text }}</span>
-              </template>
-            </div>
-          </SaidLine>
+          <div class="bubble">
+            <span v-if="!m.text" class="dots"><i /><i /><i /></span>
+            <template v-else>
+              <span v-for="(s, i) in splitActions(m.text)" :key="i" :class="{ act: s.action }">{{ s.text }}</span>
+            </template>
+          </div>
         </div>
         <div v-if="stream?.thinking && !msgs.some((m) => m.id === stream?.messageId)" class="talk-row her">
           <Avatar :character="her" :size="34" class="talk-av" />
@@ -162,11 +158,8 @@ function shareRecent() {
 .talk-av {
   flex-shrink: 0;
 }
-.talk-said {
-  max-width: 78%;
-}
 .bubble {
-  max-width: 100%;
+  max-width: 78%;
   padding: 11px 15px;
   border-radius: 22px;
   font-size: 16px;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { previewImages } from '@/services/imageViewer';
 import { shotViewerImage } from '@/services/redraw';
-import type { BackgroundPlace, Message, PresetUseId } from '@app/shared';
+import type { BackgroundPlace, PresetUseId } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, inject, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -27,9 +27,6 @@ import { useGalleryStore, type GalleryItem } from '@/stores/gallery';
 import { useRhythmStore } from '@/stores/rhythm';
 import { sleep } from '@/utils/id';
 import { clock, hhmm } from '@/utils/time';
-import SaidLine from '@/components/scene/SaidLine.vue';
-import { useSaidLine, type Said } from '@/composables/useSaid';
-import { splitSentences } from '@app/ai';
 
 /**
  * 哄睡（设计文档 §9.4）：先在卧室里选怎么睡，再进入全屏的画面。三种：
@@ -122,15 +119,7 @@ const voiceError = ref('');
 
 // —— 她说话：同一时间只有一段（连麦里回你、低语、故事、场景里的台词、晚安） ——
 const level = ref(0);
-/** 她说的那句（卧室里的气泡、晚安）；重做好了照样小声念出来 */
-const line = useSaidLine(() => chatId.value, {
-  redone: (m) => {
-    if (mode.value !== 'home' && !night.value) return;
-    const q = newSpeech();
-    q.pushAll(splitSentences(m.text));
-    q.end();
-  },
-});
+const line = ref('');
 const writing = ref(false);
 let speech: SpeechQueue | null = null;
 /** 新开一段她的声音，停掉正在说的那段；她说话时白噪音和音乐压低，说完回来 */
@@ -187,7 +176,7 @@ async function askHer(
   task: string,
   input: string,
   opts: { userText?: string; cue?: string; use?: PresetUseId; flags?: string[]; onText(full: string): void },
-): Promise<{ text: string; interrupted: boolean; message: Message } | null> {
+): Promise<{ text: string; interrupted: boolean } | null> {
   if (!chatId.value) return null;
   voiceError.value = '';
   lastFail = '';
@@ -195,7 +184,7 @@ async function askHer(
   writing.value = true;
   const r = await chat.sceneReply(chatId.value, { task, input, userText: opts.userText, cue: opts.cue, use: opts.use, flags: opts.flags, allowedTags: ['expr'], onText: opts.onText });
   writing.value = false;
-  if (r.ok) return { text: r.message.text, interrupted: !!r.message.meta.interrupted, message: r.message };
+  if (r.ok) return { text: r.message.text, interrupted: !!r.message.meta.interrupted };
   lastFail = r.reason;
   // 没接通的原因在提示条里
   if (!r.notConnected) line.value = `（${r.reason}）`;
@@ -217,7 +206,7 @@ async function herSays(task: string, input: string, opts: { cue?: string; speedF
     q.stop();
     return;
   }
-  line.show(r.message);
+  line.value = r.text;
   if (!q.stopped) q.pushAll(stream.flush(r.text));
   q.end();
   await q.drained();
@@ -682,6 +671,7 @@ const linkIssues = computed(() => {
   else if (s.sttIssue) out.push({ text: s.sttIssue, to: '/me/api?feature=stt', icon: 'i-lucide-ear-off' });
   return out;
 });
+const lastHerCaption = computed(() => [...link.state.captions].reverse().find((c) => c.who === 'her')?.text ?? '');
 /** 故事里：开着麦、真的在听 */
 const listening = computed(() => link.state.on && link.state.input === 'auto');
 /** 在点击里调用：麦克风权限要用户点过 */
@@ -760,7 +750,7 @@ function snap() {
     showToast('正在画上一张，等一下');
     return;
   }
-  const said = link.lastHer.value.text;
+  const said = lastHerCaption.value;
   void drawMoment('now', 'user', { vars: { sleep_said: said.slice(0, 60) }, types: [lightType()] });
 }
 function toggleAutoDraw() {
@@ -939,10 +929,10 @@ const notices = computed(() => {
   return out;
 });
 
-const shownLine = computed<Said | string>(() => {
+const shownLine = computed(() => {
   if (asleep.value) return '（呼吸声）……';
   if (writing.value && !line.value) return '';
-  return line.value ? line.said.value : '今晚想怎么睡？';
+  return line.value || '今晚想怎么睡？';
 });
 const modeLabel = computed(() => MODES.find((m) => m.id === mode.value)?.label ?? '');
 /** 左上角：长故事讲了几分钟 / 一共几分钟 */
@@ -1071,11 +1061,9 @@ function toggleGenrePanel() {
         <!-- 连麦 -->
         <div v-if="mode === 'mic'" class="bottom">
           <div v-if="link.state.on" class="captions" aria-live="polite">
-            <SaidLine v-for="c in link.state.captions.slice(-3)" :key="c.id" v-slot="{ text, waiting, can, tap }" :said="link.captionSaid(c)" :side="c.who === 'her' ? 'her' : 'me'" class="cap">
-              <p :class="[c.who, { pending: c.pending }]" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">
-                <b>{{ c.who === 'her' ? her.name : '我' }}：</b>{{ waiting ? '……' : text }}
-              </p>
-            </SaidLine>
+            <p v-for="c in link.state.captions.slice(-3)" :key="c.id" :class="[c.who, { pending: c.pending }]">
+              <b>{{ c.who === 'her' ? her.name : '我' }}：</b>{{ c.text }}
+            </p>
             <p v-if="!link.state.captions.length" class="you">{{ her.pronoun }}在听……</p>
           </div>
           <p v-if="link.state.hint" class="float-line">{{ link.state.hint }}</p>
@@ -1118,7 +1106,7 @@ function toggleGenrePanel() {
               </template>
             </template>
             <span v-else-if="writing">{{ her.pronoun }}在想今晚讲什么……</span>
-            <span v-else>{{ line.value || `点 ▶ 让${her.pronoun}现编一个睡前故事，一边写一边读给你听。` }}</span>
+            <span v-else>{{ line || `点 ▶ 让${her.pronoun}现编一个睡前故事，一边写一边读给你听。` }}</span>
           </div>
           <div v-if="genreOpen" class="genres" role="group" aria-label="换一个题材">
             <button type="button" class="genre" @click="newStory()"><span class="i-lucide-dices" />随便</button>
@@ -1164,9 +1152,7 @@ function toggleGenrePanel() {
       <!-- 定时到了、说了晚安：暗下来，她说完最后一句就睡着 -->
       <Transition name="fade">
         <div v-if="night" class="night" data-testid="sleep-night">
-          <SaidLine v-slot="{ text, waiting, can, tap }" :said="line.said.value" class="night-said">
-            <p class="night-line serif" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">{{ (!waiting && text) || (asleep ? '（呼吸声）……' : '……') }}</p>
-          </SaidLine>
+          <p class="night-line serif">{{ line || (asleep ? '（呼吸声）……' : '……') }}</p>
           <p v-if="asleep" class="night-sub">晚安。声音会慢慢变小。</p>
           <button type="button" class="bar-btn" @click="wake"><span class="i-lucide-sun-dim" />我还醒着</button>
         </div>
@@ -1557,15 +1543,6 @@ function toggleGenrePanel() {
 .captions p.pending {
   opacity: 0.6;
 }
-/* 点开字幕里的一句：下面那一排靠左放 */
-.cap,
-.cap :deep(.said-tools) {
-  align-items: flex-start;
-  justify-content: flex-start;
-}
-.cap {
-  margin-bottom: 4px;
-}
 .captions b {
   font-weight: 600;
 }
@@ -1690,9 +1667,6 @@ function toggleGenrePanel() {
   padding: 0 28px calc(var(--safe-bottom) + 56px);
   background: linear-gradient(to top, rgba(0, 0, 0, 0.82), rgba(0, 0, 0, 0.5));
   text-align: center;
-}
-.night-said {
-  align-items: center;
 }
 .night-line {
   margin: 0;

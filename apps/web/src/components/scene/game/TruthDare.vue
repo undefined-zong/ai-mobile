@@ -1,18 +1,16 @@
 <script setup lang="ts">
-import { expressionField, parseControlTags, presetLevels, TRUTH_DARE_LEVEL, type Message, type MessagePart, type PresetUseId, type TruthDareTally } from '@app/shared';
+import { expressionField, parseControlTags, presetLevels, TRUTH_DARE_LEVEL, type MessagePart, type PresetUseId, type TruthDareTally } from '@app/shared';
 import { reduceMotion } from '@/screen';
 import { showToast } from 'vant';
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import PresetPicker from '@/components/settings/PresetPicker.vue';
 import { personaOf } from '@/services/prompt';
 import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore, type RedoResult } from '@/stores/chat';
+import { useChatStore } from '@/stores/chat';
 import { useLibraryStore } from '@/stores/library';
 import { uid } from '@/utils/id';
-import { useSaidLine, type Said } from '@/composables/useSaid';
-import { chatRoute } from '@/utils/chatRoute';
 
 /**
  * 一起游戏 · 真心话大冒险（设计文档 §9.11）。
@@ -48,7 +46,7 @@ const SWAPS = 1;
 /** 上次选的尺度（只记在这台设备上，方便下次直接开始） */
 const LEVEL_KEY = 'ai-mobile:truthdare-level';
 
-const lineOut = defineModel<Said>('line', { required: true });
+const line = defineModel<string>('line', { required: true });
 const phase = defineModel<TruthDarePhase>('phase', { required: true });
 const emit = defineEmits<{
   fail: [r: { reason: string; notConnected?: boolean }];
@@ -193,28 +191,12 @@ function tdInput(extra: (string | false)[]): string {
     .join('\n');
 }
 
-/** 她的那句话（场景外壳的气泡）；题目、回答改了、重做了，这一局里记的也跟着换 */
-let follow: ((m: Message) => void) | null = null;
-const line = useSaidLine(() => chatId.value, { changed: (m) => follow?.(m) });
-/** 出题那条里带着【真心话】题目，气泡里只放她前面说的那句 */
-const asking = ref(false);
-watch([line.said, asking], ([s, card]) => (lineOut.value = card ? { ...s, text: beforeCard(s.text), pick: beforeCard } : s), { immediate: true });
-function beforeCard(t: string): string {
-  return t.replace(/(^|\n)【(真心话|大冒险)】[\s\S]*$/, '').trim();
-}
-function showLine(m: Message, onChange: ((m: Message) => void) | null = null, card = false) {
-  asking.value = card;
-  follow = onChange;
-  line.show(m);
-}
-
-function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string; agent?: boolean; cue?: string } = {}): Message {
-  const m = chat.push(chatId.value, role, [{ type: 'text', text }], {
+function say(role: 'user' | 'assistant' | 'narrator', text: string, extra: { expression?: string; agent?: boolean; cue?: string } = {}) {
+  chat.push(chatId.value, role, [{ type: 'text', text }], {
     meta: { scene: 'game', cue: extra.cue ?? cue.value, ...(extra.agent ? { agent: 'game' as const } : {}) },
     expression: extra.expression ?? null,
   });
   if (extra.expression) chars.setExpression(her.value.id, extra.expression);
-  return m;
 }
 
 function fail(r: { reason: string; notConnected?: boolean }) {
@@ -226,7 +208,7 @@ function report() {
 }
 
 /** 她说一段（反应、回答、做挑战、聊两句、结束时的话）：流式显示在她的那句话里，存进聊天 */
-async function herReply(task: string, userText: string | undefined, extra: (string | false)[], replyCue?: string, onChange: ((m: Message) => void) | null = null): Promise<boolean> {
+async function herReply(task: string, userText: string | undefined, extra: (string | false)[], replyCue?: string): Promise<boolean> {
   busy.value = 'reply';
   line.value = '';
   try {
@@ -246,7 +228,7 @@ async function herReply(task: string, userText: string | undefined, extra: (stri
       fail(r);
       return false;
     }
-    if (alive) showLine(r.message, onChange);
+    if (alive) line.value = r.message.text;
     return true;
   } finally {
     busy.value = '';
@@ -328,25 +310,11 @@ async function herCard(swap = false) {
     if (swap) r.swaps += 1;
     r.card = res.value.card;
     input.value = '';
-    const m = say('assistant', cardText(r.choice, res.value), { expression: res.value.expr, agent: true });
-    showLine(m, (now) => { if (!r.done) r.card = /【(?:真心话|大冒险)】([\s\S]*)$/.exec(now.text)?.[1]?.trim() || r.card; }, true);
-    // 重做：重新出一题（不算"换一个"的次数）
-    chat.howToRedo(m.id, () => rejson(m, r.choice === '真心话' ? 'td-ask-truth' : 'td-ask-dare', [`这一轮：${userName.value}选了${r.choice}`, `${userName.value}要换一题，换掉的是：${r.card}`], parseCard, (v) => [cardText(r.choice!, v), v.expr]));
+    line.value = res.value.line;
+    say('assistant', `${res.value.line ? `${res.value.line}\n` : ''}【${r.choice}】${r.card}`, { expression: res.value.expr, agent: true });
   } finally {
     busy.value = '';
   }
-}
-
-const cardText = (choice: Choice, v: { line: string; card: string }) => `${v.line ? `${v.line}\n` : ''}【${choice}】${v.card}`;
-
-/** 按格式写的那几句（出题、她选）重做：照原来那一步再要一次，换到这条消息上 */
-async function rejson<T>(m: Message, name: string, extra: (string | false)[], parse: (v: unknown) => T | null, text: (v: T) => [string, string | undefined]): Promise<RedoResult> {
-  const res = await chat.sceneJson(chatId.value, { name, input: tdInput(extra) }, parse, abort.signal, { use: USE, flags: levelFlags.value });
-  if (!res.ok) return { ok: false, reason: alive ? res.reason : '' };
-  const [t, expr] = text(res.value);
-  chat.addSwipe(m.chatId, m.id, t, expr);
-  if (expr) chars.setExpression(her.value.id, expr);
-  return { ok: true };
 }
 
 async function youAnswer(kind: 'answer' | 'done' | 'skip') {
@@ -384,14 +352,9 @@ async function herPick() {
     if (!alive) return;
     if (!res.ok) return fail(res);
     r.choice = res.value.choice;
-    const pickText = (v: { choice: Choice; line: string }) => (v.line.includes(v.choice) ? v.line : `${v.choice}！${v.line}`);
-    const m = say('assistant', pickText(res.value), { expression: res.value.expr, agent: true });
-    showLine(m);
-    // 重做：重新选一次；你已经出了题就只换说法
-    chat.howToRedo(m.id, () => rejson(m, 'td-pick', ['这一轮：轮到你', `你这一局选过：真心话 ${t.truth} 次、大冒险 ${t.dare} 次`, !!r.card && `你已经选了${r.choice}，只换个说法`], parsePick, (v) => {
-      if (!r.card) r.choice = v.choice;
-      return [pickText({ ...v, choice: r.choice ?? v.choice }), v.expr];
-    }));
+    const text = res.value.line.includes(r.choice) ? res.value.line : `${r.choice}！${res.value.line}`;
+    line.value = text;
+    say('assistant', text, { expression: res.value.expr, agent: true });
   } finally {
     busy.value = '';
   }
@@ -435,7 +398,7 @@ async function pose() {
 async function herAnswer(userText?: string) {
   const r = round.value;
   if (!r?.choice || !r.card || r.done || busy.value) return;
-  const ok = await herReply(herTask(r), userText, [`这一轮：你选了${r.choice}`, `${userName.value}出的题：${r.card}`], undefined, (m) => (r.answer = clean(m.text, 80)));
+  const ok = await herReply(herTask(r), userText, [`这一轮：你选了${r.choice}`, `${userName.value}出的题：${r.card}`]);
   if (!ok || !alive) return;
   r.answer = clean(line.value, 80);
   r.done = true;
@@ -599,7 +562,7 @@ function again() {
     <div class="text-[12.5px] text-ink-3 mt-1.5">{{ busy ? `${her.pronoun}在说这一局…` : '对局卡片已经发进聊天' }}</div>
     <div class="flex gap-2.5 mt-3">
       <van-button round block :disabled="!!busy" @click="again">再玩一局</van-button>
-      <van-button type="primary" round block @click="router.push(chatRoute(chatId))">回聊天</van-button>
+      <van-button type="primary" round block @click="router.push(`/chat/${chatId}`)">回聊天</van-button>
     </div>
   </template>
 

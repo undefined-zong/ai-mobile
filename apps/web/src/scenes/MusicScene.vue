@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { characterPronoun, restActivity } from '@app/shared';
-import { expressionField, lrcIndexAt, type Message, type MessagePart } from '@app/shared';
+import { expressionField, lrcIndexAt, type MessagePart } from '@app/shared';
 import { showToast } from 'vant';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -49,8 +49,6 @@ import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { useServicesStore } from '@/stores/services';
 import { clock, listTime } from '@/utils/time';
-import { openSaid, saidOf, useSaidLine, type Said } from '@/composables/useSaid';
-import SaidLine from '@/components/scene/SaidLine.vue';
 
 /**
  * 一起听歌：网易云音乐（同 SleepTogether：你自己部署的 Netease_url Worker，"我的 → 地图、天气、音乐"里填地址）。
@@ -137,15 +135,7 @@ const planning = ref(0);
 const notConnected = ref('');
 const herSaid: string[] = [];
 const flyEl = ref<InstanceType<typeof FlyingDanmaku> | null>(null);
-const herLine = useSaidLine(() => chatId.value);
-/** 重做好的那句：再飘一次 */
-watch(
-  () => chat.redone,
-  (r) => {
-    const m = r?.chatId === chatId.value ? chat.list(r.chatId).find((x) => x.id === r.id) : undefined;
-    if (m) flyEl.value?.push('her', saidOf(m));
-  },
-);
+const herLine = ref('');
 
 /** 作词作曲这类署名行不交给她 */
 const CREDIT = /^(作词|作曲|编曲|制作人|混音|母带|和声|吉他|贝斯|鼓|弦乐|录音|监制|出品|演唱|原唱|翻唱|词|曲|OP|SP|Lyricist|Composer|Arranger|Producer)\s*[:：]/i;
@@ -214,10 +204,10 @@ async function planReactions() {
 watch(() => [song.value?.id, player.lyricState], () => void planReactions(), { immediate: true });
 
 /** 她说了一句：弹幕从右往左飘过唱片；回你的话（line）也留在上面那行 */
-function say(m: Message, expr?: string, line = false) {
-  if (line) herLine.show(m);
-  herSaid.push(m.text);
-  flyEl.value?.push('her', saidOf(m));
+function say(text: string, expr?: string, line = false) {
+  if (line) herLine.value = text;
+  herSaid.push(text);
+  flyEl.value?.push('her', text);
   if (expr) chars.setExpression(her.value.id, expr);
 }
 
@@ -233,13 +223,12 @@ watch(
       const s = song.value;
       const lyric = player.lines[r.line]?.text ?? '';
       if (chatId.value && s) {
-        const m = chat.push(chatId.value, 'assistant', [{ type: 'text', text: r.text }], {
+        chat.push(chatId.value, 'assistant', [{ type: 'text', text: r.text }], {
           meta: { scene: 'music', cue: `《${s.title}》「${lyric.slice(0, 20)}」`, agent: 'music' },
           expression: r.expr ?? null,
         });
-        chat.noteHow(m, { task: { name: 'music-line', input: `正在放：《${s.title}》- ${s.artist}${player.demo ? '（示例歌曲）' : ''}\n唱到：「${lyric}」\n你听到这句时说的一句（弹幕，20 字以内）重新说一句，换掉的是：${r.text}` }, cue: m.meta.cue, allowedTags: ['expr'] });
-        say(m, r.expr);
       }
+      say(r.text, r.expr);
     }
   },
 );
@@ -262,12 +251,20 @@ const talkError = ref('');
 const suggestion = ref<{ title: string; artist: string } | null>(null);
 /** 你刚说的那句：浮在面板上沿右边冒一会儿（SceneShell 的 mine，同做家务、休息） */
 const MINE_MS = 25_000;
-const myLine = useSaidLine(() => chatId.value, { who: 'you', ttl: MINE_MS });
+const myLine = ref('');
+let mineTimer = 0;
+function sayMine(t: string) {
+  myLine.value = t;
+  clearTimeout(mineTimer);
+  mineTimer = window.setTimeout(() => (myLine.value = ''), MINE_MS);
+}
+onBeforeUnmount(() => clearTimeout(mineTimer));
 async function sendTalk() {
   const text = talk.value.trim();
   const s = song.value;
   if (!text || talking.value || !chatId.value) return;
   talk.value = '';
+  sayMine(text);
   talking.value = true;
   talkError.value = '';
   herLine.value = '';
@@ -285,14 +282,13 @@ async function sendTalk() {
     cue: s ? `《${s.title}》${clock(player.posMs / 1000)}` : undefined,
     allowedTags: ['expr', 'music'],
     onText: (text) => { herLine.value = text; },
-    onSaid: (m) => myLine.show(m),
   });
   talking.value = false;
   if (!r.ok) {
     talkError.value = r.notConnected ? `${r.reason}（接通以后${characterPronoun(her.value)}才能回你）` : `${her.value.name}没回上：${r.reason}`;
     return;
   }
-  say(r.message, r.message.expression ?? undefined, true);
+  say(r.message.text || '……', r.message.expression ?? undefined, true);
   const rec = r.message.parts.find((p): p is Extract<MessagePart, { type: 'music' }> => p.type === 'music');
   suggestion.value = rec ? { title: rec.title, artist: rec.artist } : null;
 }
@@ -482,7 +478,7 @@ const songDanmaku = computed(() => {
   return chat
     .list(chatId.value)
     .filter((m) => m.role === 'assistant' && m.meta.scene === 'music' && m.meta.cue?.startsWith(head) && !m.meta.error && m.text.trim())
-    .map((m) => ({ id: m.id, said: saidOf(m), at: m.meta.cue!.slice(head.length), when: m.createdAt }))
+    .map((m) => ({ id: m.id, text: m.text, at: m.meta.cue!.slice(head.length), when: m.createdAt }))
     .reverse();
 });
 
@@ -619,12 +615,12 @@ function onVinylUp() {
   kick();
 }
 
-const line = computed<Said | string>(() => {
+const line = computed(() => {
   if (solo.value) return '';
   if (talking.value) return herLine.value;
   // 她的弹幕正飘着：上面那行先收起来，不重复
-  if (flyEl.value?.count && openSaid.id !== herLine.said.value.id) return '';
-  if (herLine.value) return herLine.said.value;
+  if (flyEl.value?.count) return '';
+  if (herLine.value) return herLine.value;
   if (!song.value) return real.value ? '想听什么？搜一首，我们一起听。' : '这首歌，我们一起听吧。';
   return `在听《${song.value.title}》……`;
 });
@@ -636,7 +632,7 @@ const subtitle = computed(() => {
 </script>
 
 <template>
-  <SceneShell class="music-shell" scene-id="music" hide-figure :hide-mode="solo" :title="solo ? '听音乐' : undefined" :line="solo ? undefined : line" :mine="solo ? undefined : myLine.said.value" :typing="!solo && talking" cap-line>
+  <SceneShell class="music-shell" scene-id="music" hide-figure :hide-mode="solo" :title="solo ? '听音乐' : undefined" :line="solo ? undefined : line" :mine="solo ? undefined : myLine" :typing="!solo && talking" cap-line>
     <template #actions>
       <button class="pill-btn" aria-label="搜歌" @click="openSearch"><span class="i-lucide-search" /></button>
     </template>
@@ -739,9 +735,7 @@ const subtitle = computed(() => {
             <span class="flex-1 min-w-0 truncate">{{ d.at }}</span>
             <span class="num shrink-0">{{ listTime(d.when) }}</span>
           </div>
-          <SaidLine v-slot="{ text, waiting, can, tap }" :said="d.said">
-            <div class="text-[14px] leading-snug break-words" :role="can ? 'button' : undefined" :tabindex="can ? 0 : undefined" @click="tap" @keydown.enter="tap">{{ waiting ? '……' : text }}</div>
-          </SaidLine>
+          <div class="text-[14px] leading-snug break-words">{{ d.text }}</div>
         </div>
       </div>
     </template>

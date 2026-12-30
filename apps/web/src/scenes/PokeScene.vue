@@ -17,7 +17,6 @@ import { useAppStore } from '@/stores/app';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { useLibraryStore } from '@/stores/library';
-import { useSaidLine, type Said } from '@/composables/useSaid';
 
 /**
  * 戳戳乐（设计文档 §9.7）：用手戳、用嘴亲、蹭一蹭；点一下是一下，长按是久一点（摸着 / 亲着 / 蹭着不放）。
@@ -153,12 +152,11 @@ function toggleRead() {
   reading.value = true;
   save(READ_KEY, '1');
   // 打开时她刚说完的那句先读一遍；她正在写的那句不读，从下一句读起
-  if (line.value && !busy.value) readOut(line.value);
-}
-function readOut(text: string) {
-  const q = newSpeech();
-  q.pushAll(splitSentences(text));
-  q.end();
+  if (line.value && !busy.value) {
+    const q = newSpeech();
+    q.pushAll(splitSentences(line.value));
+    q.end();
+  }
 }
 
 // —— 碰她 ——
@@ -168,12 +166,7 @@ const byHow = ref<Partial<Record<PokeHow, number>>>({});
 const pending: Touch[] = [];
 const gathering = ref(0);
 const busy = ref(false);
-const line = useSaidLine(() => chatId.value, {
-  // 重做好了：开着朗读就把新的念出来
-  redone: (m) => {
-    if (reading.value) readOut(m.text);
-  },
-});
+const line = ref('');
 const notConnected = ref('');
 const failed = ref('');
 /** 上一次让她回应的请求（没回上来时重试用；碰的那几下已经记进聊天了） */
@@ -289,7 +282,7 @@ async function ask(req: { task: string; input: string; flags: string[] }) {
     if (r.ok) {
       notConnected.value = '';
       lastAsk = null;
-      line.show(r.message);
+      line.value = r.message.text;
       if (q && !q.stopped) {
         q.pushAll(sentences.flush(r.message.text));
         q.end();
@@ -310,7 +303,7 @@ async function retry() {
   if (alive && pending.length) later();
 }
 
-const shown = computed<Said | string>(() => (line.value ? line.said.value : busy.value ? '' : '戳戳看？……我才没有在期待。'));
+const shown = computed(() => line.value || (busy.value ? '' : '戳戳看？……我才没有在期待。'));
 
 /** 离开时那一段的总结："戳了 3 下、亲了 2 下" */
 function leaveNote(): string | undefined {

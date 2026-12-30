@@ -5,12 +5,11 @@ import Avatar from '@/components/common/Avatar.vue';
 import PageHeader from '@/layouts/PageHeader.vue';
 import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
-import { chatRoute } from '@/utils/chatRoute';
 
 const chars = useCharacterStore();
 const chat = useChatStore();
 const router = useRouter();
-const openChat = (c: Character) => router.push(chatRoute(chat.startChat(c).id));
+const openChat = (c: Character) => router.push(`/chat/${chat.startChat(c).id}`);
 /** 列表里把 {{user}} 换成"你"再显示 */
 const describe = (text: string, c: Character) => substituteMacros(text, { char: c.name, user: '你', pronoun: c.pronoun });
 </script>

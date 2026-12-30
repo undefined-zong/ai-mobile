@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import type { BackgroundPlace, Character, Message, ParsedReply } from '@app/shared';
+import type { BackgroundPlace, Character, ParsedReply } from '@app/shared';
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { BACKGROUND_GROUPS, BACKGROUND_PERIOD_LABEL, BACKGROUND_SETS, backgroundUrl, familyCover, type BackgroundAsset, type BackgroundFamily } from '@/backgrounds/library';
 import { SLEEP_PRESET_PLACES, sleepSceneLayoutKey } from './places';
 import type { SpeechQueue } from '@/services/speech';
 import { useCharacterStore } from '@/stores/characters';
-import { useChatStore, type GenerateOptions, type RedoResult } from '@/stores/chat';
+import { useChatStore } from '@/stores/chat';
 import { sleep } from '@/utils/id';
 import { hhmm } from '@/utils/time';
-import SaidLine from '@/components/scene/SaidLine.vue';
-import { useSaidLine } from '@/composables/useSaid';
 
 /**
  * 哄睡 · 场景（设计文档 §9.4）：先挑一个睡前的地方，再进入像约会那样的沉浸画面，她陪你在那里慢慢睡着。
@@ -159,98 +157,6 @@ let lastAsk: { task: string; lines: string[] } | null = null;
 /** 每问一次加一：上一段还在读的那一拍作废 */
 let turnSeq = 0;
 
-/** 对话框里现在是哪条消息：翻到最后一句、她说完了，点一下能编辑、重做、删除（SaidLine） */
-const current = useSaidLine(() => props.chatId, { changed: onChanged });
-/** 对话框里放的是第几个备选回复：左右换了要从头翻、从头念，改字不用 */
-let shownSwipe = 0;
-const REMOVED = '这段删掉了，点重试重新说';
-function takeChoices(m: Message) {
-  if (!m.meta.choices) return;
-  choices.value = m.meta.choices.map((c) => c.trim()).filter(Boolean).slice(0, 4);
-  // 选项只在这里用；聊天里不再显示成快捷回复
-  m.meta.choices = undefined;
-}
-/** 改了字、换了备选、重做好了：对话框照新的来 */
-function onChanged(m: Message) {
-  takeChoices(m);
-  if (m.text.trim() !== visible.value.trim()) {
-    const flipped = m.swipeIndex !== shownSwipe;
-    turnSeq += 1;
-    visible.value = m.text;
-    tags.value = [];
-    if (m.expression) baseExpr = m.expression;
-    beatIdx.value = flipped ? 0 : Math.max(0, beats.value.length - 1);
-    // 只改了字：不重新念
-    if (!flipped) presented = `${turnSeq}:${beatIdx.value}`;
-  }
-  shownSwipe = m.swipeIndex;
-  if (failed.value === REMOVED) turns.value += 1;
-  failed.value = '';
-  done.value = true;
-}
-function onDeleted() {
-  props.stopSpeech();
-  presented = `gone:${(turnSeq += 1)}`;
-  visible.value = '';
-  tags.value = [];
-  choices.value = [];
-  beatIdx.value = 0;
-  done.value = false;
-  failed.value = REMOVED;
-  turns.value = Math.max(0, turns.value - 1);
-}
-function onBox(tap: (e?: Event) => void, e: Event) {
-  if (atLast.value && done.value) tap(e);
-  else advance();
-}
-/** 重做对话框里这一段：再写一个备选，从第一句翻起、念起；没写成回到原来那段 */
-async function redoCurrent(id: string, how: GenerateOptions): Promise<RedoResult> {
-  const keep = { visible: visible.value, tags: tags.value, choices: choices.value, at: beatIdx.value };
-  const seq = (turnSeq += 1);
-  props.stopSpeech();
-  presented = '';
-  visible.value = '';
-  tags.value = [];
-  choices.value = [];
-  beatIdx.value = 0;
-  done.value = false;
-  ownOpen.value = false;
-  busy.value = true;
-  emit('activity');
-  await chat.regenerate(props.chatId, id, {
-    ...how,
-    onParsed: (p) => {
-      if (seq !== turnSeq) return;
-      visible.value = p.visible;
-      tags.value = p.tags;
-    },
-  });
-  const m = chat.list(props.chatId).find((x) => x.id === id);
-  const bad = !m || !!m.meta.error || !!m.meta.interrupted;
-  const reason = m?.meta.error ?? '';
-  if (bad && m) {
-    chat.revertSwipe(props.chatId, id);
-    m.meta.choices = undefined;
-  }
-  // 换了地方、睡了：画面已经是后来的，不再动
-  if (seq !== turnSeq) return { ok: false, reason: '' };
-  busy.value = false;
-  if (bad) {
-    visible.value = keep.visible;
-    tags.value = keep.tags;
-    choices.value = keep.choices;
-    beatIdx.value = keep.at;
-    presented = `${turnSeq}:${keep.at}`;
-    done.value = true;
-    return { ok: false, reason };
-  }
-  if (!visible.value.trim()) visible.value = m!.text;
-  takeChoices(m!);
-  shownSwipe = m!.swipeIndex;
-  done.value = true;
-  return { ok: true };
-}
-
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function cleanLine(t: string): string {
   const s = t.replace(new RegExp(`^${escapeRe(props.character.name)}\\s*[:：]\\s*`), '');
@@ -338,7 +244,6 @@ async function ask(task: string, lines: string[], userText?: string): Promise<bo
   const seq = (turnSeq += 1);
   presented = '';
   baseExpr = chars.expression[props.character.id] ?? 'sleepy';
-  current.value = '';
   visible.value = '';
   tags.value = [];
   choices.value = [];
@@ -371,12 +276,9 @@ async function ask(task: string, lines: string[], userText?: string): Promise<bo
   notConnected.value = '';
   if (!visible.value.trim()) visible.value = r.message.text;
   const choice = [...tags.value].reverse().find((t) => t.tag.kind === 'choice')?.tag;
-  if (choice?.kind === 'choice') r.message.meta.choices = choice.options;
-  takeChoices(r.message);
-  const id = r.message.id;
-  current.show(r.message);
-  shownSwipe = r.message.swipeIndex;
-  chat.howToRedo(id, (how) => (how && current.said.value.id === id && phase.value === 'play' ? redoCurrent(id, how) : null));
+  choices.value = (choice?.kind === 'choice' ? choice.options : (r.message.meta.choices ?? [])).map((c) => c.trim()).filter(Boolean).slice(0, 4);
+  // 选项只在这里用；聊天里不再显示成快捷回复
+  r.message.meta.choices = undefined;
   done.value = true;
   turns.value += 1;
   return true;
@@ -524,17 +426,15 @@ onBeforeUnmount(() => void halt());
         <button type="button" class="choice finale press" data-testid="sleep-scene-night" @click="emit('night')"><span class="i-lucide-moon-star" />晚安</button>
       </div>
 
-      <SaidLine v-slot="{ tap }" :said="current.said.value" wide @deleted="onDeleted">
-        <div class="box" :class="beat?.kind ?? 'line'" role="button" tabindex="0" :aria-label="atLast ? '对话：点一下编辑、重做、删除' : '下一句'" data-testid="sleep-scene-box" @click="onBox(tap, $event)" @keydown.enter.prevent="onBox(tap, $event)" @keydown.space.prevent="onBox(tap, $event)">
-          <span v-if="!beat || beat.kind === 'line'" class="name"><span class="i-lucide-moon text-[11px]" />{{ character.name }}</span>
-          <p v-if="failed && !busy" class="text error">{{ failed === REMOVED ? REMOVED : `没说出来：${failed}` }}</p>
-          <p v-else-if="!beat" class="text">
-            <span class="inline-flex gap-1 text-accent-ink"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
-          </p>
-          <p v-else class="text" :class="{ 'stream-caret': streamingHere }">{{ beat.text }}</p>
-          <span v-if="!atLast" class="next" aria-hidden="true"><span class="i-lucide-chevron-down" /></span>
-        </div>
-      </SaidLine>
+      <div class="box" :class="beat?.kind ?? 'line'" role="button" tabindex="0" :aria-label="atLast ? '对话' : '下一句'" data-testid="sleep-scene-box" @click="advance" @keydown.enter.prevent="advance" @keydown.space.prevent="advance">
+        <span v-if="!beat || beat.kind === 'line'" class="name"><span class="i-lucide-moon text-[11px]" />{{ character.name }}</span>
+        <p v-if="failed && !busy" class="text error">没说出来：{{ failed }}</p>
+        <p v-else-if="!beat" class="text">
+          <span class="inline-flex gap-1 text-accent-ink"><span class="typing-dot" /><span class="typing-dot" /><span class="typing-dot" /></span>
+        </p>
+        <p v-else class="text" :class="{ 'stream-caret': streamingHere }">{{ beat.text }}</p>
+        <span v-if="!atLast" class="next" aria-hidden="true"><span class="i-lucide-chevron-down" /></span>
+      </div>
 
       <div class="bar">
         <slot name="dock" />

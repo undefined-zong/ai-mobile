@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { isFlightPreset, parseControlTags, type MessagePart, type PresetUseId } from '@app/shared';
 import { reduceMotion } from '@/screen';
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import PresetPicker from '@/components/settings/PresetPicker.vue';
 import { personaOf } from '@/services/prompt';
@@ -10,8 +10,6 @@ import { useCharacterStore } from '@/stores/characters';
 import { useChatStore } from '@/stores/chat';
 import { useLibraryStore } from '@/stores/library';
 import { uid } from '@/utils/id';
-import { useSaidLine, type Said } from '@/composables/useSaid';
-import { chatRoute } from '@/utils/chatRoute';
 
 /**
  * 一起游戏 · 飞行棋（设计文档 §9.11）：双人，128 格，你和她轮流掷骰子（1–6），走到哪一格就做那一格的任务，先到终点的赢。
@@ -43,7 +41,7 @@ const CHUNK = 32;
 const COLS = 8;
 const DICE = ['i-lucide-dice-1', 'i-lucide-dice-2', 'i-lucide-dice-3', 'i-lucide-dice-4', 'i-lucide-dice-5', 'i-lucide-dice-6'];
 
-const lineOut = defineModel<Said>('line', { required: true });
+const line = defineModel<string>('line', { required: true });
 const phase = defineModel<FlightPhase>('phase', { required: true });
 const emit = defineEmits<{
   fail: [r: { reason: string; notConnected?: boolean }];
@@ -223,10 +221,6 @@ function report() {
   emit('progress', turns.value ? summary() : null);
 }
 
-/** 她的那句话（场景外壳的气泡，点开能编辑、重做、删除） */
-const line = useSaidLine(() => chatId.value);
-watch(line.said, (s) => (lineOut.value = s), { immediate: true });
-
 function narrate(text: string) {
   chat.push(chatId.value, 'narrator', [{ type: 'text', text }], { meta: { scene: 'game', cue: cue.value } });
 }
@@ -251,7 +245,7 @@ async function herReply(task: string, userText: string | undefined, extra: (stri
       fail(r);
       return false;
     }
-    if (alive) line.show(r.message);
+    if (alive) line.value = r.message.text;
     return true;
   } finally {
     busy.value = false;
@@ -541,7 +535,7 @@ function again() {
     <div class="text-[12.5px] text-ink-3 mt-1.5">{{ busy ? `${her.pronoun}在说这一局…` : '对局卡片已经发进聊天' }}</div>
     <div class="flex gap-2.5 mt-3">
       <van-button round block :disabled="busy" @click="again">再来一局</van-button>
-      <van-button type="primary" round block @click="router.push(chatRoute(chatId))">回聊天</van-button>
+      <van-button type="primary" round block @click="router.push(`/chat/${chatId}`)">回聊天</van-button>
     </div>
   </template>
 
