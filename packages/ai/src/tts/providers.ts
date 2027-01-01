@@ -150,9 +150,13 @@ export function fishReferenceId(voice: string): string {
   }
 }
 
+/** 不收 prosody（调语速）的 Fish Audio 模型（地址|模型），例如 s2.1-pro-free；记住后不再先被拒一次 */
+const fishNoProsody = new Set<string>();
+
 /**
  * Fish Audio：POST https://api.fish.audio/v1/tts，模型放在 model 请求头（不填时服务端用它的默认模型），
  * voiceId 是音色模型页上的 reference_id。情绪标记加在正文前：S1 用圆括号，S2 以后（含不填模型时的默认模型）用方括号。
+ * 语速不是 1 时才带 prosody；免费模型不收它（400 "does not support custom prosody speed control"），去掉再发，按默认语速读。
  */
 export async function fishSpeech(ep: Endpoint, call: TtsCall): Promise<TtsOutput> {
   const { req } = call;
@@ -167,18 +171,24 @@ export async function fishSpeech(ep: Endpoint, call: TtsCall): Promise<TtsOutput
     mp3_bitrate: 128,
     normalize: true,
     latency: 'normal',
-    prosody: { speed: req.voice.speed ?? 1, volume: 0 },
   };
   const base = trimUrl(ep.baseUrl || 'https://api.fish.audio').replace(/\/(?:v1\/)?tts$/i, '').replace(/\/v1$/i, '');
   const url = joinUrl(base, 'v1/tts');
-  const res = await request(transportOf(ep), ep.name, url, {
+  const key = `${url}|${model}`;
+  const speed = req.voice.speed ?? 1;
+  if (speed !== 1 && !fishNoProsody.has(key)) body.prosody = { speed, volume: 0 };
+  const send = () => request(transportOf(ep), ep.name, url, {
     method: 'POST',
     headers: { ...bearerHeaders(ep), ...(model ? { model } : {}) },
     body: JSON.stringify(body),
     signal: req.signal,
   });
-  if (!res.ok) throw httpError(ep.name, res.status, await readText(res), res);
-  return { ...(await audioOrError(res, ep.name, format)), model: model || 'Fish Audio 默认模型' };
+  const dropProsody = dropField(body, 'prosody', /prosody/i);
+  const { response, errText } = await sendFixing(key, undefined, undefined, send, [
+    (text) => dropProsody(text) && (fishNoProsody.add(key), true),
+  ]);
+  if (!response.ok) throw httpError(ep.name, response.status, errText ?? '', response);
+  return { ...(await audioOrError(response, ep.name, format)), model: model || 'Fish Audio 默认模型' };
 }
 
 /**
