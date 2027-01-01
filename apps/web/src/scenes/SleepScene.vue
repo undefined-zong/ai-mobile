@@ -126,13 +126,12 @@ const line = herSaid.text;
 const writing = ref(false);
 let speech: SpeechQueue | null = null;
 /** 新开一段她的声音，停掉正在说的那段；她说话时白噪音和音乐压低，说完回来 */
-function newSpeech(opts: { speedFactor?: number; onSentence?(text: string, i: number): void } = {}): SpeechQueue {
+function newSpeech(opts: { onSentence?(text: string, i: number): void } = {}): SpeechQueue {
   speech?.stop();
   const q = new SpeechQueue({
     characterId: her.value.id,
     // 低语：映射成"很轻、像在耳边小声说话"的情绪
     expression: () => 'sleep',
-    speedFactor: opts.speedFactor ?? 0.88,
     onLevel: (l) => (level.value = l),
     onSentence: opts.onSentence,
     onError: (msg) => (voiceError.value = msg),
@@ -195,8 +194,8 @@ async function askHer(
 }
 
 /** 她说一小段（晚安）：边生成边分句读 */
-async function herSays(task: string, input: string, opts: { cue?: string; speedFactor?: number } = {}): Promise<void> {
-  const q = newSpeech({ speedFactor: opts.speedFactor });
+async function herSays(task: string, input: string, opts: { cue?: string } = {}): Promise<void> {
+  const q = newSpeech();
   const stream = new SentenceStream();
   const r = await askHer(task, input, {
     ...opts,
@@ -268,7 +267,6 @@ function splitTitle(full: string): { title: string; body: string } | null {
 function readFrom(index: number) {
   const start = Math.max(0, index);
   const q = newSpeech({
-    speedFactor: 0.9,
     onSentence: (t, i) => {
       story.index = start + i;
       // 开着麦时记下来：麦克风听到的是她自己在念，不当成你在说话
@@ -883,7 +881,7 @@ async function goNight(say: boolean) {
   lightsOff.value = true;
   if (say) {
     line.value = '';
-    if (llmStatus.value.live) await herSays('sleep-end', `${nowLine()}定时到了。`, { cue: '晚安', speedFactor: 0.8 });
+    if (llmStatus.value.live) await herSays('sleep-end', `${nowLine()}定时到了。`, { cue: '晚安' });
   }
   // 说完晚安以后不再重新开始计时
   sleepAt.value = null;
@@ -1016,7 +1014,7 @@ function toggleGenrePanel() {
         :character="her"
         :chat-id="chatId"
         :user-name="userName"
-        :speak="() => newSpeech({ speedFactor: 0.9 })"
+        :speak="() => newSpeech()"
         :stop-speech="stopSpeech"
         :context="nowLine"
         @place="onPlace"
